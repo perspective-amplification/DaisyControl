@@ -32,3 +32,23 @@ export function collect(client, event) {
   client.on(/** @type {any} */ (event), (x) => items.push(x));
   return items;
 }
+
+/**
+ * A made-up firmware file: random-looking bytes with an identity record laid
+ * out as DaisyFX docs/firmware-update.md describes. Not real firmware.
+ */
+export function makeFirmware({ platform = 1, name = 'DaisyFX', version = 'v0.4.0', size = 4096, at = 1024, records = 1 } = {}) {
+  const bytes = new Uint8Array(size);
+  for (let i = 0; i < size; i++) bytes[i] = (i * 31 + 7) & 0xff;
+  const enc = new TextEncoder();
+  for (let n = 0; n < records; n++) {
+    const off = at + n * 200;
+    const rec = new Uint8Array(96);
+    rec.set(enc.encode('PAFWID01'), 0);
+    rec[8] = platform;
+    rec.set(enc.encode(name), 12);
+    rec.set(enc.encode(version), 32);
+    bytes.set(rec, off);
+  }
+  return bytes;
+}

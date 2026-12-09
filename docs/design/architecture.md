@@ -13,15 +13,16 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 
 | Path | Contents | Status |
 | --- | --- | --- |
-| `index.html`, `style.css` | The page: pedal connection, firmware details, log, browser support | **Built** (phase 2) |
+| `index.html`, `style.css` | The page: pedal connection, effect, presets, firmware details and update, log, browser support | **Built** (phases 2 to 5) |
 | `src/app.js` | Entry point: wires the page to the connection | **Built** (phase 2) |
 | `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
-| `src/fake/` | Fake pedal, its demo effects, and `demo.js` for demo mode | **Built** |
-| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `session.js`, `presets.js`, `backup.js` | **Built** (phases 2 to 4) |
-| `src/ui/` | Panels: `connect-panel.js`, `effect-panel.js`, `presets-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `dialog.js` for confirmations | **Built** (phases 2 to 4) |
+| `src/fake/` | Fake pedal, its demo effects, `demo.js` for demo mode, and `fake-dfu.js`, a fake update-mode device | **Built** |
+| `src/firmware/` | Firmware checks (`checks.js`: identity record, release index, write range; no device code) and the WebUSB DFU writer (`dfu.js`, using webdfu) | **Built** (phase 5); the writer not yet used with a real device |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `session.js`, `presets.js`, `backup.js`, `updater.js` | **Built** (phases 2 to 5) |
+| `src/ui/` | Panels: `connect-panel.js`, `effect-panel.js`, `presets-panel.js`, `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `dialog.js` for confirmations | **Built** (phases 2 to 5) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
-| `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md) | Phase 5 (webdfu) |
+| `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md): webdfu, loaded by `index.html` as plain scripts | **Built** (phase 5) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
 
 ### `src/link/`
@@ -107,6 +108,20 @@ Writes go only through `saveCurrent`, `rename`, `remove` and `restore`, which th
 `src/model/backup.js` makes and reads the backup file ([preset-backup.md](preset-backup.md)) and plans a restore. The plan compares each slot of the file with the pedal and checks each preset against the pedal's own description of its effect (read once per effect), with the same checks the protocol document lists for `PUT_PRESET`; a slot that fails cannot be chosen. Slots that differ and are not empty in the file are chosen by default; emptying a slot is offered but never chosen by default. `restore()` writes the chosen slots one at a time: a refusal is reported and the rest carry on; a lost connection or a pedal that stops answering ends it, and the slots not yet written are reported as such.
 
 `PresetsPanel` in `src/ui/presets-panel.js` shows the slot table (made once and updated in place, so focus stays put), the backup and restore buttons, and the restore preview with a checkbox and a result per slot.
+
+## Firmware update
+
+Follows DaisyFX `docs/firmware-update.md`, ported from its `tools/link-test/dfu-update.js`.
+
+`src/firmware/checks.js` has no device code. It finds the file's identity record (exactly one `PAFWID01`), checks a file against the pedal's INFO (firmware name, platform, bootloader present, at most 480 KB; warnings for the same, an older or an incomparable version), reads the release index (schema 1, file URLs resolved against the index and kept only if on the same site), checks downloads by size and SHA-256, compares `git describe` versions (a development build is newer than its release), and checks the write range: from `0x90040000`, through writable and erasable segments only, with the last erased sector ending at or before `0x90780000`.
+
+`src/firmware/dfu.js` is the WebUSB side, using the vendored webdfu: it finds or requests the update-mode device (`0483:df11`), chooses the DFU interface whose memory map covers `0x90040000`, checks the write range again against the map webdfu itself parsed, and writes. An access error when opening the device is marked as a likely missing Windows driver.
+
+`Updater` in `src/model/updater.js` runs an update in phases (ready, entering, waiting, select, writing, restarting, done or failed), with no DOM code. `ENTER_BOOTLOADER` is sent only from `update()`, which the page calls after the user confirms. Before sending it, the updater tells the connection to expect the restart (`Connection.expectRestart`), so the closing port is logged as expected rather than as a failure. If the browser has not yet been allowed to use the device in update mode, the page shows Select pedal in update mode, as the browser's chooser needs a click; if nothing appears within 10 s, or the chooser is closed, the Windows driver steps are opened. After writing, the updater waits for the next connection (the existing auto-reconnect when the serial port comes back) and compares the version in INFO with the file's. `recover()` writes to a pedal caught in the bootloader's window after power-up, or chosen in the browser, checked against the build the user chose; it is offered only while no pedal is connected.
+
+In demo mode the updater uses `createFakeDfu()` instead of WebUSB, checks files as if the demo pedal ran DaisyFX, and after the simulated write the demo pedal comes back reporting the file's version.
+
+`FirmwarePanel` in `src/ui/firmware-panel.js` shows the release list (fetched only when asked), the chosen file with its errors and warnings, the confirmation, status and progress, the recovery area and the Windows driver steps.
 
 ## Fake pedal
 

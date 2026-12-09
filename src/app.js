@@ -5,10 +5,14 @@
 import { Connection } from './model/connection.js';
 import { PedalSession } from './model/session.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
-import { createDemoLink, demoControls } from './fake/demo.js';
+import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
 import { PresetStore } from './model/presets.js';
 import { PresetsPanel } from './ui/presets-panel.js';
+import { Updater } from './model/updater.js';
+import { FirmwarePanel } from './ui/firmware-panel.js';
+import { webUsbDfu } from './firmware/dfu.js';
+import { createFakeDfu } from './fake/fake-dfu.js';
 import { checkSupport, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -62,6 +66,42 @@ function main() {
     file: /** @type {HTMLInputElement} */ (el('presets-file')),
     restoreArea: el('restore-area'),
   }, presets, session, conn);
+
+  const updater = new Updater(conn, {
+    dfu: webUsbDfu,
+    simulated: (c) => c.kind === 'demo',
+    // Demo: a fake update-mode device that writes nothing, slowly enough to watch.
+    simulatedDfu: createFakeDfu({ stepMs: 100 }),
+    simulatedFirmwareName: 'DaisyFX',
+    onSimulatedWrite: (version) => { demoFirmware.version = version; },
+  });
+  updater.on('log', (text) => logPanel.add({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text }));
+  /** @param {string} id */
+  const button = (id) => /** @type {HTMLButtonElement} */ (el(id));
+  new FirmwarePanel({
+    update: el('update-area'),
+    check: button('update-check'),
+    chooseFile: button('update-choose-file'),
+    file: /** @type {HTMLInputElement} */ (el('firmware-file')),
+    releases: el('update-releases'),
+    chosen: el('update-chosen'),
+    start: button('update-start'),
+    status: el('update-status'),
+    progress: /** @type {HTMLProgressElement} */ (el('update-progress')),
+    select: button('update-select'),
+    stop: button('update-stop'),
+    driver: /** @type {HTMLDetailsElement} */ (el('driver-help')),
+    recovery: /** @type {HTMLDetailsElement} */ (el('recovery')),
+    recoveryPlatform: /** @type {HTMLSelectElement} */ (el('recovery-platform')),
+    recoveryCheck: button('recovery-check'),
+    recoveryChooseFile: button('recovery-choose-file'),
+    recoveryReleases: el('recovery-releases'),
+    recoveryChosen: el('recovery-chosen'),
+    recoveryStart: button('recovery-start'),
+    recoverySelect: button('recovery-select'),
+    recoveryStop: button('recovery-stop'),
+    recoveryStatus: el('recovery-status'),
+  }, updater, conn);
   const panel = {
     status: el('connection-status'),
     message: el('connection-message'),

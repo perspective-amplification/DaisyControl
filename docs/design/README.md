@@ -1,10 +1,10 @@
 # DaisyControl design
 
-This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code, the connection, and the page for connecting, showing and editing the current effect, managing and backing up presets, firmware and log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
+This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code, the connection, and the page for connecting, showing and editing the current effect, managing and backing up presets, updating firmware, and the log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
 
 | Page | Contents |
 | --- | --- |
-| [architecture.md](architecture.md) | Folder layout, the transport interface, the request layer, the connection, effects and editing, presets, and the fake pedal |
+| [architecture.md](architecture.md) | Folder layout, the transport interface, the request layer, the connection, effects and editing, presets, firmware update, and the fake pedal |
 | [preset-backup.md](preset-backup.md) | The preset backup file format, version 1 |
 
 ## Interface contract

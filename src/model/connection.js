@@ -149,6 +149,8 @@ export class Connection {
     this.heartbeat = null;
     this.missed = 0;
     this.pinging = false;
+    /** Message for an expected restart (ENTER_BOOTLOADER), or null. @type {string | null} */
+    this.restartMessage = null;
     /** @type {Map<ConnectionEvent, Set<(arg: any) => void>>} */
     this.listeners = new Map();
   }
@@ -336,12 +338,29 @@ export class Connection {
     this.link?.dispose?.();
     this.client = null;
     this.link = null;
+    const expected = this.restartMessage;
+    this.restartMessage = null;
+    if (expected) {
+      // The pedal was asked to restart (ENTER_BOOTLOADER): not a failure.
+      this.setState('lost', expected);
+      this.appLog(LogLevel.INFO, expected);
+      return;
+    }
     const detail = error?.message ? `: ${error.message.replace(/\.+$/, '')}` : '';
     const message = reason === 'disconnected'
       ? 'The pedal was disconnected. It will reconnect when it is plugged back in.'
       : `The connection failed${detail}.`;
     this.setState('lost', message);
     this.appLog(LogLevel.WARNING, message);
+  }
+
+  /**
+   * Says the pedal is about to restart on purpose, so the next closing of the
+   * link is reported with this message rather than as a failure. Null cancels.
+   * @param {string | null} message
+   */
+  expectRestart(message) {
+    this.restartMessage = message;
   }
 
   /**

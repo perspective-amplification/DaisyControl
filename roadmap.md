@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node and in demo mode, waiting for the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -105,13 +105,16 @@ Checked: 135 tests pass in Node v26.14.0 (`npm test`). The page was checked in C
 
 Reuse the logic in DaisyFX `tools/link-test/dfu-update.js` and its vendored webdfu rather than writing it again; copy it, add it to `docs/third-party.md`, and keep DaisyFX's safety rules.
 
-- [ ] Fetch `firmware/index.json` from the DaisyFX Pages site; check `schema`, then size and SHA-256 of any file before use.
-- [ ] Choose the right file for the connected pedal's platform; accept a local `.bin` too; check the identity record (magic, platform, firmware name, version) and refuse the wrong platform or firmware, a file too large for the application region, and warn if the version is already installed.
-- [ ] `ENTER_BOOTLOADER` then DFU write from `0x90040000` only, with progress and clear errors; never touch internal flash or the reserved storage area.
-- [ ] Windows WinUSB driver (Zadig) guidance and detection of the missing-driver case, with the steps from `docs/firmware-update.md`.
-- [ ] Recovery for a failed update (remove all power, then recover from the page).
-- [ ] Tests for index and identity-record checking and the safety rules, without hardware.
+Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware files and memory maps, a fake update-mode device and the vendored webdfu's own descriptor parser. The page was checked in Chrome (the Claude desktop app's browser pane) in demo mode: the published release index was fetched, the v0.4.0 stereo file downloaded and passed its size, SHA-256 and identity checks (DaisyFX v0.4.0, stereo), and a simulated update ran through confirmation, progress, the demo pedal reconnecting and "Update confirmed". The recovery area was checked up to choosing a file (the amp file refused once Stereo was chosen, a file without an identity record refused); recovery was not started, as it uses real WebUSB. Nothing was sent to a real pedal or a real update-mode device.
+
+- [x] Fetch `firmware/index.json` from the DaisyFX Pages site, only when the user clicks Check for updates; check `schema`, keep only files on the same site, then check size and SHA-256 of any file before use.
+- [x] Choose the right file for the connected pedal's platform; accept a local `.bin` too; check the identity record (magic, platform, firmware name, version) and refuse the wrong platform or firmware, a file too large for the application region, or a pedal without a bootloader; warn if the version is already installed or older, and if the bootloader is older than v6.
+- [x] `ENTER_BOOTLOADER` (only after a confirmation) then DFU write from `0x90040000` only, with progress and clear errors; the write range is checked against the memory map webdfu will use, refusing internal flash and anything that would erase the storage area. The expected restart is not reported as a failure, and after it the app checks the version the pedal reports.
+- [x] Windows WinUSB driver (Zadig) guidance, opened when no update-mode device appears within 10 s, when the browser's chooser is closed without a device, or when opening the device is refused.
+- [x] Recovery for a failed update (remove all power, then recover from the page), for a build the user chooses, waiting for the bootloader's window or choosing a device already in update mode.
+- [x] Tests for index and identity-record checking and the safety rules, and for the update and recovery flows with a fake update-mode device, without hardware. Demo mode simulates an update with a fake device.
 - [ ] Hardware check by the owner, on the stereo build first and on the amp build separately, and from the published Pages copy of the app rather than only localhost.
+  - Owner, 2026-12-09: reported that phase 5 works on the pedal. Not stated which builds (stereo, amp), whether from localhost or the Pages copy, or whether recovery was tried; the item stays open until those are confirmed.
 
 ## Phase 6: chain editor
 
@@ -150,15 +153,15 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 - Control indices: the document does not say how a parameter's control index relates to the pedal's labels. The app shows index 0 as "Knob 1", which display names such as `K1 Mix` suggest; unverified.
 - Tempo mode: the document says which enum switches a time parameter to tempo mode (option 1), but not what the time value means or whether it can be set while tempo mode is on. The app shows the switch's setting beside the time and leaves the time editable.
 - The pedal's USB vendor and product IDs are not given, so the app cannot filter the browser's port chooser to show only pedals.
+- DaisyFX's test page (`tools/link-test/dfu-update.js`) compares a file's firmware name with `info.name`, but INFO's field is the firmware name (`firmwareName` in this app); worth checking there. This app compares with the INFO firmware name.
 - Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
 
 ## Open questions
 
 - How the amp build's specifics (mono FX loop, cab simulator) appear in the app.
 - Whether user chains must survive firmware updates, or may be cleared like presets (decided in DaisyFX).
-- Whether the app should offer to check for a new firmware release as soon as it connects, or only when asked.
 - Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
 ## Next task
 
-Propose a plan for phase 5 (firmware update). Do not connect to a pedal unless the owner asks.
+The owner's hardware checks of phase 5 (above): an update on the stereo build, then the amp build, from localhost and from the published Pages copy, and a recovery. Then propose a plan for phase 6 (chain editor). Do not connect to a pedal unless the owner asks.

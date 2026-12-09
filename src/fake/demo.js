@@ -57,6 +57,12 @@ export function demoControls(fake) {
 }
 
 /**
+ * What the demo pedal reports as its firmware version. A simulated update
+ * changes it, so the demo pedal comes back reporting the version "written".
+ */
+export const demoFirmware = { version: 'v0.0.0' };
+
+/**
  * Makes a link to a new fake pedal. The pedal checks for changes every 33 ms,
  * as a real one does, and writes a demo log message every few seconds.
  * @param {{ logEveryMs?: number }} [options]
@@ -65,7 +71,7 @@ export function demoControls(fake) {
 export async function createDemoLink(options = {}) {
   const { app, pedal } = createMemoryPair();
   await pedal.open();
-  const fake = new FakePedal(pedal);
+  const fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version });
   // A few made-up presets, including one the demo pedal cannot load.
   fake.presets[0] = { effectKey: 'demo_delay', schemaVersion: 1, name: 'Slapback',
     entries: [{ node: 0, id: 1, value: Math.fround(0.3) }, { node: 0, id: 3, value: 120 }] };

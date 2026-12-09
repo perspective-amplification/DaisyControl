@@ -2,12 +2,12 @@
 
 A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, and shows and edits the current effect, and manages, backs up and restores presets (roadmap phase 4). Firmware update comes next. The app is built phase by phase from the [roadmap](roadmap.md).
+**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, and shows and edits the current effect, manages, backs up and restores presets, and updates the pedal's firmware from the DaisyFX releases (roadmap phase 5; firmware update not yet checked with real hardware). The chain editor comes next. The app is built phase by phase from the [roadmap](roadmap.md).
 
 | | |
 | --- | --- |
 | Runs in | Chrome or Edge on Windows first, then Android tablets (see the [roadmap](roadmap.md)). Apple devices are not supported. |
-| Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial) |
+| Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial); firmware update over WebUSB, which on Windows needs the WinUSB driver (see the app's Firmware section) |
 | Hosted at | Planned: https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages) |
 | Licence | GPL-3.0-or-later (see [LICENSE](LICENSE)) |
 | Standard | [software-repo-standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) |

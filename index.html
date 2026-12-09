@@ -7,12 +7,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DaisyControl</title>
   <link rel="stylesheet" href="style.css">
+  <!-- webdfu (vendored, ISC): plain scripts defining the globals dfu and dfuse, for firmware update -->
+  <script src="vendor/webdfu/dfu.js"></script>
+  <script src="vendor/webdfu/dfuse.js"></script>
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
   <header>
     <h1>DaisyControl</h1>
-    <p>Control app for Daisy Seed effects pedals: choose and edit the pedal’s effect, manage and back up its presets, and see its firmware and log. Firmware updates come later.</p>
+    <p>Control app for Daisy Seed effects pedals: choose and edit the pedal’s effect, manage and back up its presets, update its firmware, and see its log.</p>
   </header>
 
   <main>
@@ -84,6 +87,66 @@
       <h2 id="firmware-heading">Firmware</h2>
       <dl id="firmware-info"></dl>
       <p id="firmware-empty">Connect to see the pedal’s firmware.</p>
+
+      <div id="update-area" hidden>
+        <h3>Update</h3>
+        <p class="hint">Firmware comes from the DaisyFX release site, checked by size and SHA-256, or from a file you choose. Every file’s identity is checked against the pedal before anything is written.</p>
+        <div class="buttons">
+          <button type="button" id="update-check">Check for updates</button>
+          <button type="button" id="update-choose-file">Choose a .bin file…</button>
+          <input type="file" id="firmware-file" accept=".bin,application/octet-stream" hidden aria-label="Firmware file">
+        </div>
+        <div id="update-releases"></div>
+        <div id="update-chosen"></div>
+        <div class="buttons">
+          <button type="button" id="update-start" class="primary" disabled>Update pedal…</button>
+          <button type="button" id="update-select" hidden>Select pedal in update mode</button>
+          <button type="button" id="update-stop" hidden>Stop waiting</button>
+        </div>
+        <p id="update-status" role="status"></p>
+        <progress id="update-progress" hidden aria-label="Firmware written"></progress>
+      </div>
+
+      <details id="recovery" hidden>
+        <summary>Recover a pedal</summary>
+        <p>If an update failed, or the pedal no longer starts, it can be written again without opening it: the Daisy bootloader waits 2.5 seconds for an update every time it powers up, and waits indefinitely if there is no working firmware.</p>
+        <ol>
+          <li>Choose the build of the pedal and a firmware file for it below. The app cannot ask the pedal, so make sure they match.</li>
+          <li>Remove all power from the pedal: unplug the USB cable <em>and</em> switch off its power supply. The Daisy Seed runs from either, so switching off the supply alone does not restart it.</li>
+          <li>Click <strong>Recover pedal…</strong> and confirm, then plug the USB cable back in. The supply can stay off.</li>
+          <li>When it says it is written, switch the supply back on and connect.</li>
+        </ol>
+        <p class="hint">The app catches the pedal automatically only if this browser was already allowed to use it in update mode, which happens during a first normal update. Otherwise, or if the pedal is waiting in update mode already, use <strong>Select pedal in update mode…</strong>.</p>
+        <div class="buttons">
+          <label for="recovery-platform">Build</label>
+          <select id="recovery-platform">
+            <option value="">Choose…</option>
+            <option value="1">Stereo</option>
+            <option value="2">Amp</option>
+          </select>
+          <button type="button" id="recovery-check">Find releases</button>
+          <button type="button" id="recovery-choose-file">Choose a .bin file…</button>
+        </div>
+        <div id="recovery-releases"></div>
+        <div id="recovery-chosen"></div>
+        <div class="buttons">
+          <button type="button" id="recovery-start" class="primary" disabled>Recover pedal…</button>
+          <button type="button" id="recovery-select" disabled>Select pedal in update mode…</button>
+          <button type="button" id="recovery-stop" hidden>Stop waiting</button>
+        </div>
+        <p id="recovery-status" role="status"></p>
+      </details>
+
+      <details id="driver-help">
+        <summary>Windows driver for update mode</summary>
+        <p>Updating uses WebUSB, which on Windows needs the WinUSB driver for the pedal in update mode. Windows does not install it by itself. Once per computer:</p>
+        <ol>
+          <li>Put the pedal in update mode: start an update here, or use the DaisyFX test page’s <strong>Enter bootloader</strong>.</li>
+          <li>Run <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a>, choose <strong>DFU in FS Mode</strong>, select <strong>WinUSB</strong> and click <strong>Replace Driver</strong> (or <strong>Install Driver</strong>).</li>
+          <li>Then click <strong>Select pedal in update mode</strong> here.</li>
+        </ol>
+        <p>If Windows later reverts the driver, repeat this. On Windows 11, an installed Guillemot DFU driver can claim the device first: uninstall it and repeat. Use a data cable, not a charge-only cable. The pedal’s normal connection needs no driver. See <a href="https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md" target="_blank" rel="noopener">DaisyFX firmware update</a> for more.</p>
+      </details>
     </section>
 
     <section aria-labelledby="log-heading">
