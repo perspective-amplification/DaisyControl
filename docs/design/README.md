@@ -1,0 +1,15 @@
+# DaisyControl design
+
+This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present nothing is implemented, so this page holds only the fixed constraints the design starts from. Add a page here when a part of the app is built (for example `architecture.md` when the first modules exist).
+
+## Interface contract
+
+The app and the pedal talk through the DaisyFX control protocol, specified in [docs/protocol.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) in the DaisyFX repository. That document is the contract: follow it rather than the firmware source or DaisyFX's test page (`tools/link-test/`). The document is changed there first; this repository follows. Firmware update is described in DaisyFX [docs/firmware-update.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md).
+
+## Constraints
+
+- **Browser APIs.** Web Serial (the control link) and WebUSB (firmware update) work only in a secure context, which means HTTPS (GitHub Pages) or `http://localhost`. A `file://` page does not qualify. Both need a user gesture to choose the device.
+- **Browsers.** Chrome and Edge on desktop. Android Chrome is a later target and needs testing on the actual tablet; Safari and iPadOS have no Web Serial and are out of scope.
+- **No build step, no CDN.** The app is served as plain files. Dependencies are vendored and listed in [third-party.md](../third-party.md).
+- **Transport independence.** The protocol does not depend on the transport, so the code that frames and decodes messages must not depend on Web Serial.
+- **Windows driver.** The serial link needs no driver, but firmware update needs the WinUSB driver for the Daisy bootloader's update mode (see DaisyFX `docs/firmware-update.md`).

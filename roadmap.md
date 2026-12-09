@@ -1,0 +1,134 @@
+# DaisyControl roadmap
+
+Proposed work, in the order it is intended to be built. Nothing here is implemented yet: when a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+
+## Goal
+
+A browser app, hosted on GitHub Pages, that connects to a Daisy pedal over USB serial and lets the user:
+
+- see the current effect, whether a single effect or a chain of effects, and edit every parameter;
+- select effects and presets, and bypass the pedal;
+- back up, restore and manage presets;
+- update the firmware without build tools;
+- later, build effect chains by drag and drop and upload them, and choose which controls on the pedal drive which parameters.
+
+Targets: Chrome or Edge on Windows first, then Android tablets. Not planned: Apple devices, USB MIDI or DAW control.
+
+## Dependencies on DaisyFX
+
+The app can only do what the protocol offers. Protocol version 4 (firmware constant `kProtocolVersion`; in DaisyFX release v0.4.0 and described in `docs/protocol.md`) covers connection and logging, bootloader entry, effect list and description, parameter values, editing and notifications, and presets. Phases 1 to 5 below need nothing more.
+
+Chains (phases 6 and 7) need new protocol messages and firmware work that are phases 6 and 7 of the DaisyFX roadmap. Change the protocol document in DaisyFX first, then build the app side. Until then the app side can be designed and prototyped against the fake pedal only.
+
+Support protocol versions by feature: connect to any firmware (`HELLO` always gets `INFO`), say clearly when the version is not supported, and turn off only the features the pedal's version lacks (for example presets on version 3).
+
+## Decisions so far
+
+- The app is its own repository, DaisyControl, separate from the firmware and the hardware.
+- Plain HTML, CSS and JavaScript modules with no build step, served as static files. Vendored dependencies only, no CDN. No framework for now; revisit before phase 6 if the chain editor needs one.
+- Web Serial is the transport for the control link, behind a small interface so a WebUSB transport can be added if Android needs it. WebUSB (with vendored webdfu) is used for firmware update.
+- Hosted on GitHub Pages (a secure context, needed by both APIs). The test page in DaisyFX stays as a developer tool and is not the app.
+- Firmware is fetched from the DaisyFX Pages site (`firmware/index.json`), never committed here.
+- A fake pedal in the tests and in a "demo" mode lets the app be built and checked without hardware.
+- Licence GPL-3.0-or-later, like DaisyFX.
+
+## Phase 0: repository and tooling
+
+- [ ] Tell the owner about the stale header in DaisyFX `docs/protocol.md`, which says "Protocol version: 3" while the document describes version 4 and the firmware reports 4; the fix belongs in DaisyFX.
+- [ ] Choose the folder layout and record it in `docs/design/architecture.md`. Suggested: `index.html`, `src/` (`link/` for framing and messages, `transport/` for Web Serial and the in-memory test transport, `model/` for effects, parameters and presets, `ui/`), `test/`, `vendor/`.
+- [ ] A placeholder `index.html` that checks the browser supports Web Serial and WebUSB and says so plainly if not.
+- [ ] A workflow that runs `npm test` on every push and pull request.
+- [ ] A workflow that publishes the site to GitHub Pages from `main`, and the one-time Pages setting (Source: GitHub Actions) documented in the README.
+- [ ] Decide whether to add a light static check (for example `// @ts-check` with the TypeScript compiler run without emitting) and linting, as long as they need no build step to run the app.
+
+## Phase 1: link layer and fake pedal
+
+All in Node-testable code, with no hardware.
+
+- [ ] CRC-16/CCITT-FALSE (check value `0x29B1` for `123456789`), COBS encode and decode, frame encode and decode, following `docs/protocol.md`.
+- [ ] Message encode and decode for every message in the protocol, with the type codes, error codes and field layouts in one place, tolerating extra bytes at the end of pedal messages.
+- [ ] A transport interface (open, read bytes, write bytes, close, disconnect event), a Web Serial implementation, and an in-memory implementation.
+- [ ] A request layer: sequence numbers (1 to 255, wrapping), reply matching, timeouts, `ERROR` replies as typed errors, notifications and log messages delivered separately.
+- [ ] Paging helpers for `LIST_EFFECTS`, `DESCRIBE_EFFECT`, `GET_VALUES`.
+- [ ] A fake pedal that implements the pedal side of the protocol over the in-memory transport, with a few effects built from the protocol document's examples (a single effect and a compound with children), presets, notifications and error cases. It is also a demo mode in the app.
+- [ ] Tests: framing round trips, resynchronisation after garbage, bad CRC, oversized frames, every message, paging across several messages, timeouts, and the fake pedal.
+
+## Phase 2: connection
+
+- [ ] Connect and disconnect buttons (Web Serial needs a user gesture), remembering the previously approved port.
+- [ ] Send `HELLO`, show `INFO`: firmware name and version, platform (stereo or amp), bootloader, protocol version, and a clear message when the protocol version is unsupported.
+- [ ] Log panel with level selection (`SET_LOG_LEVEL`), showing the dropped-message count.
+- [ ] Handle the pedal going away (cable pulled, restart) and reconnecting, including the case where the pedal treats the app as gone after 250 ms without transmission.
+- [ ] Demo mode with the fake pedal, so the whole app can be tried without hardware.
+- [ ] Hardware check by the owner: connect, version, logs and reconnect on the stereo build.
+
+## Phase 3: show, select and edit
+
+- [ ] Read `GET_STATE`, the effect list and the current effect's description and values; show the effect as a tree of nodes with routing (single effect, series, parallel) and each node's parameters.
+- [ ] A control for each parameter kind: value (slider and number within min and max), enum (options, with wrapping noted), time (milliseconds, with its tempo-mode toggle linked by the mode-toggle field), integer. Show defaults and offer reset to default.
+- [ ] Derived parameters (children of compounds) shown read-only, as the protocol says they are set by the compound. Edits to node 0 only.
+- [ ] `SET_PARAMETER` with the pedal's answer as the truth: show the value in `VALUES_CHANGED`, which may be clamped or rounded. Limit send rate while dragging a slider.
+- [ ] `SUBSCRIBE`: apply `STATE` and `VALUES_CHANGED` notifications so the app follows knobs and footswitches; re-read the description when the effect index changes; resubscribe after reconnect.
+- [ ] `SELECT_EFFECT`, `SET_BYPASS`, `LOAD_PRESET`, and showing the pedal's mode (effect, preset, tuner, settings) with the actions that the mode allows; show `BAD_STATE` refusals plainly.
+- [ ] Show how each parameter is bound on the pedal (knob, encoder, button, macro role, display row) so users can see what is reachable from the pedal itself.
+- [ ] Tests with the fake pedal for each of the above, including notifications arriving while an edit is in flight.
+- [ ] Hardware check by the owner: edit single and compound effects, and confirm knob pickup behaves as `docs/protocol.md` describes.
+
+## Phase 4: presets
+
+Needs protocol version 4, which DaisyFX v0.4.0 and later have.
+
+- [ ] Show all 16 slots with name, effect and status (empty, valid, invalid), reading with `GET_PRESET`.
+- [ ] Load a preset, rename it, delete it, and save the current effect's values into a slot, each with a confirmation naming the slot and what will be replaced. Saving takes about 100 ms during which the pedal passes the signal dry; say so.
+- [ ] Back up all slots to a versioned JSON file, keeping invalid presets as stored; restore from one, validating before sending and reporting what was refused (`BAD_PAYLOAD`, `STORAGE_FAILED`).
+- [ ] Define and document the backup file format in `docs/design/`, with a version number.
+- [ ] Tests with the fake pedal, including refusal cases and a restore that is interrupted.
+- [ ] Hardware check by the owner: back up, change, restore, and compare.
+
+## Phase 5: firmware update
+
+Reuse the logic in DaisyFX `tools/link-test/dfu-update.js` and its vendored webdfu rather than writing it again; copy it, add it to `docs/third-party.md`, and keep DaisyFX's safety rules.
+
+- [ ] Fetch `firmware/index.json` from the DaisyFX Pages site; check `schema`, then size and SHA-256 of any file before use.
+- [ ] Choose the right file for the connected pedal's platform; accept a local `.bin` too; check the identity record (magic, platform, firmware name, version) and refuse the wrong platform or firmware, a file too large for the application region, and warn if the version is already installed.
+- [ ] `ENTER_BOOTLOADER` then DFU write from `0x90040000` only, with progress and clear errors; never touch internal flash or the reserved storage area.
+- [ ] Windows WinUSB driver (Zadig) guidance and detection of the missing-driver case, with the steps from `docs/firmware-update.md`.
+- [ ] Recovery for a failed update (remove all power, then recover from the page).
+- [ ] Tests for index and identity-record checking and the safety rules, without hardware.
+- [ ] Hardware check by the owner, on the stereo build first and on the amp build separately, and from the published Pages copy of the app rather than only localhost.
+
+## Phase 6: chain editor
+
+Depends on DaisyFX phase 6 (chain description format) and the protocol messages that go with it.
+
+- [ ] Agree the chain model and the protocol messages in DaisyFX first; then add them to the fake pedal.
+- [ ] A chain model in the app with validation: series and parallel groups, nested; effects with fixed and exposed parameters; mappings from controls to parameters, including scale, offset and inversion.
+- [ ] Capacity estimate: total the cost table the pedal reports (instances, external RAM, heap, CPU) and warn or refuse before upload, with the thresholds the firmware reports.
+- [ ] A drag and drop editor that works with mouse and touch, keyboard operable, with undo and redo.
+- [ ] Upload, validation errors from the pedal shown clearly, and reading back and showing the chains already stored.
+- [ ] Save and load chains as files; keep factory chains readable as examples.
+- [ ] Decide if a framework or library is needed for the editor; if so, vendor it and record the licence.
+
+## Phase 7: control mapping on the pedal
+
+- [ ] A picture of the pedal's controls (6 knobs, 2 encoders with buttons, 4 footswitches, expression input), driven by the board's control indices.
+- [ ] Propose a mapping for a chain from the macro roles (Mix, Depth, Rate, Feedback, Subdivision on knobs 1 to 5), let the user drag parameters onto controls, and show the deeper parameters that only the app reaches.
+- [ ] Upload the mapping with the chain; needs the matching firmware messages.
+
+## Phase 8: Android tablets and offline use
+
+- [ ] Test wired Web Serial on the target tablet; add a WebUSB transport behind the transport interface if it does not work.
+- [ ] Touch-sized controls and layouts for a tablet.
+- [ ] Installable, cached app (web manifest and service worker). Never serve a stale firmware index or binary from the cache.
+- [ ] Test firmware update on a tablet separately.
+
+## Open questions
+
+- How the amp build's specifics (mono FX loop, cab simulator) appear in the app.
+- Whether user chains must survive firmware updates, or may be cleared like presets (decided in DaisyFX).
+- Whether the app should offer to check for a new firmware release as soon as it connects, or only when asked.
+- Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
+
+## First task
+
+Read `AGENTS.md`, `docs/design/README.md` and DaisyFX's `docs/protocol.md`. Then propose a plan for phase 0 and phase 1: the folder layout, the transport interface, and how the fake pedal will be structured. Do not write code until the plan is agreed. Do not connect to a pedal.

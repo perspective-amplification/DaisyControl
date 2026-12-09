@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+build/
+dist/
+site/
+
+# Firmware binaries are fetched from the DaisyFX release site, never committed
+*.bin
+*.hex
+
+# Third-party reference documents (kept locally, not redistributed)
+docs/reference/*.pdf
+
+# Editor / tooling
+.vscode/
+.idea/
+.claude/
+.claudeignore
+*.swp
+debug.log
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

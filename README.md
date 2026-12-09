@@ -1,0 +1,50 @@
+# DaisyControl
+
+A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
+
+**Status:** not yet implemented. The repository holds the project scaffolding and the [roadmap](roadmap.md); the app itself is built phase by phase from there.
+
+| | |
+| --- | --- |
+| Runs in | Chrome or Edge on Windows first, then Android tablets (see the [roadmap](roadmap.md)). Apple devices are not supported. |
+| Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial) |
+| Hosted at | Planned: https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages) |
+| Licence | GPL-3.0-or-later (see [LICENSE](LICENSE)) |
+| Standard | [software-repo-standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) |
+
+## Companion projects
+
+| Project | Contents | Tested with this repository |
+|---------|----------|-----------------------------|
+| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | *Not yet tested.* Targets protocol version 4 (DaisyFX v0.4.0 or later). |
+| [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform) | Controller board hardware (CERN-OHL-S-2.0) | *Not yet tested.* |
+
+## Building and running
+
+There is no build step: the app is plain HTML, CSS and JavaScript modules. The browser only allows USB and serial access from a secure page, so serve it locally from the repository root:
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open http://localhost:8000/ in Chrome or Edge. Stop the server with Ctrl+C, and reload with Ctrl+Shift+R after a change so the browser does not use a cached copy. `npm run serve` does the same.
+
+Tests need only [Node.js](https://nodejs.org/) (current LTS); there are no packages to install:
+
+```sh
+npm test      # runs: node --test
+```
+
+Tests run without a pedal, and so do phases 0 and 1 of the roadmap; see [AGENTS.md](AGENTS.md) for when hardware may be used.
+
+## Documentation
+
+Design notes start at [docs/design/README.md](docs/design/README.md). Planned work is in [roadmap.md](roadmap.md). Contributor and agent guidance is in [AGENTS.md](AGENTS.md).
+
+## Licence
+
+Copyright (c) 2026 Oliver Gardiner.
+
+GPL-3.0-or-later. Third-party components keep their own licences: see [docs/third-party.md](docs/third-party.md).
+
+Source location: https://github.com/perspective-amplification/DaisyControl

@@ -1,0 +1,43 @@
+# Agent guide
+
+DaisyControl is a browser app that controls Daisy Seed guitar effects pedals over USB. It follows the [Perspective Amplification software standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) and the [project families](https://github.com/perspective-amplification/standards/blob/main/project-families.md) conventions. The firmware is [DaisyFX](https://github.com/perspective-amplification/DaisyFX); the hardware is [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform). The rules below are the essential ones and apply even if those documents cannot be read.
+
+Nothing is implemented yet: see [roadmap.md](roadmap.md) for the plan and [docs/design/README.md](docs/design/README.md) for the constraints. Build the app phase by phase, and propose a plan before writing code for a phase.
+
+## Where things are
+
+The interface contract is the control protocol, [docs/protocol.md in DaisyFX](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md). Firmware update is in DaisyFX [docs/firmware-update.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md). If a local clone of DaisyFX is available, this file expects it at `../DaisyFX` (a sibling of this repository); its working copy may be ahead of the published branch, so say which you read.
+
+## Rules
+
+- Follow the protocol document, not the firmware C++ or DaisyFX's test page (`tools/link-test/`), which are reference material and may lag or lead the document. If the document is unclear or wrong, say so.
+- Protocol changes need coordinating. Make the change in the DaisyFX document first, then update this app, and say which protocol version the app supports. Do not copy the protocol document into this repository. Keep the fake pedal (used by tests) in step with the document.
+- Do not connect to, flash or otherwise operate hardware unless asked, and never as an incidental check. The test suite and development must work without a pedal, using the fake pedal. When asked to use hardware, say what you will send first, and report only checks you actually performed.
+- Messages that change or erase something on the pedal (`PUT_PRESET`, `DELETE_PRESET`, `ENTER_BOOTLOADER`, and any firmware write) must only be sent in response to an explicit user action in the UI, with a confirmation that says what will change. Never send them on page load, reconnect or timer.
+- Firmware writes follow the safety rules in DaisyFX `docs/firmware-update.md`: write only the application region from `0x90040000`, never internal flash, never the reserved storage area, and check the identity record, platform, size and SHA-256 before writing.
+- Do not invent parameter ranges, effect names, message layouts or test results. Read them from the pedal (through the protocol or the fake pedal) or from the document, and say when something is unverified.
+- Treat everything received from the pedal as untrusted input: check lengths, counts and indices before use, tolerate unknown fields at the end of messages (the protocol allows them), and never put pedal-supplied text into the page as HTML (use `textContent`).
+- Do not edit vendored code under `vendor/` for routine work. Record every dependency in [docs/third-party.md](docs/third-party.md) with its licence and version. Do not load code, fonts or images from a CDN or any other site at runtime, except the firmware release index and binaries from the DaisyFX Pages site.
+- Do not commit firmware binaries, installers, third-party documents, IDE settings or machine-specific paths.
+- Keep design documents aligned with changes. Planned work belongs in `roadmap.md`; do not describe it as implemented.
+- The licence is GPL-3.0-or-later. Keep `LICENSE` unmodified and preserve copyright notices. New source files start with `// SPDX-License-Identifier: GPL-3.0-or-later` and `// Copyright (c) <year> Oliver Gardiner`.
+- Write in British English, in code comments and in text shown to users.
+- Commit or push only when asked.
+
+## Code conventions
+
+- Plain JavaScript ES modules that run directly in the browser: no build step, no bundler, no framework until the roadmap decides otherwise. Use `.js` files, `import` with explicit relative paths and extensions, and no Node-only APIs in files the browser loads.
+- Keep protocol code (framing, COBS, CRC, message encode and decode) free of DOM and browser device APIs, so Node can test it. The transport (Web Serial, later WebUSB) is a small separate module behind a simple interface, with an in-memory implementation for tests.
+- Add focused tests for pure logic (CRC check value `0x29B1` for `123456789`, COBS round trips, message encode and decode, paging, validation) in `test/`, using Node's built-in runner. Do not claim tests exist that do not.
+- Use JSDoc comments for types of public functions and messages. Keep the UI accessible: real buttons, labels for every control, keyboard operation and visible focus.
+
+## Build and verification
+
+There is no build step. Run from the repository root:
+
+```sh
+npm test                                         # node --test
+python -m http.server 8000 --bind 127.0.0.1      # then open http://localhost:8000/ in Chrome or Edge
+```
+
+Report the commands you ran and what they showed. Distinguish tests run in Node, pages checked in a browser against the fake pedal, and checks against real hardware. Never report a hardware check that was not performed.
