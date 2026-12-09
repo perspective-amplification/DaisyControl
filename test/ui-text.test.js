@@ -27,7 +27,8 @@ test('buttons follow the connection state', () => {
   assert.deepEqual(buttonStates('lost', true), { connect: true, choosePort: true, demo: true, disconnect: true });
   assert.equal(buttonStates('disconnected', false).connect, false, 'no Web Serial: no Connect');
   assert.equal(buttonStates('disconnected', false).demo, true, 'the demo still works');
-  assert.equal(buttonStates('connecting', true).disconnect, false);
+  assert.equal(buttonStates('connecting', true).disconnect, true, 'cancels the wait');
+  assert.equal(buttonStates('connecting', true).connect, false);
 });
 
 test('status text names the demo pedal', () => {

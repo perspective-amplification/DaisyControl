@@ -99,6 +99,21 @@ test('Web Serial transport reports a pulled cable once', async () => {
   assert.deepEqual(reasons, ['disconnected']);
 });
 
+test('Web Serial transport: a lost device (NetworkError) is a disconnect', async () => {
+  const f = fakePort();
+  const t = new WebSerialTransport(f.port);
+  const reasons = [];
+  t.onClose = (r) => reasons.push(r);
+  await t.open();
+  // As Chrome does: the read fails before any disconnect event.
+  f.port.readable = null;
+  const lost = new Error('The device has been lost.');
+  lost.name = 'NetworkError';
+  f.fail(lost);
+  await settle(5);
+  assert.deepEqual(reasons, ['disconnected']);
+});
+
 test('Web Serial transport reports a fatal read error', async () => {
   const f = fakePort();
   const t = new WebSerialTransport(f.port);

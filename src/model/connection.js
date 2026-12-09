@@ -199,22 +199,29 @@ export class Connection {
    * reconnect() can make a new link the same way.
    * @param {() => Link | Promise<Link>} factory
    * @param {string} kind 'serial' or 'demo'
+   * @param {{ patienceMs?: number }} [options] How long to keep sending HELLO
+   *   before giving up; a pedal that has just been plugged in is still
+   *   starting and does not answer at first. Default 5000.
    */
-  async connect(factory, kind) {
+  async connect(factory, kind, options = {}) {
     if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
     this.factory = factory;
     this.kind = kind;
-    return this.open();
+    return this.open(options.patienceMs ?? 5000);
   }
 
-  /** Connects again the same way as last time, for example after the pedal came back. */
-  async reconnect() {
+  /**
+   * Connects again the same way as last time, for example after the pedal came back.
+   * @param {{ patienceMs?: number }} [options] As for connect(); default 10000
+   */
+  async reconnect(options = {}) {
     if (!this.factory) throw new Error('nothing to reconnect to');
     if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
-    return this.open();
+    return this.open(options.patienceMs ?? 10000);
   }
 
-  async open() {
+  /** @param {number} patienceMs */
+  async open(patienceMs) {
     const gen = ++this.generation;
     this.info = null;
     this.setState('connecting');
@@ -234,7 +241,7 @@ export class Connection {
       client.on('frameError', (e) => this.appLog(LogLevel.WARNING, `Could not read a message from the pedal: ${e.message}`));
       client.on('close', ({ reason, error }) => this.handleClose(gen, reason, error));
 
-      await this.greet(gen);
+      await this.greet(gen, patienceMs);
       if (gen !== this.generation) return this.info;
       this.missed = 0;
       const info = /** @type {NonNullable<Connection['info']>} */ (this.info);
@@ -256,11 +263,31 @@ export class Connection {
    * Sends HELLO and the chosen log level. Done on connecting, and again when
    * the pedal answers after missing pings, since it may then have treated the
    * app as gone.
+   *
+   * HELLO is sent again after each timeout until `patienceMs` has passed:
+   * the serial port appears as soon as USB is up, but a pedal that has just
+   * started answers only once it has finished starting (about 3 s seen on a
+   * stereo build of DaisyFX v0.4.0).
    * @param {number} gen
+   * @param {number} [patienceMs]
    */
-  async greet(gen) {
+  async greet(gen, patienceMs = 0) {
     const client = /** @type {PedalClient} */ (this.client);
-    const info = await client.hello();
+    const deadline = Date.now() + patienceMs;
+    /** @type {Message & { features: import('../link/protocol.js').Features }} */
+    let info;
+    for (;;) {
+      try {
+        info = await client.hello();
+        break;
+      } catch (err) {
+        if (gen !== this.generation) return;
+        if (!(err instanceof TimeoutError) || Date.now() >= deadline) throw err;
+        if (this.state === 'connecting' && !this.message) {
+          this.setState('connecting', 'Waiting for the pedal to answer. It may still be starting.');
+        }
+      }
+    }
     if (gen !== this.generation) return;
     this.info = info;
     this.emit('info', info);
@@ -309,9 +336,10 @@ export class Connection {
     this.link?.dispose?.();
     this.client = null;
     this.link = null;
+    const detail = error?.message ? `: ${error.message.replace(/\.+$/, '')}` : '';
     const message = reason === 'disconnected'
       ? 'The pedal was disconnected. It will reconnect when it is plugged back in.'
-      : `The connection failed${error?.message ? `: ${error.message}` : ''}.`;
+      : `The connection failed${detail}.`;
     this.setState('lost', message);
     this.appLog(LogLevel.WARNING, message);
   }

@@ -54,7 +54,7 @@ Defined in `src/transport/transport.js`:
  */
 ```
 
-Received data is pushed to `onData`; the Web Serial transport runs its own read loop and reports a removed cable as `onClose('disconnected')`. Choosing a port needs a user gesture and happens outside the transport: a Web Serial transport is constructed with a `SerialPort` the user has already chosen. `web-serial.js` also has `webSerial()`, `requestPort()` and `knownPorts()` for choosing a port; no USB device filter is applied, because the protocol document does not give the pedal's USB IDs. After a pulled cable it releases the port so it can be opened again; that has not been checked against a real device.
+Received data is pushed to `onData`; the Web Serial transport runs its own read loop and reports a removed cable as `onClose('disconnected')`. Choosing a port needs a user gesture and happens outside the transport: a Web Serial transport is constructed with a `SerialPort` the user has already chosen. A read that fails with `NetworkError` (Chrome's "The device has been lost.", which can come before the port's `disconnect` event) is reported as `disconnected`, not as an error. `web-serial.js` also has `webSerial()`, `requestPort()` and `knownPorts()` for choosing a port; no USB device filter is applied, because the protocol document does not give the pedal's USB IDs. After a pulled cable it releases the port so it can be opened again; that has not been checked against a real device.
 
 The in-memory transport (`createMemoryPair()`) is a connected pair that delivers data in order, optionally in chunks of a fixed size, and can inject bytes and simulate a disconnect. `peerOpen` tells the fake pedal whether anything is reading, which stands in for the pedal's 250 ms transmit check.
 
@@ -77,7 +77,7 @@ The in-memory transport (`createMemoryPair()`) is a connected pair that delivers
 
 States: `disconnected`, `connecting`, `connected`, `unresponsive` (pings missed) and `lost` (the port went away without the user disconnecting). Each state change carries a plain-language message where there is something to say, such as why a connection failed or which features an older firmware lacks (`describeVersion`).
 
-- Connecting opens the transport, sends `HELLO`, then `SET_LOG_LEVEL` with the level chosen in the page.
+- Connecting opens the transport, sends `HELLO`, then `SET_LOG_LEVEL` with the level chosen in the page. `HELLO` is sent again after each timeout until a deadline (5 s for Connect, 10 s for an automatic reconnect), because a pedal that has just been plugged in does not answer until it has finished starting. Disconnect cancels the wait.
 - While connected it sends `PING` every 2 s; two missed replies make it `unresponsive`. When the pedal answers again it sends `HELLO` and the log level again.
 - It sends nothing that changes or erases anything on the pedal.
 - Events: `state`, `info`, `log` (pedal `LOG` messages and the app's own notes, as one kind of entry) and `notification`.

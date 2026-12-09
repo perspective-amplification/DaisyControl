@@ -32,7 +32,8 @@ export function buttonStates(state, serialAvailable) {
     connect: serialAvailable && idle,
     choosePort: serialAvailable && idle,
     demo: idle,
-    disconnect: state === 'connected' || state === 'unresponsive' || state === 'lost',
+    // While connecting, Disconnect cancels the wait for the pedal.
+    disconnect: state !== 'disconnected',
   };
 }
 

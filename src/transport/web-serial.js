@@ -110,7 +110,11 @@ export class WebSerialTransport {
         this.reader = null;
       }
     }
-    if (!this.closing) this.finish(fatal ? 'error' : 'disconnected', fatal);
+    if (this.closing) return;
+    // Chrome reports a removed device as a NetworkError ("The device has been
+    // lost."), often before the port's disconnect event: that is a disconnect.
+    if (!fatal || fatal.name === 'NetworkError') this.finish('disconnected');
+    else this.finish('error', fatal);
   }
 
   /** @param {Uint8Array} bytes */

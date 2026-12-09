@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 2 are done, apart from running the workflows on GitHub and the owner's hardware check of phase 2 (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 2 are done, apart from running the workflows on GitHub (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -67,7 +67,9 @@ Checked: 92 tests pass in Node v26.14.0 (`npm test`), including the connection c
 - [x] Log panel with level selection (`SET_LOG_LEVEL`, sent again after every `HELLO`), a line where the pedal reports dropped messages, the app's own notes marked separately, and the last 1000 entries kept.
 - [x] Handle the pedal going away: a closed port is reported as lost, and when the browser reports a port the user already chose coming back, the app reconnects by itself (`HELLO` and the log level only). A `PING` every 2 s marks the pedal as not answering after two missed replies, and when it answers again the app sends `HELLO` again, since the pedal may have treated the app as gone.
 - [x] Demo mode with the fake pedal ("Try demo"), with a banner saying its effects are made up.
-- [ ] Hardware check by the owner: connect, version, logs, pulling the cable and plugging it back in, on the stereo build.
+- [x] Hardware check by the owner: connect, version, logs, pulling the cable and plugging it back in, on the stereo build.
+  - First check (owner, DaisyFX v0.4.0-1-g8e30c4b): connect, firmware details and the pedal's log worked. Pulling the cable was reported as "The connection failed: The device has been lost.." instead of as a disconnect, and the automatic reconnect gave up because the pedal did not answer its single `HELLO` while it was still starting; connecting by hand afterwards worked. Fixed (a lost device counts as a disconnect; `HELLO` is retried for up to 10 s after an automatic reconnect), with Node tests.
+  - Recheck (owner, 2026-12-09, same firmware): pulling the cable and plugging it back in now reconnects by itself.
 
 ## Phase 3: show, select and edit
 
@@ -137,6 +139,7 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 - The list of replies that carry the request's sequence number omits `PRESET`. Assumed: it carries it.
 - Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
 - Not stated: whether the log level set with `SET_LOG_LEVEL` survives the pedal treating the app as gone. Assumed not: the app sends it again after every `HELLO`.
+- Not stated: how soon after its serial port appears a pedal answers `HELLO`. On the owner's stereo build its start-up log ran to about 2.8 s, and a `HELLO` sent as soon as the port appeared was not answered. The app now retries for up to 10 s.
 - The pedal's USB vendor and product IDs are not given, so the app cannot filter the browser's port chooser to show only pedals.
 - Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
 
@@ -149,4 +152,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-The owner's hardware check of phase 2 (above). Then propose a plan for phase 3 (show, select and edit). Do not connect to a pedal unless the owner asks.
+Phase 3 (show, select and edit): a plan has been proposed and awaits the owner's agreement. Do not connect to a pedal unless the owner asks.

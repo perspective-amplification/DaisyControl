@@ -62,9 +62,12 @@ function main() {
   });
   conn.on('log', (entry) => logPanel.add(entry));
 
-  /** @param {import('./transport/web-serial.js').SerialPortLike} port */
-  const connectTo = (port) =>
-    conn.connect(() => ({ transport: new WebSerialTransport(port) }), 'serial')
+  /**
+   * @param {import('./transport/web-serial.js').SerialPortLike} port
+   * @param {number} [patienceMs] How long to wait for the pedal to answer
+   */
+  const connectTo = (port, patienceMs) =>
+    conn.connect(() => ({ transport: new WebSerialTransport(port) }), 'serial', { patienceMs })
       .catch(() => { /* reported through the state and the log */ });
 
   const choose = async () => {
@@ -104,7 +107,8 @@ function main() {
   events?.addEventListener('connect', (event) => {
     if (conn.state !== 'lost' || conn.kind !== 'serial') return;
     const port = /** @type {import('./transport/web-serial.js').SerialPortLike} */ (/** @type {unknown} */ (event.target));
-    void connectTo(port);
+    // The pedal has only just started, so give it longer to answer.
+    void connectTo(port, 10000);
   });
 }
 

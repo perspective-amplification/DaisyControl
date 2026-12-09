@@ -97,9 +97,55 @@ test('a pedal that never answers: back to disconnected with a reason', async () 
     await pedal.open(); // open, but nothing answers
     return { transport: app };
   };
-  await assert.rejects(conn.connect(silent, 'serial'), TimeoutError);
-  assert.deepEqual(states, ['connecting', 'disconnected']);
+  await assert.rejects(conn.connect(silent, 'serial', { patienceMs: 40 }), TimeoutError);
+  assert.equal(states[0], 'connecting');
+  assert.equal(states.at(-1), 'disconnected');
+  assert.ok(states.slice(1, -1).every((s) => s === 'connecting'), 'only "waiting" messages in between');
   assert.match(conn.message, /did not answer/);
+});
+
+test('a pedal that is still starting: HELLO is sent again until it answers', async () => {
+  const conn = new Connection(fast);
+  const messages = [];
+  conn.on('state', (s) => messages.push(s.message));
+  const { factory, made } = fakeFactory();
+  const slow = async () => {
+    const link = await factory();
+    made.fake.faults.dropReplies = 3; // the first three HELLOs go unanswered
+    return link;
+  };
+  await conn.connect(slow, 'serial', { patienceMs: 1000 });
+  assert.equal(conn.state, 'connected');
+  assert.equal(made.fake.sent.filter((m) => m.type === MsgType.INFO).length, 1);
+  assert.ok(messages.some((m) => /still be starting/.test(m ?? '')));
+  await conn.disconnect();
+});
+
+test('Disconnect while waiting for the pedal cancels the attempt', async () => {
+  const conn = new Connection(fast);
+  const silent = async () => {
+    const { app, pedal } = createMemoryPair();
+    await pedal.open();
+    return { transport: app };
+  };
+  const attempt = conn.connect(silent, 'serial', { patienceMs: 5000 });
+  await settle(30);
+  assert.equal(conn.state, 'connecting');
+  const started = Date.now();
+  await conn.disconnect();
+  assert.equal(await attempt, null, 'a cancelled attempt ends with no INFO');
+  assert.ok(Date.now() - started < 500, 'did not wait out the patience');
+  assert.equal(conn.state, 'disconnected');
+});
+
+test('a connection that fails shows the error once, without a doubled full stop', async () => {
+  const conn = new Connection(fast);
+  const { factory } = fakeFactory();
+  let link;
+  await conn.connect(async () => (link = await factory()), 'serial');
+  link.transport.onClose('error', new Error('Something broke.'));
+  assert.equal(conn.state, 'lost');
+  assert.equal(conn.message, 'The connection failed: Something broke.');
 });
 
 test('a port that cannot be opened is explained', async () => {
