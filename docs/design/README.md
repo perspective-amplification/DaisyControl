@@ -1,6 +1,10 @@
 # DaisyControl design
 
-This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present nothing is implemented, so this page holds only the fixed constraints the design starts from. Add a page here when a part of the app is built (for example `architecture.md` when the first modules exist).
+This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present only the placeholder page is built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
+
+| Page | Contents |
+| --- | --- |
+| [architecture.md](architecture.md) | Folder layout, the transport interface, the request layer and the fake pedal, each marked built or planned |
 
 ## Interface contract
 

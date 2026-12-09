@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 Oliver Gardiner */
+
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+#support-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+#support-list li {
+  margin: 0.5rem 0;
+}
+
+.ok::before {
+  content: "✔ ";
+  color: green;
+}
+
+.missing::before {
+  content: "✘ ";
+  color: firebrick;
+}

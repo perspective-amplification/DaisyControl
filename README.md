@@ -37,6 +37,14 @@ npm test      # runs: node --test
 
 Tests run without a pedal, and so do phases 0 and 1 of the roadmap; see [AGENTS.md](AGENTS.md) for when hardware may be used.
 
+Source files start with `// @ts-check`, so editors that read [jsconfig.json](jsconfig.json) (such as VS Code) check types from the JSDoc comments. Nothing needs installing for this, and the check is not run in CI.
+
+## Publishing
+
+Two GitHub Actions workflows are in `.github/workflows/`: `test.yml` runs `npm test` on every push and pull request, and `pages.yml` publishes the app to GitHub Pages on every push to `main` (or when run by hand). Only the files the browser loads (`index.html`, `style.css`, `src/` and `vendor/`) are published.
+
+Pages needs a one-time setting in the GitHub repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Until that is set, the Pages workflow fails at the deploy step.
+
 ## Documentation
 
 Design notes start at [docs/design/README.md](docs/design/README.md). Planned work is in [roadmap.md](roadmap.md). Contributor and agent guidance is in [AGENTS.md](AGENTS.md).

@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Nothing here is implemented yet: when a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phase 0 is done apart from running the workflows on GitHub; nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -31,15 +31,18 @@ Support protocol versions by feature: connect to any firmware (`HELLO` always ge
 - Firmware is fetched from the DaisyFX Pages site (`firmware/index.json`), never committed here.
 - A fake pedal in the tests and in a "demo" mode lets the app be built and checked without hardware.
 - Licence GPL-3.0-or-later, like DaisyFX.
+- Static checking: source files start with `// @ts-check` and [jsconfig.json](jsconfig.json) lets editors check them from JSDoc. No TypeScript or linter is installed and CI does not run a checker; revisit if type errors start slipping through.
+- The fake pedal's effects are fictional, with keys starting `demo_`, designed to cover every parameter kind and flag in the protocol. They are not copied from DaisyFX, and demo mode says they are not real firmware effects.
+- The request layer keeps one request in flight at a time and times out after 500 ms by default, because the protocol document specifies neither.
 
 ## Phase 0: repository and tooling
 
-- [ ] Tell the owner about the stale header in DaisyFX `docs/protocol.md`, which says "Protocol version: 3" while the document describes version 4 and the firmware reports 4; the fix belongs in DaisyFX.
-- [ ] Choose the folder layout and record it in `docs/design/architecture.md`. Suggested: `index.html`, `src/` (`link/` for framing and messages, `transport/` for Web Serial and the in-memory test transport, `model/` for effects, parameters and presets, `ui/`), `test/`, `vendor/`.
-- [ ] A placeholder `index.html` that checks the browser supports Web Serial and WebUSB and says so plainly if not.
-- [ ] A workflow that runs `npm test` on every push and pull request.
-- [ ] A workflow that publishes the site to GitHub Pages from `main`, and the one-time Pages setting (Source: GitHub Actions) documented in the README.
-- [ ] Decide whether to add a light static check (for example `// @ts-check` with the TypeScript compiler run without emitting) and linting, as long as they need no build step to run the app.
+- [x] Tell the owner about the stale header in DaisyFX `docs/protocol.md`, which says "Protocol version: 3" while the document describes version 4 and the firmware reports 4; the fix belongs in DaisyFX. Told on 2026-12-09, together with the other points under [Protocol document issues](#protocol-document-issues).
+- [x] Choose the folder layout and record it in [docs/design/architecture.md](docs/design/architecture.md).
+- [x] A placeholder `index.html` that checks for a secure context, Web Serial and WebUSB and says plainly what is missing. The check is unit-tested in `test/app.test.js`.
+- [x] A workflow that runs `npm test` on every push and pull request (`.github/workflows/test.yml`). Not yet run on GitHub.
+- [x] A workflow that publishes the site to GitHub Pages from `main` (`.github/workflows/pages.yml`), and the one-time Pages setting documented in the README. Not yet run on GitHub; needs the setting made first.
+- [x] Decide on a static check: `// @ts-check` with `jsconfig.json`, no installed tools (see [Decisions so far](#decisions-so-far)).
 
 ## Phase 1: link layer and fake pedal
 
@@ -122,6 +125,15 @@ Depends on DaisyFX phase 6 (chain description format) and the protocol messages 
 - [ ] Installable, cached app (web manifest and service worker). Never serve a stale firmware index or binary from the cache.
 - [ ] Test firmware update on a tablet separately.
 
+## Protocol document issues
+
+Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve there, not here. Until then the app takes the assumption given.
+
+- The header says version 3; the document and firmware are version 4.
+- The list of replies that carry the request's sequence number omits `PRESET`. Assumed: it carries it.
+- Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
+- Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
+
 ## Open questions
 
 - How the amp build's specifics (mono FX loop, cab simulator) appear in the app.
@@ -129,6 +141,6 @@ Depends on DaisyFX phase 6 (chain description format) and the protocol messages 
 - Whether the app should offer to check for a new firmware release as soon as it connects, or only when asked.
 - Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
-## First task
+## Next task
 
-Read `AGENTS.md`, `docs/design/README.md` and DaisyFX's `docs/protocol.md`. Then propose a plan for phase 0 and phase 1: the folder layout, the transport interface, and how the fake pedal will be structured. Do not write code until the plan is agreed. Do not connect to a pedal.
+Phase 1, following the plan in [docs/design/architecture.md](docs/design/architecture.md): the link layer modules in order (bytes, CRC, COBS, framing, messages, client, paging), then the in-memory transport and the fake pedal, each with Node tests, including byte sequences written out by hand from the protocol document. Do not connect to a pedal.
