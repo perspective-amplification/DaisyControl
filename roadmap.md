@@ -120,7 +120,7 @@ Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware fi
 
 ## Phase 6: chain editor
 
-Depends on DaisyFX phase 6 (chain description format) and the protocol messages that go with it.
+Depends on DaisyFX phase 6 (chain description format) and the protocol messages that go with it. The owner is driving that work from DaisyFX; this app's part starts once the chain format and messages are in DaisyFX `docs/protocol.md`.
 
 - [ ] Agree the chain model and the protocol messages in DaisyFX first; then add them to the fake pedal.
 - [ ] A chain model in the app with validation: series and parallel groups, nested; effects with fixed and exposed parameters; mappings from controls to parameters, including scale, offset and inversion.
@@ -145,9 +145,8 @@ Depends on DaisyFX phase 6 (chain description format) and the protocol messages 
 
 ## Protocol document issues
 
-Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve there, not here. Until then the app takes the assumption given.
+Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b; rechecked at 47f5664, which changed only the version header) to resolve there, not here. Until then the app takes the assumption given.
 
-- The header says version 3; the document and firmware are version 4.
 - The list of replies that carry the request's sequence number omits `PRESET`. Assumed: it carries it.
 - Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
 - Not stated: whether the log level set with `SET_LOG_LEVEL` survives the pedal treating the app as gone. Assumed not: the app sends it again after every `HELLO`.
@@ -166,4 +165,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-The owner's remaining hardware checks of phase 5 (above): an update on the amp build, and a recovery. Then propose a plan for phase 6 (chain editor). Do not connect to a pedal unless the owner asks.
+Phase 6 starts in DaisyFX: the chain format and its protocol messages are agreed and documented there first. When DaisyFX `docs/protocol.md` has them, read it (say which version) and propose a plan for this app's part of phase 6. Meanwhile, the owner's remaining hardware checks of phase 5 (above) are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
