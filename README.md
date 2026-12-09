@@ -2,7 +2,7 @@
 
 A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** not yet implemented. The repository holds the project scaffolding and the [roadmap](roadmap.md); the app itself is built phase by phase from there.
+**Status:** not yet usable. The protocol code, transports and a fake pedal for testing exist (roadmap phase 1); the page itself only checks browser support. The app is built phase by phase from the [roadmap](roadmap.md).
 
 | | |
 | --- | --- |
@@ -29,10 +29,10 @@ python -m http.server 8000 --bind 127.0.0.1
 
 Then open http://localhost:8000/ in Chrome or Edge. Stop the server with Ctrl+C, and reload with Ctrl+Shift+R after a change so the browser does not use a cached copy. `npm run serve` does the same.
 
-Tests need only [Node.js](https://nodejs.org/) (current LTS); there are no packages to install:
+Tests need only [Node.js](https://nodejs.org/) (current LTS, version 22 or later); there are no packages to install:
 
 ```sh
-npm test      # runs: node --test
+npm test      # runs: node --test "test/**/*.test.js"
 ```
 
 Tests run without a pedal, and so do phases 0 and 1 of the roadmap; see [AGENTS.md](AGENTS.md) for when hardware may be used.

@@ -15,16 +15,16 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | --- | --- | --- |
 | `index.html`, `style.css` | The page | **Built**: placeholder that reports browser support |
 | `src/app.js` | Entry point | **Built**: browser support check only |
-| `src/link/` | Protocol code, free of DOM and device APIs | Phase 1 |
-| `src/transport/` | Web Serial transport and the in-memory transport | Phase 1 |
-| `src/fake/` | Fake pedal and its demo effects, used by tests and by demo mode | Phase 1 |
+| `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
+| `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
+| `src/fake/` | Fake pedal and its demo effects, used by tests and later by demo mode | **Built** (phase 1); demo mode in the page is phase 2 |
 | `src/model/` | Effects, parameters and presets as the UI sees them | Phase 3; added when it has contents |
 | `src/ui/` | UI components | Phase 2; added when it has contents |
-| `test/` | Node tests (`*.test.js`), run with `npm test` | Phase 1 |
+| `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md) | Phase 5 (webdfu) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
 
-### `src/link/` (planned, phase 1)
+### `src/link/`
 
 | Module | Purpose |
 | --- | --- |
@@ -33,36 +33,50 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | `cobs.js` | COBS encode and decode |
 | `frame.js` | Frame encode and decode, and a streaming frame reader that splits on `0x00`, discards oversized frames and resynchronises at the next delimiter |
 | `protocol.js` | Message type codes, error codes, enumerations, the protocol version the app speaks, and which features each pedal protocol version has |
-| `messages.js` | Encode and decode for both directions, so the app and the fake pedal share one codec |
+| `messages.js` | Encode and decode for both directions, so the app and the fake pedal share one codec; preset record rules |
 | `client.js` | Request layer: sequence numbers, reply matching, timeouts, typed errors, notifications and logs delivered separately |
 | `paging.js` | Reading the effect list, an effect description and values across several messages |
 
 Because the app and the fake pedal share `messages.js`, a codec mistake could go unnoticed in tests that only pass messages between them. Tests therefore also compare against byte sequences written out by hand from the tables in the protocol document.
 
-## Transport interface (planned, phase 1)
+## Transport interface
+
+Defined in `src/transport/transport.js`:
 
 ```js
 /** @typedef {object} Transport
  *  @property {() => Promise<void>} open
  *  @property {(bytes: Uint8Array) => Promise<void>} write
  *  @property {() => Promise<void>} close
+ *  @property {boolean} isOpen
  *  @property {(chunk: Uint8Array) => void} onData   set by the client; called with each chunk received
  *  @property {(reason: 'closed'|'disconnected'|'error', err?: Error) => void} onClose
  */
 ```
 
-Received data is pushed to `onData`; the Web Serial transport runs its own read loop and reports a removed cable as `onClose('disconnected')`. Choosing a port needs a user gesture and happens outside the transport: a Web Serial transport is constructed with a `SerialPort` the user has already chosen. The in-memory transport is created as a connected pair and can deliver data in arbitrary chunks, inject bytes and simulate a disconnect, for tests.
+Received data is pushed to `onData`; the Web Serial transport runs its own read loop and reports a removed cable as `onClose('disconnected')`. Choosing a port needs a user gesture and happens outside the transport: a Web Serial transport is constructed with a `SerialPort` the user has already chosen. `web-serial.js` also has `webSerial()`, `requestPort()` and `knownPorts()` for choosing a port; no USB device filter is applied, because the protocol document does not give the pedal's USB IDs. After a pulled cable it releases the port so it can be opened again; that has not been checked against a real device.
 
-## Request layer (planned, phase 1)
+The in-memory transport (`createMemoryPair()`) is a connected pair that delivers data in order, optionally in chunks of a fixed size, and can inject bytes and simulate a disconnect. `peerOpen` tells the fake pedal whether anything is reading, which stands in for the pedal's 250 ms transmit check.
+
+## Request layer
+
+`PedalClient` in `src/link/client.js`:
 
 - Sequence numbers 1 to 255, wrapping. A reply is matched by sequence number and must be a type that can answer the request.
-- An `ERROR` reply rejects the request with a typed error carrying the code and request type; a missing reply rejects with a timeout error. The default timeout (500 ms) is the app's choice: the protocol does not give one.
-- Messages with sequence number 0 (`LOG`, `STATE` and `VALUES_CHANGED` notifications, `ERROR` for an unreadable frame) are delivered to separate handlers. Replies that arrive after their timeout, and frames the app cannot read, are counted and dropped.
+- An `ERROR` reply rejects the request with `PedalError` (code and request type); a missing reply with `TimeoutError`; a reply of the wrong type or one that cannot be decoded with `ProtocolError`; a connection that closes while waiting with `ConnectionClosedError`. The default timeout (500 ms) is the app's choice: the protocol does not give one.
+- Messages with sequence number 0 are delivered as events (`client.on(...)`): `log`, `notification` (`STATE`, `VALUES_CHANGED`) and `pedalError` (`ERROR` for a frame the pedal could not read). A `STATE` or `VALUES_CHANGED` that answers no request in flight is still delivered as a notification, because it says how the pedal is now; this also covers further `VALUES_CHANGED` messages after a reply, whose sequence number the document does not state. Other late replies are counted in `client.stats` and emitted as `unmatched`; frames the app cannot read are counted and emitted as `frameError`.
 - One request is in flight at a time, because the protocol does not say the pedal accepts more.
-- `HELLO` is sent with the app's protocol version. The app connects to a pedal of any version and turns off the features that version lacks.
+- `hello()` sends the app's protocol version and returns `INFO` with `features` from `featuresFor()` in `protocol.js`: whether the version is supported (1 to 4) or newer than the app, and whether it has effects (2), editing (3) and presets (4).
+- `putPreset`, `deletePreset` and `enterBootloader` exist on the client, but the UI may call them only from an explicit user action with a confirmation (AGENTS.md).
 
-## Fake pedal (planned, phase 1)
+`src/link/paging.js` reads a whole effect list, description or set of values. It stops with a `ProtocolError` if a page starts in the wrong place, the total changes, a page is empty before the end, items exceed the total, or a page is about a different effect.
+
+## Fake pedal
 
 A class that implements the pedal side of the protocol document over the in-memory transport: silent until a valid frame, `INFO` then buffered logs on `HELLO`, the four modes with `BAD_STATE` refusals, parameter clamping and rounding, compound effects setting their children, notifications after `SUBSCRIBE`, 16 preset slots with `PUT_PRESET` validation, bootloader entry, and a configurable protocol version so older pedals can be imitated. Tests drive its notification check and simulated controls directly; demo mode runs the check on a 33 ms timer.
 
-Its effects are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol. They are not the effects of any real firmware, and demo mode says so.
+`FakePedal` in `src/fake/fake-pedal.js` also offers, for tests and demo mode: simulated controls (`turnKnob`, `selectEffectOnPedal`, `setMode`, `setPresetMenuOpen`, `setMetronome`), `log()`, `tick()` and `startTicking()`, a cap on items per page to test paging, a record of every message sent (`sent`), and faults to inject (`dropReplies`, `corruptNextReply`, `storageFails`).
+
+Where the protocol document leaves a choice open, the fake pedal's choice is noted in a comment: for example, a list request starting exactly at the total gets an empty page, a `SET_PARAMETER` for any effect other than the current one is `BAD_STATE`, and an empty or invalid preset slot reports effect index 255.
+
+Its effects (`src/fake/fake-effects.js`) are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol: `demo_delay` and `demo_tremolo` (single effects), and `demo_chain`, a series compound of a tremolo and a parallel group (`demo_split`) of two delays, whose own knobs set its children. They are not the effects of any real firmware, and demo mode will say so.

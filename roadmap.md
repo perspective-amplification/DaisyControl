@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phase 0 is done apart from running the workflows on GitHub; nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 and 1 are done, apart from running the workflows on GitHub and running the tests in Node (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -48,13 +48,15 @@ Support protocol versions by feature: connect to any firmware (`HELLO` always ge
 
 All in Node-testable code, with no hardware.
 
-- [ ] CRC-16/CCITT-FALSE (check value `0x29B1` for `123456789`), COBS encode and decode, frame encode and decode, following `docs/protocol.md`.
-- [ ] Message encode and decode for every message in the protocol, with the type codes, error codes and field layouts in one place, tolerating extra bytes at the end of pedal messages.
-- [ ] A transport interface (open, read bytes, write bytes, close, disconnect event), a Web Serial implementation, and an in-memory implementation.
-- [ ] A request layer: sequence numbers (1 to 255, wrapping), reply matching, timeouts, `ERROR` replies as typed errors, notifications and log messages delivered separately.
-- [ ] Paging helpers for `LIST_EFFECTS`, `DESCRIBE_EFFECT`, `GET_VALUES`.
-- [ ] A fake pedal that implements the pedal side of the protocol over the in-memory transport, with a few effects built from the protocol document's examples (a single effect and a compound with children), presets, notifications and error cases. It is also a demo mode in the app.
-- [ ] Tests: framing round trips, resynchronisation after garbage, bad CRC, oversized frames, every message, paging across several messages, timeouts, and the fake pedal.
+Checked so far: all 75 tests pass in Chrome (in the Claude desktop app's browser pane) through a temporary runner that stands in for `node:test` and `node:assert`; they have **not yet been run in Node**, because Node was not installed on the development machine. The first `npm test` in Node or CI is the real check.
+
+- [x] CRC-16/CCITT-FALSE (check value `0x29B1` for `123456789`), COBS encode and decode, frame encode and decode, following `docs/protocol.md` (`src/link/`).
+- [x] Message encode and decode for every message in the protocol, with the type codes, error codes and field layouts in one place, tolerating extra bytes at the end of pedal messages.
+- [x] A transport interface (open, write, close, data and close events), a Web Serial implementation, and an in-memory implementation. The Web Serial transport is tested only against a stand-in port built on web streams; it is first used with a real device in phase 2.
+- [x] A request layer: sequence numbers (1 to 255, wrapping), reply matching, timeouts, `ERROR` replies as typed errors, notifications and log messages delivered separately.
+- [x] Paging helpers for `LIST_EFFECTS`, `DESCRIBE_EFFECT`, `GET_VALUES`, with checks against inconsistent pages.
+- [x] A fake pedal that implements the pedal side of the protocol over the in-memory transport, with fictional effects (two single effects and a nested compound), presets, notifications, logs and error cases, and fault injection. Using it as a demo mode in the page is part of phase 2.
+- [x] Tests: framing round trips, resynchronisation after garbage, bad CRC, oversized frames, every message (including frames and payloads worked out by hand, the frames with a separate implementation of CRC and COBS), paging across several messages, timeouts, the transports and the fake pedal.
 
 ## Phase 2: connection
 
@@ -143,4 +145,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-Phase 1, following the plan in [docs/design/architecture.md](docs/design/architecture.md): the link layer modules in order (bytes, CRC, COBS, framing, messages, client, paging), then the in-memory transport and the fake pedal, each with Node tests, including byte sequences written out by hand from the protocol document. Do not connect to a pedal.
+Run `npm test` in Node (or let CI run it) to confirm phase 1 there. Then propose a plan for phase 2 (connection): the connect and disconnect buttons, `HELLO` and `INFO`, the log panel, reconnection and demo mode. Do not connect to a pedal unless the owner asks.
