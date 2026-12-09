@@ -386,7 +386,7 @@ export class FakePedal {
     const rec = this.presets[this.presetSlot];
     if (!rec || this.presetStatus(this.presetSlot) !== PresetStatus.VALID) {
       // An empty or invalid slot mutes the effect. Choice: no effect selected.
-      this.effectIndex = NO_EFFECT;
+      this.switchEffect(NO_EFFECT);
       return;
     }
     const index = this.effectKeys.indexOf(rec.effectKey);
@@ -394,13 +394,13 @@ export class FakePedal {
     inst.resetToDefaults();
     for (const e of rec.entries) inst.set(0, e.id, e.value);
     inst.derive();
-    this.effectIndex = index;
+    this.switchEffect(index);
   }
 
   leavePresetMode() {
     if (this.saved) {
       this.saved.values.forEach((snap, i) => this.instances[i].restore(snap));
-      this.effectIndex = this.saved.effectIndex;
+      this.switchEffect(this.saved.effectIndex);
     }
     this.saved = null;
     this.mode = Mode.EFFECT;
@@ -463,7 +463,7 @@ export class FakePedal {
           throw refuse(ErrorCode.BAD_STATE);
         }
         if (this.mode === Mode.PRESET) this.leavePresetMode();
-        this.effectIndex = req.effectIndex;
+        this.switchEffect(req.effectIndex);
         this.replyState(seq);
         return;
 
@@ -619,6 +619,17 @@ export class FakePedal {
 
   // ------------------------------------------------------------ notifications
 
+  /**
+   * Changes the current effect. The values of the new effect are noted now,
+   * so later changes are notified but the switch itself is not.
+   * @param {number} index
+   */
+  switchEffect(index) {
+    if (index === this.effectIndex) return;
+    this.effectIndex = index;
+    this.resnapshotValues();
+  }
+
   resnapshotValues() {
     const inst = this.current();
     this.lastValues = inst ? inst.snapshot() : null;
@@ -684,7 +695,7 @@ export class FakePedal {
   /** Presses footswitch-style effect selection on the pedal. @param {number} index */
   selectEffectOnPedal(index) {
     if (this.mode === Mode.PRESET) this.leavePresetMode();
-    this.effectIndex = index;
+    this.switchEffect(index);
   }
 
   /** @param {number} mode */

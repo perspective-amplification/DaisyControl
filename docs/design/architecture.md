@@ -18,8 +18,8 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
 | `src/fake/` | Fake pedal, its demo effects, and `demo.js` for demo mode | **Built** |
-| `src/model/` | State the page shows, without DOM code: `connection.js` now; effects, parameters and presets in phase 3 | **Built** (connection) |
-| `src/ui/` | Panels: `connect-panel.js`, `info-panel.js`, `log-panel.js`, `support.js` | **Built** (phase 2) |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `session.js` | **Built** (phases 2 and 3); presets in phase 4 |
+| `src/ui/` | Panels: `connect-panel.js`, `effect-panel.js`, `info-panel.js`, `log-panel.js`, `support.js` | **Built** (phases 2 and 3) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md) | Phase 5 (webdfu) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
@@ -84,6 +84,20 @@ States: `disconnected`, `connecting`, `connected`, `unresponsive` (pings missed)
 
 The page (`src/app.js`) sends nothing on load. Connect needs a click; the one automatic action is reconnecting when the browser's `connect` event reports a port coming back while the connection is `lost`.
 
+## Effects and editing
+
+`src/model/effect.js` builds an effect from its description records: a tree of nodes in pre-order, each with its routing, children and parameters. The records are checked first (node order, parents, parameters after their node and not repeated, finite numbers, minimum not above maximum, enums with options), and a faulty description is an `EffectError` with a plain message. Only node 0's parameters of a known kind are editable. It also has the text helpers the page uses: display order (by display row, hidden last), how a parameter is bound (control indices shown counting from 1, which the protocol document does not confirm) and values as text. Steps, ranges and values arrive as 32-bit floats and are tidied for display.
+
+`PedalSession` in `src/model/session.js` keeps the pedal's state, effect list and current effect, on top of `Connection`, with no DOM code:
+
+- On every connection it reads the effect list, subscribes (protocol version 3 and later; `GET_STATE` on version 2) and reads the current effect's description, which carries its values.
+- A `STATE` with a new effect index reads that effect. `VALUES_CHANGED` that arrive while it is being read are queued and applied in order afterwards.
+- `setParameter` merges rapid edits: per parameter, one `SET_PARAMETER` in flight and at least 40 ms between them, sending only the latest value. The value in the pedal's reply is what is shown.
+- `selectEffect`, `setBypass` and `loadPreset` are sent only from the page's controls; refusals are explained from the pedal's mode (`explainRefusal`).
+- `canEdit` (effect mode, connected, version 3 or later) and `canAct` (effect or preset mode) decide which controls are enabled.
+
+`EffectPanel` in `src/ui/effect-panel.js` shows the mode and flags, the effect choice, bypass and preset slot, and the tree: one block per node, with each parameter's control (slider and number, list, or read-only value for derived parameters), its default and a Reset button, and how it is reached on the pedal. Values arriving from the pedal update the rows in place; a slider being dragged is not moved under the pointer and shows the pedal's value when released.
+
 ## Fake pedal
 
 A class that implements the pedal side of the protocol document over the in-memory transport: silent until a valid frame, `INFO` then buffered logs on `HELLO`, the four modes with `BAD_STATE` refusals, parameter clamping and rounding, compound effects setting their children, notifications after `SUBSCRIBE`, 16 preset slots with `PUT_PRESET` validation, bootloader entry, and a configurable protocol version so older pedals can be imitated. Tests drive its notification check and simulated controls directly; demo mode runs the check on a 33 ms timer.
@@ -94,4 +108,6 @@ Where the protocol document leaves a choice open, the fake pedal's choice is not
 
 Its effects (`src/fake/fake-effects.js`) are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol: `demo_delay` and `demo_tremolo` (single effects), and `demo_chain`, a series compound of a tremolo and a parallel group (`demo_split`) of two delays, whose own knobs set its children. They are not the effects of any real firmware, and demo mode says so in a banner.
 
-Demo mode (`src/fake/demo.js`) connects to a new fake pedal over the in-memory transport, runs its 33 ms notification check, and writes a demo log message every few seconds.
+Demo mode (`src/fake/demo.js`) connects to a new fake pedal over the in-memory transport, runs its 33 ms notification check, and writes a demo log message every few seconds. `demoControls()` drives the page's "Simulate the pedal" buttons: turning a knob, stepping to the next effect and toggling the tuner, which the page then follows through notifications.
+
+When the fake pedal changes effect it notes the new effect's values at once (`switchEffect`), so changes after the switch are notified and the switch itself is not.

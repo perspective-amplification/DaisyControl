@@ -125,3 +125,111 @@ select {
   content: "✘ ";
   color: firebrick;
 }
+
+/* Effect section */
+
+.effect-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+#bypass[aria-pressed="true"] {
+  background: color-mix(in srgb, darkorange 35%, Canvas);
+  font-weight: 600;
+}
+
+.hint,
+.param-hint,
+.param-meta,
+.param-default,
+.derived-note,
+.tempo-note {
+  color: GrayText;
+  font-size: 0.875rem;
+}
+
+.problem {
+  border-left-color: firebrick;
+  background: color-mix(in srgb, firebrick 12%, transparent);
+}
+
+.node {
+  margin-block: 0.75rem;
+  padding: 0.25rem 0.75rem 0.5rem;
+  border: 1px solid color-mix(in srgb, GrayText 50%, transparent);
+  border-radius: 6px;
+}
+
+.node h3,
+.node h4,
+.node h5,
+.node h6 {
+  margin: 0.4rem 0;
+}
+
+.routing {
+  font-size: 0.8rem;
+  font-weight: normal;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid GrayText;
+  border-radius: 999px;
+}
+
+.children {
+  padding-left: 0.75rem;
+}
+
+.param {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(14rem, 2fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-top: 1px solid color-mix(in srgb, GrayText 25%, transparent);
+}
+
+.param-head {
+  display: flex;
+  flex-direction: column;
+}
+
+.param-name {
+  font-weight: 600;
+}
+
+.param-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.param-control input[type="range"] {
+  flex: 1 1 10rem;
+}
+
+.param-number {
+  width: 6rem;
+}
+
+.param.pending .param-control {
+  opacity: 0.7;
+}
+
+.loading {
+  font-style: italic;
+}
+
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  .param {
+    grid-template-columns: 1fr;
+  }
+}

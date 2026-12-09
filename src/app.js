@@ -3,8 +3,10 @@
 // @ts-check
 
 import { Connection } from './model/connection.js';
+import { PedalSession } from './model/session.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
-import { createDemoLink } from './fake/demo.js';
+import { createDemoLink, demoControls } from './fake/demo.js';
+import { EffectPanel } from './ui/effect-panel.js';
 import { checkSupport, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -32,7 +34,20 @@ function main() {
   const serialAvailable = serial !== null && window.isSecureContext;
 
   const conn = new Connection();
+  const session = new PedalSession(conn);
   const logPanel = new LogPanel(el('log-list'));
+  new EffectPanel({
+    section: el('effect-section'),
+    mode: el('pedal-mode'),
+    note: el('effect-note'),
+    message: el('effect-message'),
+    effectSelect: /** @type {HTMLSelectElement} */ (el('effect-select')),
+    bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
+    presetSlot: /** @type {HTMLSelectElement} */ (el('preset-slot')),
+    presetLoad: /** @type {HTMLButtonElement} */ (el('preset-load')),
+    refresh: /** @type {HTMLButtonElement} */ (el('effect-refresh')),
+    tree: el('effect-tree'),
+  }, session);
   const panel = {
     status: el('connection-status'),
     message: el('connection-message'),
@@ -93,9 +108,22 @@ function main() {
     else await choose();
   });
   panel.choosePort.addEventListener('click', choose);
+  /** Controls of the demo pedal, while connected to it. @type {ReturnType<typeof demoControls> | null} */
+  let demo = null;
+  const demoPanel = el('demo-controls');
+  const showDemoPanel = () => { demoPanel.hidden = !(demo && conn.kind === 'demo' && conn.isConnected); };
+  conn.on('state', showDemoPanel);
   panel.demo.addEventListener('click', () => {
-    conn.connect(() => createDemoLink(), 'demo').catch(() => {});
+    conn.connect(async () => {
+      const link = await createDemoLink();
+      demo = demoControls(link.fake);
+      return link;
+    }, 'demo').catch(() => {}).finally(showDemoPanel);
   });
+  el('demo-knob-1').addEventListener('click', () => demo?.turnKnob(0));
+  el('demo-knob-2').addEventListener('click', () => demo?.turnKnob(1));
+  el('demo-next').addEventListener('click', () => demo?.nextEffect());
+  el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
   panel.disconnect.addEventListener('click', () => { void conn.disconnect(); });
 
   logLevel.value = String(conn.logLevel);

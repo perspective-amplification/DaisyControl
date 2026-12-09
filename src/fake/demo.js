@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { LogLevel } from '../link/protocol.js';
+import { Binding, LogLevel, Mode, NO_EFFECT } from '../link/protocol.js';
 import { createMemoryPair } from '../transport/memory.js';
 import { FakePedal } from './fake-pedal.js';
 
@@ -16,6 +16,40 @@ const DEMO_LOGS = [
   [LogLevel.DEBUG, 'Demo pedal: a debug message, shown at the debug level only.'],
   [LogLevel.WARNING, 'Demo pedal: a simulated warning.'],
 ];
+
+/**
+ * The demo pedal's own controls, for the "Simulate the pedal" buttons: the
+ * page then follows the change through notifications, as with a real pedal.
+ * @param {FakePedal} fake
+ */
+export function demoControls(fake) {
+  return {
+    /**
+     * Turns a knob to a random position, if the current effect uses it.
+     * @param {number} control Knob index from 0
+     */
+    turnKnob(control) {
+      if (fake.mode !== Mode.EFFECT) return;
+      const param = fake.current()?.type.params.find((p) => p.binding === Binding.KNOB && p.control === control);
+      if (!param) {
+        fake.log(LogLevel.INFO, `Demo pedal: knob ${control + 1} does nothing in this effect.`);
+        return;
+      }
+      fake.turnKnob(control, param.min + Math.random() * (param.max - param.min));
+    },
+    /** Steps to the next effect, as a footswitch does. */
+    nextEffect() {
+      if (fake.mode === Mode.TUNER || fake.mode === Mode.SETTINGS) return;
+      const n = fake.instances.length;
+      const from = fake.effectIndex === NO_EFFECT ? -1 : fake.effectIndex;
+      fake.selectEffectOnPedal((from + 1) % n);
+    },
+    /** Enters or leaves the tuner. */
+    toggleTuner() {
+      fake.setMode(fake.mode === Mode.TUNER ? Mode.EFFECT : Mode.TUNER);
+    },
+  };
+}
 
 /**
  * Makes a link to a new fake pedal. The pedal checks for changes every 33 ms,

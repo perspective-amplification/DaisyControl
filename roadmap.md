@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 2 are done, apart from running the workflows on GitHub (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 3 are done, including the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -40,8 +40,8 @@ Support protocol versions by feature: connect to any firmware (`HELLO` always ge
 - [x] Tell the owner about the stale header in DaisyFX `docs/protocol.md`, which says "Protocol version: 3" while the document describes version 4 and the firmware reports 4; the fix belongs in DaisyFX. Told on 2026-12-09, together with the other points under [Protocol document issues](#protocol-document-issues).
 - [x] Choose the folder layout and record it in [docs/design/architecture.md](docs/design/architecture.md).
 - [x] A placeholder `index.html` that checks for a secure context, Web Serial and WebUSB and says plainly what is missing. The check is unit-tested in `test/app.test.js`.
-- [x] A workflow that runs `npm test` on every push and pull request (`.github/workflows/test.yml`). Not yet run on GitHub.
-- [x] A workflow that publishes the site to GitHub Pages from `main` (`.github/workflows/pages.yml`), and the one-time Pages setting documented in the README. Not yet run on GitHub; needs the setting made first.
+- [x] A workflow that runs `npm test` on every push and pull request (`.github/workflows/test.yml`). Passed on GitHub for commit a401467.
+- [x] A workflow that publishes the site to GitHub Pages from `main` (`.github/workflows/pages.yml`), and the one-time Pages setting documented in the README. Published successfully from GitHub for commit a401467.
 - [x] Decide on a static check: `// @ts-check` with `jsconfig.json`, no installed tools (see [Decisions so far](#decisions-so-far)).
 
 ## Phase 1: link layer and fake pedal
@@ -73,14 +73,18 @@ Checked: 92 tests pass in Node v26.14.0 (`npm test`), including the connection c
 
 ## Phase 3: show, select and edit
 
-- [ ] Read `GET_STATE`, the effect list and the current effect's description and values; show the effect as a tree of nodes with routing (single effect, series, parallel) and each node's parameters.
-- [ ] A control for each parameter kind: value (slider and number within min and max), enum (options, with wrapping noted), time (milliseconds, with its tempo-mode toggle linked by the mode-toggle field), integer. Show defaults and offer reset to default.
-- [ ] Derived parameters (children of compounds) shown read-only, as the protocol says they are set by the compound. Edits to node 0 only.
-- [ ] `SET_PARAMETER` with the pedal's answer as the truth: show the value in `VALUES_CHANGED`, which may be clamped or rounded. Limit send rate while dragging a slider.
-- [ ] `SUBSCRIBE`: apply `STATE` and `VALUES_CHANGED` notifications so the app follows knobs and footswitches; re-read the description when the effect index changes; resubscribe after reconnect.
-- [ ] `SELECT_EFFECT`, `SET_BYPASS`, `LOAD_PRESET`, and showing the pedal's mode (effect, preset, tuner, settings) with the actions that the mode allows; show `BAD_STATE` refusals plainly.
-- [ ] Show how each parameter is bound on the pedal (knob, encoder, button, macro role, display row) so users can see what is reachable from the pedal itself.
-- [ ] Tests with the fake pedal for each of the above, including notifications arriving while an edit is in flight.
+Checked: 117 tests pass in Node v26.14.0 (`npm test`). The page was checked in Chrome (the Claude desktop app's browser pane) in demo mode only: simulated knob turns and effect changes followed on the page, the compound shown as a series and parallel tree with derived values read-only, editing a compound's parameter updated its derived children, tuner mode disabled the controls with an explanation, bypass, loading an empty preset slot and choosing an effect again, and the slider operated from the keyboard; no console errors. Not yet checked with a real pedal.
+
+- [x] Read `GET_STATE` (through `SUBSCRIBE`'s reply), the effect list and the current effect's description, which carries its values; show the effect as a tree of nodes with routing (single effect, series, parallel) and each node's parameters, in the pedal's display order with hidden parameters listed after.
+- [x] A control for each parameter kind: value (slider and number within min and max), enum (options, with wrapping noted), time (milliseconds, with the current setting of its tempo-mode switch shown beside it), integer. Show defaults and offer reset to default.
+- [x] Derived parameters (children of compounds) shown read-only. Edits to node 0 only.
+- [x] `SET_PARAMETER` with the pedal's answer as the truth. While a slider is dragged, at most one request per parameter is in flight and requests are at least 40 ms apart; only the latest value is sent.
+- [x] `SUBSCRIBE`: apply `STATE` and `VALUES_CHANGED` notifications; re-read the description when the effect index changes, applying values that change meanwhile; read everything and subscribe again after reconnecting. Version 2 pedals are shown read-only with a Refresh button.
+- [x] `SELECT_EFFECT`, `SET_BYPASS`, `LOAD_PRESET`, and the pedal's mode and flags, with the actions the mode allows; refusals explained from the mode.
+- [x] Show how each parameter is bound on the pedal: the pedal's display name, knob, encoder (and if reversed) or button, macro role, and display row.
+- [x] Tests with the fake pedal for each of the above, including notifications arriving while an edit is in flight and while a description is being read. A demo-mode panel simulates the pedal's knobs, footswitch and tuner.
+- [x] Hardware check by the owner: edit single and compound effects, and confirm knob pickup behaves as `docs/protocol.md` describes. Also check that "Knob 1" in the app is the knob the pedal labels K1.
+  - Owner, 2026-12-09, stereo build with DaisyFX v0.4.0-1-g8e30c4b: reported that phase 3 works on the pedal. The control numbering remains a question for the protocol document (below), since the document does not define it.
 - [ ] Hardware check by the owner: edit single and compound effects, and confirm knob pickup behaves as `docs/protocol.md` describes.
 
 ## Phase 4: presets
@@ -140,6 +144,8 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 - Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
 - Not stated: whether the log level set with `SET_LOG_LEVEL` survives the pedal treating the app as gone. Assumed not: the app sends it again after every `HELLO`.
 - Not stated: how soon after its serial port appears a pedal answers `HELLO`. On the owner's stereo build its start-up log ran to about 2.8 s, and a `HELLO` sent as soon as the port appeared was not answered. The app now retries for up to 10 s.
+- Control indices: the document does not say how a parameter's control index relates to the pedal's labels. The app shows index 0 as "Knob 1", which display names such as `K1 Mix` suggest; unverified.
+- Tempo mode: the document says which enum switches a time parameter to tempo mode (option 1), but not what the time value means or whether it can be set while tempo mode is on. The app shows the switch's setting beside the time and leaves the time editable.
 - The pedal's USB vendor and product IDs are not given, so the app cannot filter the browser's port chooser to show only pedals.
 - Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
 
@@ -152,4 +158,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-Phase 3 (show, select and edit): a plan has been proposed and awaits the owner's agreement. Do not connect to a pedal unless the owner asks.
+The owner's hardware check of phase 3 (above). Then propose a plan for phase 4 (presets). Do not connect to a pedal unless the owner asks.
