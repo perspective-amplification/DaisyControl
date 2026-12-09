@@ -18,8 +18,8 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
 | `src/fake/` | Fake pedal, its demo effects, and `demo.js` for demo mode | **Built** |
-| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `session.js` | **Built** (phases 2 and 3); presets in phase 4 |
-| `src/ui/` | Panels: `connect-panel.js`, `effect-panel.js`, `info-panel.js`, `log-panel.js`, `support.js` | **Built** (phases 2 and 3) |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `session.js`, `presets.js`, `backup.js` | **Built** (phases 2 to 4) |
+| `src/ui/` | Panels: `connect-panel.js`, `effect-panel.js`, `presets-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `dialog.js` for confirmations | **Built** (phases 2 to 4) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md) | Phase 5 (webdfu) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
@@ -98,6 +98,16 @@ The page (`src/app.js`) sends nothing on load. Connect needs a click; the one au
 
 `EffectPanel` in `src/ui/effect-panel.js` shows the mode and flags, the effect choice, bypass and preset slot, and the tree: one block per node, with each parameter's control (slider and number, list, or read-only value for derived parameters), its default and a Reset button, and how it is reached on the pedal. Values arriving from the pedal update the rows in place; a slider being dragged is not moved under the pointer and shows the pedal's value when released.
 
+## Presets
+
+`PresetStore` in `src/model/presets.js` holds the 16 slots, read with `GET_PRESET` on every connection to a pedal with protocol version 4 or later, and again on Refresh; reading changes nothing. The pedal does not announce preset changes made on the pedal, so the list can be out of date until refreshed.
+
+Writes go only through `saveCurrent`, `rename`, `remove` and `restore`, which the page calls only after the user confirms in a dialog (`askConfirm` in `src/ui/dialog.js`: modal, Cancel focused first, Escape cancels, text set with `textContent`). Each write is followed by reading the slot back, so the list shows what the pedal stored. Saving makes a record of every node 0 parameter of the current effect. Rename reads the slot, then writes it back with the new name, as the protocol has no rename. Names are checked before sending (at most 23 printable ASCII characters). Refusals are explained: `BAD_STATE` as the pedal's preset edit menu being open, `STORAGE_FAILED` as the slot keeping what it had.
+
+`src/model/backup.js` makes and reads the backup file ([preset-backup.md](preset-backup.md)) and plans a restore. The plan compares each slot of the file with the pedal and checks each preset against the pedal's own description of its effect (read once per effect), with the same checks the protocol document lists for `PUT_PRESET`; a slot that fails cannot be chosen. Slots that differ and are not empty in the file are chosen by default; emptying a slot is offered but never chosen by default. `restore()` writes the chosen slots one at a time: a refusal is reported and the rest carry on; a lost connection or a pedal that stops answering ends it, and the slots not yet written are reported as such.
+
+`PresetsPanel` in `src/ui/presets-panel.js` shows the slot table (made once and updated in place, so focus stays put), the backup and restore buttons, and the restore preview with a checkbox and a result per slot.
+
 ## Fake pedal
 
 A class that implements the pedal side of the protocol document over the in-memory transport: silent until a valid frame, `INFO` then buffered logs on `HELLO`, the four modes with `BAD_STATE` refusals, parameter clamping and rounding, compound effects setting their children, notifications after `SUBSCRIBE`, 16 preset slots with `PUT_PRESET` validation, bootloader entry, and a configurable protocol version so older pedals can be imitated. Tests drive its notification check and simulated controls directly; demo mode runs the check on a 33 ms timer.
@@ -108,6 +118,6 @@ Where the protocol document leaves a choice open, the fake pedal's choice is not
 
 Its effects (`src/fake/fake-effects.js`) are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol: `demo_delay` and `demo_tremolo` (single effects), and `demo_chain`, a series compound of a tremolo and a parallel group (`demo_split`) of two delays, whose own knobs set its children. They are not the effects of any real firmware, and demo mode says so in a banner.
 
-Demo mode (`src/fake/demo.js`) connects to a new fake pedal over the in-memory transport, runs its 33 ms notification check, and writes a demo log message every few seconds. `demoControls()` drives the page's "Simulate the pedal" buttons: turning a knob, stepping to the next effect and toggling the tuner, which the page then follows through notifications.
+Demo mode (`src/fake/demo.js`) starts the fake pedal with three made-up presets, one of them for an effect it does not have (so invalid), connects to it over the in-memory transport, runs its 33 ms notification check, and writes a demo log message every few seconds. `demoControls()` drives the page's "Simulate the pedal" buttons: turning a knob, stepping to the next effect, toggling the tuner and opening or closing the preset edit menu, which the page then follows through notifications.
 
 When the fake pedal changes effect it notes the new effect's values at once (`switchEffect`), so changes after the switch are notified and the switch itself is not.

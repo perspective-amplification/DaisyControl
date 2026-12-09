@@ -7,6 +7,8 @@ import { PedalSession } from './model/session.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { createDemoLink, demoControls } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
+import { PresetStore } from './model/presets.js';
+import { PresetsPanel } from './ui/presets-panel.js';
 import { checkSupport, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -48,6 +50,18 @@ function main() {
     refresh: /** @type {HTMLButtonElement} */ (el('effect-refresh')),
     tree: el('effect-tree'),
   }, session);
+  const presets = new PresetStore(conn, session);
+  new PresetsPanel({
+    section: el('presets-section'),
+    note: el('presets-note'),
+    message: el('presets-message'),
+    slots: /** @type {HTMLTableSectionElement} */ (el('preset-slots')),
+    refresh: /** @type {HTMLButtonElement} */ (el('presets-refresh')),
+    backup: /** @type {HTMLButtonElement} */ (el('presets-backup')),
+    restore: /** @type {HTMLButtonElement} */ (el('presets-restore')),
+    file: /** @type {HTMLInputElement} */ (el('presets-file')),
+    restoreArea: el('restore-area'),
+  }, presets, session, conn);
   const panel = {
     status: el('connection-status'),
     message: el('connection-message'),
@@ -124,6 +138,7 @@ function main() {
   el('demo-knob-2').addEventListener('click', () => demo?.turnKnob(1));
   el('demo-next').addEventListener('click', () => demo?.nextEffect());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
+  el('demo-menu').addEventListener('click', () => demo?.togglePresetMenu());
   panel.disconnect.addEventListener('click', () => { void conn.disconnect(); });
 
   logLevel.value = String(conn.logLevel);

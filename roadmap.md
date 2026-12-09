@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 3 are done, including the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -91,12 +91,15 @@ Checked: 117 tests pass in Node v26.14.0 (`npm test`). The page was checked in C
 
 Needs protocol version 4, which DaisyFX v0.4.0 and later have.
 
-- [ ] Show all 16 slots with name, effect and status (empty, valid, invalid), reading with `GET_PRESET`.
-- [ ] Load a preset, rename it, delete it, and save the current effect's values into a slot, each with a confirmation naming the slot and what will be replaced. Saving takes about 100 ms during which the pedal passes the signal dry; say so.
-- [ ] Back up all slots to a versioned JSON file, keeping invalid presets as stored; restore from one, validating before sending and reporting what was refused (`BAD_PAYLOAD`, `STORAGE_FAILED`).
-- [ ] Define and document the backup file format in `docs/design/`, with a version number.
-- [ ] Tests with the fake pedal, including refusal cases and a restore that is interrupted.
-- [ ] Hardware check by the owner: back up, change, restore, and compare.
+Checked: 135 tests pass in Node v26.14.0 (`npm test`). The page was checked in Chrome (the Claude desktop app's browser pane) in demo mode only: the slots were read, including an invalid preset; saving to an empty slot through the dialog, with a name the pedal cannot show refused as typed; a delete refused while the demo pedal's preset edit menu was open, then two deletes; a backup file, and a restore from it that ticked the two changed slots, skipped the same and invalid ones and wrote the two; a file from a newer version refused; Escape cancelling a dialog with nothing sent; no console errors. Not yet checked with a real pedal.
+
+- [x] Show all 16 slots with name, effect and status (empty, valid, invalid), reading with `GET_PRESET` on every connection and on Refresh. The pedal does not announce preset changes made on the pedal, so the page says they show after Refresh.
+- [x] Load a preset, rename it, delete it, and save the current effect's values into a slot, each with a confirmation naming the slot and what will be replaced, and saying the pedal passes the signal dry for about 0.1 s. Rename re-reads the slot and writes it back with the new name (the protocol has no rename). Names are checked as typed. Each write is followed by reading the slot back.
+- [x] Back up all slots to a versioned JSON file, keeping invalid presets as stored; restore from one, checking each preset against the pedal's own description of its effect before sending, with a preview to choose slots, one confirmation listing the changes, and a result for each slot (refusals reported and the rest carried on; a lost connection stops the restore).
+- [x] Define and document the backup file format: [docs/design/preset-backup.md](docs/design/preset-backup.md), version 1.
+- [x] Tests with the fake pedal, including refusal cases (edit menu open, storage failure, invalid preset) and a restore that is interrupted. A demo-mode button opens and closes the demo pedal's preset edit menu.
+- [x] Hardware check by the owner: back up, change, restore, and compare.
+  - Owner, 2026-12-09, stereo build with DaisyFX v0.4.0-1-g8e30c4b: reported that phase 4 works on the pedal.
 
 ## Phase 5: firmware update
 
@@ -158,4 +161,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-The owner's hardware check of phase 3 (above). Then propose a plan for phase 4 (presets). Do not connect to a pedal unless the owner asks.
+Propose a plan for phase 5 (firmware update). Do not connect to a pedal unless the owner asks.
