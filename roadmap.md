@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node and in demo mode, waiting for the owner's hardware checks. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node, in demo mode and by the owner on the stereo build; the amp build and recovery are still to be checked on hardware. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -113,8 +113,10 @@ Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware fi
 - [x] Windows WinUSB driver (Zadig) guidance, opened when no update-mode device appears within 10 s, when the browser's chooser is closed without a device, or when opening the device is refused.
 - [x] Recovery for a failed update (remove all power, then recover from the page), for a build the user chooses, waiting for the bootloader's window or choosing a device already in update mode.
 - [x] Tests for index and identity-record checking and the safety rules, and for the update and recovery flows with a fake update-mode device, without hardware. Demo mode simulates an update with a fake device.
-- [ ] Hardware check by the owner, on the stereo build first and on the amp build separately, and from the published Pages copy of the app rather than only localhost.
-  - Owner, 2026-12-09: reported that phase 5 works on the pedal. Not stated which builds (stereo, amp), whether from localhost or the Pages copy, or whether recovery was tried; the item stays open until those are confirmed.
+- [x] Hardware check by the owner on the stereo build, from localhost and from the published Pages copy.
+  - Owner, 2026-12-09: reported that updating the stereo build works from both.
+- [ ] Hardware check by the owner on the amp build.
+- [ ] Hardware check by the owner of recovery (remove all power, then recover from the page).
 
 ## Phase 6: chain editor
 
@@ -164,4 +166,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-The owner's hardware checks of phase 5 (above): an update on the stereo build, then the amp build, from localhost and from the published Pages copy, and a recovery. Then propose a plan for phase 6 (chain editor). Do not connect to a pedal unless the owner asks.
+The owner's remaining hardware checks of phase 5 (above): an update on the amp build, and a recovery. Then propose a plan for phase 6 (chain editor). Do not connect to a pedal unless the owner asks.

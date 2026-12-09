@@ -2,7 +2,7 @@
 
 A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, and shows and edits the current effect, manages, backs up and restores presets, and updates the pedal's firmware from the DaisyFX releases (roadmap phase 5; firmware update not yet checked with real hardware). The chain editor comes next. The app is built phase by phase from the [roadmap](roadmap.md).
+**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, and shows and edits the current effect, manages, backs up and restores presets, and updates the pedal's firmware from the DaisyFX releases (roadmap phase 5; firmware update checked on the stereo build, not yet on the amp build). The chain editor comes next. The app is built phase by phase from the [roadmap](roadmap.md).
 
 | | |
 | --- | --- |
