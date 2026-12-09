@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+// @ts-check
+
+import { PedalClient, PedalError, TimeoutError } from '../link/client.js';
+import { APP_PROTOCOL_VERSION, Bootloader, LogLevel, Platform } from '../link/protocol.js';
+
+/** @typedef {import('../link/messages.js').Message} Message */
+/** @typedef {import('../transport/transport.js').Transport} Transport */
+
+/**
+ * The connection to one pedal, independent of the page: opens the transport,
+ * sends HELLO and SET_LOG_LEVEL, checks the pedal is alive with PING, and
+ * reports the pedal going away. It sends nothing that changes or erases
+ * anything on the pedal.
+ *
+ * States:
+ * - `disconnected`: not connected (at the start, after Disconnect, or after a
+ *   failed attempt, with a message saying why)
+ * - `connecting`: opening the port and waiting for INFO
+ * - `connected`: INFO received
+ * - `unresponsive`: connected, but the pedal has missed pings
+ * - `lost`: the port went away without the user disconnecting
+ *
+ * @typedef {'disconnected' | 'connecting' | 'connected' | 'unresponsive' | 'lost'} ConnectionState
+ */
+
+/**
+ * What a connection is made over: a transport, and anything to release with it.
+ * @typedef {object} Link
+ * @property {Transport} transport Not yet open
+ * @property {() => void} [dispose] Called after the transport closes
+ */
+
+/**
+ * A log entry for the log panel: from the pedal (LOG) or from the app itself.
+ * @typedef {object} LogEntry
+ * @property {'pedal' | 'app'} source
+ * @property {number} level 0 error, 1 warning, 2 info, 3 debug
+ * @property {number | null} time Milliseconds since the pedal started; null for the app
+ * @property {number} dropped Messages the pedal lost just before this one
+ * @property {string} text
+ */
+
+/**
+ * Events: `state` ({ state, message }), `info` (INFO with features),
+ * `log` (LogEntry), `notification` (STATE or VALUES_CHANGED).
+ * @typedef {'state' | 'info' | 'log' | 'notification'} ConnectionEvent
+ */
+
+/** @type {Record<number, string>} */
+const PLATFORM_NAMES = { [Platform.UNKNOWN]: 'Unknown', [Platform.STEREO]: 'Stereo', [Platform.AMP]: 'Amp' };
+
+/** @type {Record<number, string>} */
+const BOOTLOADER_NAMES = {
+  [Bootloader.NONE]: 'None',
+  [Bootloader.BEFORE_V6]: 'Daisy bootloader before v6',
+  [Bootloader.V6_0]: 'Daisy bootloader v6.0',
+  [Bootloader.V6_1_OR_LATER]: 'Daisy bootloader v6.1 or later',
+};
+
+/** @param {number} platform */
+export function platformName(platform) {
+  return PLATFORM_NAMES[platform] ?? `Unknown (${platform})`;
+}
+
+/** @param {number} bootloader */
+export function bootloaderName(bootloader) {
+  return BOOTLOADER_NAMES[bootloader] ?? `Unknown (${bootloader})`;
+}
+
+/**
+ * Whether the app supports the pedal's protocol version, and what to tell the
+ * user if not everything is available.
+ * @param {{ protocolVersion: number, features: import('../link/protocol.js').Features }} info
+ * @returns {{ supported: boolean, text: string | null }}
+ */
+export function describeVersion(info) {
+  const v = info.protocolVersion;
+  const f = info.features;
+  if (f.newer) {
+    return {
+      supported: false,
+      text: `This pedal uses protocol version ${v}, which is newer than this app supports (version ${APP_PROTOCOL_VERSION}). Use the latest version of DaisyControl.`,
+    };
+  }
+  if (!f.supported) {
+    return { supported: false, text: `This pedal reports protocol version ${v}, which this app does not support.` };
+  }
+  const missing = [];
+  if (!f.effects) missing.push('showing effects');
+  if (!f.editing) missing.push('editing and live updates');
+  if (!f.presets) missing.push('preset backup and restore');
+  if (missing.length) {
+    return {
+      supported: true,
+      text: `This pedal uses protocol version ${v}. Some features need a newer firmware and are turned off: ${missing.join(', ')}.`,
+    };
+  }
+  return { supported: true, text: null };
+}
+
+/**
+ * Plain-language reason for a failed connection.
+ * @param {unknown} err
+ */
+export function explainError(err) {
+  if (err instanceof TimeoutError) {
+    return 'The pedal did not answer. Check that it is a Daisy pedal whose firmware speaks the DaisyFX control protocol, and try again.';
+  }
+  if (err instanceof PedalError) return `The pedal refused: ${err.codeName}.`;
+  const e = /** @type {{ name?: string, message?: string }} */ (err ?? {});
+  if (e.name === 'NetworkError' || e.name === 'InvalidStateError') {
+    return 'Could not open the port. It may be in use by another program or browser tab.';
+  }
+  return e.message ? `Could not connect: ${e.message}` : 'Could not connect.';
+}
+
+export class Connection {
+  /**
+   * @param {object} [options]
+   * @param {number} [options.heartbeatMs] Interval between pings; default 2000
+   * @param {number} [options.missedPingsLimit] Missed pings before `unresponsive`; default 2
+   * @param {number} [options.timeoutMs] Reply timeout; default 500
+   * @param {number} [options.logLevel] Initial log level; default info
+   */
+  constructor(options = {}) {
+    this.heartbeatMs = options.heartbeatMs ?? 2000;
+    this.missedPingsLimit = options.missedPingsLimit ?? 2;
+    this.timeoutMs = options.timeoutMs ?? 500;
+    this.logLevel = options.logLevel ?? LogLevel.INFO;
+    /** @type {ConnectionState} */
+    this.state = 'disconnected';
+    /** Explanation of the current state, if any. @type {string | null} */
+    this.message = null;
+    /** What the connection is over, for the page: 'serial' or 'demo'. @type {string | null} */
+    this.kind = null;
+    /** @type {(Message & { features: import('../link/protocol.js').Features }) | null} */
+    this.info = null;
+    /** @type {PedalClient | null} */
+    this.client = null;
+    /** @type {Link | null} */
+    this.link = null;
+    /** @type {(() => Link | Promise<Link>) | null} */
+    this.factory = null;
+    /** Increases on every open and close, so events from an old link are ignored. */
+    this.generation = 0;
+    /** @type {ReturnType<typeof setInterval> | null} */
+    this.heartbeat = null;
+    this.missed = 0;
+    this.pinging = false;
+    /** @type {Map<ConnectionEvent, Set<(arg: any) => void>>} */
+    this.listeners = new Map();
+  }
+
+  /**
+   * @param {ConnectionEvent} event
+   * @param {(arg: any) => void} fn
+   * @returns {() => void} Removes the listener
+   */
+  on(event, fn) {
+    let set = this.listeners.get(event);
+    if (!set) this.listeners.set(event, (set = new Set()));
+    set.add(fn);
+    return () => set.delete(fn);
+  }
+
+  /** @param {ConnectionEvent} event @param {any} arg */
+  emit(event, arg) {
+    for (const fn of this.listeners.get(event) ?? []) {
+      try {
+        fn(arg);
+      } catch (err) {
+        console.error(`DaisyControl: ${event} listener failed`, err);
+      }
+    }
+  }
+
+  /** @param {ConnectionState} state @param {string | null} [message] */
+  setState(state, message = null) {
+    this.state = state;
+    this.message = message;
+    this.emit('state', { state, message });
+  }
+
+  /** @param {number} level @param {string} text */
+  appLog(level, text) {
+    /** @type {LogEntry} */
+    const entry = { source: 'app', level, time: null, dropped: 0, text };
+    this.emit('log', entry);
+  }
+
+  get isConnected() {
+    return this.state === 'connected' || this.state === 'unresponsive';
+  }
+
+  /**
+   * Connects over the link the factory makes. The factory is kept, so
+   * reconnect() can make a new link the same way.
+   * @param {() => Link | Promise<Link>} factory
+   * @param {string} kind 'serial' or 'demo'
+   */
+  async connect(factory, kind) {
+    if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
+    this.factory = factory;
+    this.kind = kind;
+    return this.open();
+  }
+
+  /** Connects again the same way as last time, for example after the pedal came back. */
+  async reconnect() {
+    if (!this.factory) throw new Error('nothing to reconnect to');
+    if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
+    return this.open();
+  }
+
+  async open() {
+    const gen = ++this.generation;
+    this.info = null;
+    this.setState('connecting');
+    try {
+      const link = await /** @type {NonNullable<Connection['factory']>} */ (this.factory)();
+      this.link = link;
+      await link.transport.open();
+      const client = new PedalClient(link.transport, { timeoutMs: this.timeoutMs });
+      this.client = client;
+      client.on('log', (m) => this.emit('log', {
+        source: 'pedal', level: m.level, time: m.time, dropped: m.dropped, text: m.text,
+      }));
+      client.on('notification', (m) => this.emit('notification', m));
+      client.on('pedalError', (m) => {
+        this.appLog(LogLevel.WARNING, `The pedal could not read a message from the app (${m.codeName}).`);
+      });
+      client.on('frameError', (e) => this.appLog(LogLevel.WARNING, `Could not read a message from the pedal: ${e.message}`));
+      client.on('close', ({ reason, error }) => this.handleClose(gen, reason, error));
+
+      await this.greet(gen);
+      if (gen !== this.generation) return this.info;
+      this.missed = 0;
+      const info = /** @type {NonNullable<Connection['info']>} */ (this.info);
+      this.setState('connected', describeVersion(info).text);
+      this.appLog(LogLevel.INFO, `Connected to ${info.firmwareName} ${info.firmwareVersion}.`);
+      this.startHeartbeat(gen);
+      return info;
+    } catch (err) {
+      if (gen === this.generation) {
+        await this.close();
+        this.setState('disconnected', explainError(err));
+        this.appLog(LogLevel.ERROR, explainError(err));
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Sends HELLO and the chosen log level. Done on connecting, and again when
+   * the pedal answers after missing pings, since it may then have treated the
+   * app as gone.
+   * @param {number} gen
+   */
+  async greet(gen) {
+    const client = /** @type {PedalClient} */ (this.client);
+    const info = await client.hello();
+    if (gen !== this.generation) return;
+    this.info = info;
+    this.emit('info', info);
+    // The document does not say whether the pedal keeps the level between
+    // connections, so send it every time.
+    try {
+      await client.setLogLevel(this.logLevel);
+    } catch (err) {
+      if (err instanceof TimeoutError) throw err;
+      this.appLog(LogLevel.WARNING, `Could not set the log level: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+
+  /** Disconnects at the user's request. */
+  async disconnect() {
+    const was = this.state;
+    await this.close();
+    this.info = null;
+    this.setState('disconnected');
+    if (was !== 'disconnected') this.appLog(LogLevel.INFO, 'Disconnected.');
+  }
+
+  /** Closes the link without reporting it as lost. */
+  async close() {
+    this.generation++;
+    this.stopHeartbeat();
+    const link = this.link;
+    this.client = null;
+    this.link = null;
+    if (!link) return;
+    try {
+      await link.transport.close();
+    } catch { /* already closed */ }
+    link.dispose?.();
+  }
+
+  /**
+   * @param {number} gen
+   * @param {string} reason
+   * @param {Error} [error]
+   */
+  handleClose(gen, reason, error) {
+    if (gen !== this.generation) return; // closed on purpose
+    this.generation++;
+    this.stopHeartbeat();
+    this.link?.dispose?.();
+    this.client = null;
+    this.link = null;
+    const message = reason === 'disconnected'
+      ? 'The pedal was disconnected. It will reconnect when it is plugged back in.'
+      : `The connection failed${error?.message ? `: ${error.message}` : ''}.`;
+    this.setState('lost', message);
+    this.appLog(LogLevel.WARNING, message);
+  }
+
+  /**
+   * Chooses the log level and sends it if connected.
+   * @param {number} level 0 error to 3 debug
+   */
+  async setLogLevel(level) {
+    this.logLevel = level;
+    if (!this.client || !this.isConnected) return;
+    try {
+      await this.client.setLogLevel(level);
+    } catch (err) {
+      this.appLog(LogLevel.WARNING, `Could not set the log level: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+
+  /** @param {number} gen */
+  startHeartbeat(gen) {
+    this.stopHeartbeat();
+    if (this.heartbeatMs > 0) this.heartbeat = setInterval(() => this.beat(gen), this.heartbeatMs);
+  }
+
+  stopHeartbeat() {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+  }
+
+  /** One heartbeat: PING, and track missed replies. @param {number} gen */
+  async beat(gen) {
+    const client = this.client;
+    if (this.pinging || !client || gen !== this.generation) return;
+    this.pinging = true;
+    try {
+      await client.ping();
+      if (gen !== this.generation) return;
+      this.missed = 0;
+      if (this.state === 'unresponsive') {
+        await this.greet(gen);
+        if (gen !== this.generation) return;
+        const info = /** @type {NonNullable<Connection['info']>} */ (this.info);
+        this.setState('connected', describeVersion(info).text);
+        this.appLog(LogLevel.INFO, 'The pedal is answering again.');
+      }
+    } catch (err) {
+      if (gen !== this.generation || !(err instanceof TimeoutError)) return;
+      this.missed++;
+      if (this.missed >= this.missedPingsLimit && this.state === 'connected') {
+        const message = 'The pedal is not answering. It may have stopped or restarted.';
+        this.setState('unresponsive', message);
+        this.appLog(LogLevel.WARNING, message);
+      }
+    } finally {
+      this.pinging = false;
+    }
+  }
+}

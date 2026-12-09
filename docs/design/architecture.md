@@ -13,13 +13,13 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 
 | Path | Contents | Status |
 | --- | --- | --- |
-| `index.html`, `style.css` | The page | **Built**: placeholder that reports browser support |
-| `src/app.js` | Entry point | **Built**: browser support check only |
+| `index.html`, `style.css` | The page: pedal connection, firmware details, log, browser support | **Built** (phase 2) |
+| `src/app.js` | Entry point: wires the page to the connection | **Built** (phase 2) |
 | `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
-| `src/fake/` | Fake pedal and its demo effects, used by tests and later by demo mode | **Built** (phase 1); demo mode in the page is phase 2 |
-| `src/model/` | Effects, parameters and presets as the UI sees them | Phase 3; added when it has contents |
-| `src/ui/` | UI components | Phase 2; added when it has contents |
+| `src/fake/` | Fake pedal, its demo effects, and `demo.js` for demo mode | **Built** |
+| `src/model/` | State the page shows, without DOM code: `connection.js` now; effects, parameters and presets in phase 3 | **Built** (connection) |
+| `src/ui/` | Panels: `connect-panel.js`, `info-panel.js`, `log-panel.js`, `support.js` | **Built** (phase 2) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md) | Phase 5 (webdfu) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
@@ -71,6 +71,19 @@ The in-memory transport (`createMemoryPair()`) is a connected pair that delivers
 
 `src/link/paging.js` reads a whole effect list, description or set of values. It stops with a `ProtocolError` if a page starts in the wrong place, the total changes, a page is empty before the end, items exceed the total, or a page is about a different effect.
 
+## Connection
+
+`Connection` in `src/model/connection.js` owns one link to a pedal and has no DOM code, so Node tests it against the fake pedal. A link comes from a factory (`{ transport, dispose? }`), kept so `reconnect()` can make a new one the same way: a `WebSerialTransport` for a real port, or `createDemoLink()` for demo mode.
+
+States: `disconnected`, `connecting`, `connected`, `unresponsive` (pings missed) and `lost` (the port went away without the user disconnecting). Each state change carries a plain-language message where there is something to say, such as why a connection failed or which features an older firmware lacks (`describeVersion`).
+
+- Connecting opens the transport, sends `HELLO`, then `SET_LOG_LEVEL` with the level chosen in the page.
+- While connected it sends `PING` every 2 s; two missed replies make it `unresponsive`. When the pedal answers again it sends `HELLO` and the log level again.
+- It sends nothing that changes or erases anything on the pedal.
+- Events: `state`, `info`, `log` (pedal `LOG` messages and the app's own notes, as one kind of entry) and `notification`.
+
+The page (`src/app.js`) sends nothing on load. Connect needs a click; the one automatic action is reconnecting when the browser's `connect` event reports a port coming back while the connection is `lost`.
+
 ## Fake pedal
 
 A class that implements the pedal side of the protocol document over the in-memory transport: silent until a valid frame, `INFO` then buffered logs on `HELLO`, the four modes with `BAD_STATE` refusals, parameter clamping and rounding, compound effects setting their children, notifications after `SUBSCRIBE`, 16 preset slots with `PUT_PRESET` validation, bootloader entry, and a configurable protocol version so older pedals can be imitated. Tests drive its notification check and simulated controls directly; demo mode runs the check on a 33 ms timer.
@@ -79,4 +92,6 @@ A class that implements the pedal side of the protocol document over the in-memo
 
 Where the protocol document leaves a choice open, the fake pedal's choice is noted in a comment: for example, a list request starting exactly at the total gets an empty page, a `SET_PARAMETER` for any effect other than the current one is `BAD_STATE`, and an empty or invalid preset slot reports effect index 255.
 
-Its effects (`src/fake/fake-effects.js`) are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol: `demo_delay` and `demo_tremolo` (single effects), and `demo_chain`, a series compound of a tremolo and a parallel group (`demo_split`) of two delays, whose own knobs set its children. They are not the effects of any real firmware, and demo mode will say so.
+Its effects (`src/fake/fake-effects.js`) are fictional, with keys starting `demo_`, chosen to cover every parameter kind and flag in the protocol: `demo_delay` and `demo_tremolo` (single effects), and `demo_chain`, a series compound of a tremolo and a parallel group (`demo_split`) of two delays, whose own knobs set its children. They are not the effects of any real firmware, and demo mode says so in a banner.
+
+Demo mode (`src/fake/demo.js`) connects to a new fake pedal over the in-memory transport, runs its 33 ms notification check, and writes a demo log message every few seconds.

@@ -12,15 +12,51 @@
 <body>
   <header>
     <h1>DaisyControl</h1>
-    <p>Control app for Daisy Seed effects pedals. Not yet implemented: this page only checks that your browser can talk to a pedal.</p>
+    <p>Control app for Daisy Seed effects pedals. So far it connects to a pedal and shows its firmware and log; editing effects and presets comes later.</p>
   </header>
 
   <main>
+    <section aria-labelledby="pedal-heading">
+      <h2 id="pedal-heading">Pedal</h2>
+      <p id="demo-banner" class="banner" hidden>Demo pedal: a simulation in this page. Its effects are made up, not those of real firmware.</p>
+      <p id="connection-status" role="status">Not connected.</p>
+      <p id="connection-message" class="message" hidden></p>
+      <div class="buttons">
+        <button type="button" id="connect">Connect</button>
+        <button type="button" id="choose-port">Choose port…</button>
+        <button type="button" id="demo">Try demo</button>
+        <button type="button" id="disconnect" disabled>Disconnect</button>
+      </div>
+      <noscript><p>This app needs JavaScript.</p></noscript>
+    </section>
+
+    <section aria-labelledby="firmware-heading">
+      <h2 id="firmware-heading">Firmware</h2>
+      <dl id="firmware-info"></dl>
+      <p id="firmware-empty">Connect to see the pedal’s firmware.</p>
+    </section>
+
+    <section aria-labelledby="log-heading">
+      <h2 id="log-heading">Log</h2>
+      <div class="log-controls">
+        <label for="log-level">Pedal log level</label>
+        <select id="log-level">
+          <option value="0">Error</option>
+          <option value="1">Warning</option>
+          <option value="2" selected>Info</option>
+          <option value="3">Debug</option>
+        </select>
+        <button type="button" id="log-clear">Clear log</button>
+      </div>
+      <div class="log-scroll" tabindex="0" aria-labelledby="log-heading">
+        <ol id="log-list" role="log"></ol>
+      </div>
+    </section>
+
     <section aria-labelledby="support-heading">
       <h2 id="support-heading">Browser support</h2>
-      <p id="support-summary" role="status">Checking…</p>
+      <p id="support-summary">Checking…</p>
       <ul id="support-list"></ul>
-      <noscript><p>This app needs JavaScript.</p></noscript>
     </section>
   </main>
 

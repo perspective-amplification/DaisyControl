@@ -2,7 +2,7 @@
 
 A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** not yet usable. The protocol code, transports and a fake pedal for testing exist (roadmap phase 1); the page itself only checks browser support. The app is built phase by phase from the [roadmap](roadmap.md).
+**Status:** early. The page connects to a pedal (or a built-in demo pedal) and shows its firmware and log (roadmap phase 2, not yet checked with real hardware); showing and editing effects comes next. The app is built phase by phase from the [roadmap](roadmap.md).
 
 | | |
 | --- | --- |

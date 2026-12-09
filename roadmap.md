@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 and 1 are done, apart from running the workflows on GitHub and running the tests in Node (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 2 are done, apart from running the workflows on GitHub and the owner's hardware check of phase 2 (see each item); nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -48,7 +48,7 @@ Support protocol versions by feature: connect to any firmware (`HELLO` always ge
 
 All in Node-testable code, with no hardware.
 
-Checked so far: all 75 tests pass in Chrome (in the Claude desktop app's browser pane) through a temporary runner that stands in for `node:test` and `node:assert`; they have **not yet been run in Node**, because Node was not installed on the development machine. The first `npm test` in Node or CI is the real check.
+Checked: all 75 phase 1 tests pass in Node v26.14.0 (`npm test`), and earlier in Chrome through a temporary runner.
 
 - [x] CRC-16/CCITT-FALSE (check value `0x29B1` for `123456789`), COBS encode and decode, frame encode and decode, following `docs/protocol.md` (`src/link/`).
 - [x] Message encode and decode for every message in the protocol, with the type codes, error codes and field layouts in one place, tolerating extra bytes at the end of pedal messages.
@@ -60,12 +60,14 @@ Checked so far: all 75 tests pass in Chrome (in the Claude desktop app's browser
 
 ## Phase 2: connection
 
-- [ ] Connect and disconnect buttons (Web Serial needs a user gesture), remembering the previously approved port.
-- [ ] Send `HELLO`, show `INFO`: firmware name and version, platform (stereo or amp), bootloader, protocol version, and a clear message when the protocol version is unsupported.
-- [ ] Log panel with level selection (`SET_LOG_LEVEL`), showing the dropped-message count.
-- [ ] Handle the pedal going away (cable pulled, restart) and reconnecting, including the case where the pedal treats the app as gone after 250 ms without transmission.
-- [ ] Demo mode with the fake pedal, so the whole app can be tried without hardware.
-- [ ] Hardware check by the owner: connect, version, logs and reconnect on the stereo build.
+Checked: 92 tests pass in Node v26.14.0 (`npm test`), including the connection controller against the fake pedal. The page was checked in Chrome (the Claude desktop app's browser pane) in demo mode only: connect, firmware details, logs, changing the log level to Debug, disconnect, with no console errors. Nothing has been checked with a real pedal or a real serial port.
+
+- [x] Connect and disconnect buttons (Web Serial needs a user gesture). Connect uses the port the user already allowed if there is exactly one, otherwise opens the browser's chooser; "Choose port…" always opens it. No USB filter, because the protocol document does not give the pedal's USB IDs.
+- [x] Send `HELLO`, show `INFO`: firmware name and version, platform, bootloader, protocol version, and a message when the version is newer than the app, unknown, or lacks features.
+- [x] Log panel with level selection (`SET_LOG_LEVEL`, sent again after every `HELLO`), a line where the pedal reports dropped messages, the app's own notes marked separately, and the last 1000 entries kept.
+- [x] Handle the pedal going away: a closed port is reported as lost, and when the browser reports a port the user already chose coming back, the app reconnects by itself (`HELLO` and the log level only). A `PING` every 2 s marks the pedal as not answering after two missed replies, and when it answers again the app sends `HELLO` again, since the pedal may have treated the app as gone.
+- [x] Demo mode with the fake pedal ("Try demo"), with a banner saying its effects are made up.
+- [ ] Hardware check by the owner: connect, version, logs, pulling the cable and plugging it back in, on the stereo build.
 
 ## Phase 3: show, select and edit
 
@@ -134,6 +136,8 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 - The header says version 3; the document and firmware are version 4.
 - The list of replies that carry the request's sequence number omits `PRESET`. Assumed: it carries it.
 - Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
+- Not stated: whether the log level set with `SET_LOG_LEVEL` survives the pedal treating the app as gone. Assumed not: the app sends it again after every `HELLO`.
+- The pedal's USB vendor and product IDs are not given, so the app cannot filter the browser's port chooser to show only pedals.
 - Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
 
 ## Open questions
@@ -145,4 +149,4 @@ Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b) to resolve ther
 
 ## Next task
 
-Run `npm test` in Node (or let CI run it) to confirm phase 1 there. Then propose a plan for phase 2 (connection): the connect and disconnect buttons, `HELLO` and `INFO`, the log panel, reconnection and demo mode. Do not connect to a pedal unless the owner asks.
+The owner's hardware check of phase 2 (above). Then propose a plan for phase 3 (show, select and edit). Do not connect to a pedal unless the owner asks.

@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Connection, describeVersion, explainError } from '../src/model/connection.js';
+import { TimeoutError } from '../src/link/client.js';
+import { featuresFor, LogLevel, MsgType } from '../src/link/protocol.js';
+import { createMemoryPair } from '../src/transport/memory.js';
+import { FakePedal } from '../src/fake/fake-pedal.js';
+import { createDemoLink } from '../src/fake/demo.js';
+import { settle } from './helpers.js';
+
+/**
+ * A factory making a fresh memory link to a fake pedal each time, keeping the
+ * latest pedal for the test to inspect.
+ * @param {import('../src/fake/fake-pedal.js').FakePedalOptions} [pedalOptions]
+ */
+function fakeFactory(pedalOptions) {
+  const made = { fake: /** @type {FakePedal | null} */ (null), pedalEnd: null, count: 0 };
+  const factory = async () => {
+    const { app, pedal } = createMemoryPair();
+    await pedal.open();
+    made.fake = new FakePedal(pedal, pedalOptions);
+    made.pedalEnd = pedal;
+    made.count++;
+    return { transport: app };
+  };
+  return { factory, made };
+}
+
+/** @param {Connection} conn */
+function record(conn) {
+  const states = [];
+  const logs = [];
+  conn.on('state', (s) => states.push(s.state));
+  conn.on('log', (l) => logs.push(l));
+  return { states, logs };
+}
+
+const fast = { heartbeatMs: 20, timeoutMs: 15 };
+
+test('connects: HELLO, INFO, the chosen log level, then connected', async () => {
+  const conn = new Connection({ ...fast, logLevel: LogLevel.DEBUG });
+  const { states, logs } = record(conn);
+  const { factory, made } = fakeFactory();
+  const info = await conn.connect(factory, 'demo');
+  assert.equal(info.firmwareName, 'FakePedal');
+  assert.deepEqual(states, ['connecting', 'connected']);
+  assert.equal(conn.message, null, 'nothing to warn about for version 4');
+  assert.equal(made.fake.logLevel, LogLevel.DEBUG);
+  assert.ok(logs.some((l) => l.source === 'app' && /Connected to FakePedal/.test(l.text)));
+  await conn.disconnect();
+});
+
+test('pedal logs buffered before connecting arrive as log entries', async () => {
+  const conn = new Connection(fast);
+  const { logs } = record(conn);
+  const { made } = fakeFactory();
+  const factory = async () => {
+    const { app, pedal } = createMemoryPair();
+    await pedal.open();
+    made.fake = new FakePedal(pedal);
+    made.fake.log(LogLevel.WARNING, 'early');
+    return { transport: app };
+  };
+  await conn.connect(factory, 'demo');
+  await settle();
+  const pedalLogs = logs.filter((l) => l.source === 'pedal');
+  assert.deepEqual(pedalLogs.map((l) => [l.level, l.text, l.dropped]), [[LogLevel.WARNING, 'early', 0]]);
+  assert.equal(typeof pedalLogs[0].time, 'number');
+  await conn.disconnect();
+});
+
+test('an older pedal connects with a message about what is turned off', async () => {
+  const conn = new Connection(fast);
+  await conn.connect(fakeFactory({ protocolVersion: 3 }).factory, 'demo');
+  assert.equal(conn.state, 'connected');
+  assert.match(conn.message, /version 3.*preset backup and restore/);
+  await conn.disconnect();
+});
+
+test('describeVersion for newer, unknown and older versions', () => {
+  const v = (n) => describeVersion({ protocolVersion: n, features: featuresFor(n) });
+  assert.equal(v(4).text, null);
+  assert.equal(v(5).supported, false);
+  assert.match(v(5).text, /newer than this app/);
+  assert.equal(v(0).supported, false);
+  assert.match(v(1).text, /showing effects, editing and live updates, preset backup and restore/);
+});
+
+test('a pedal that never answers: back to disconnected with a reason', async () => {
+  const conn = new Connection(fast);
+  const { states } = record(conn);
+  const silent = async () => {
+    const { app, pedal } = createMemoryPair();
+    await pedal.open(); // open, but nothing answers
+    return { transport: app };
+  };
+  await assert.rejects(conn.connect(silent, 'serial'), TimeoutError);
+  assert.deepEqual(states, ['connecting', 'disconnected']);
+  assert.match(conn.message, /did not answer/);
+});
+
+test('a port that cannot be opened is explained', async () => {
+  const conn = new Connection(fast);
+  const busy = async () => ({
+    transport: {
+      isOpen: false,
+      onData() {}, onClose() {},
+      async open() { const e = new Error('Failed to open serial port.'); e.name = 'NetworkError'; throw e; },
+      async write() {}, async close() {},
+    },
+  });
+  await assert.rejects(conn.connect(busy, 'serial'));
+  assert.equal(conn.state, 'disconnected');
+  assert.match(conn.message, /in use by another program/);
+});
+
+test('pedal unplugged: lost; reconnect makes a new link and sends HELLO and the level again', async () => {
+  const conn = new Connection({ ...fast, logLevel: LogLevel.WARNING });
+  const { states } = record(conn);
+  const { factory, made } = fakeFactory();
+  await conn.connect(factory, 'serial');
+  made.pedalEnd.disconnect();
+  assert.equal(conn.state, 'lost');
+  assert.match(conn.message, /disconnected/);
+
+  await conn.reconnect();
+  assert.equal(made.count, 2);
+  assert.equal(conn.state, 'connected');
+  assert.equal(made.fake.logLevel, LogLevel.WARNING);
+  assert.deepEqual(states, ['connecting', 'connected', 'lost', 'connecting', 'connected']);
+  await conn.disconnect();
+});
+
+test('missed pings: unresponsive, then connected again with HELLO resent', async () => {
+  const conn = new Connection(fast);
+  const { states } = record(conn);
+  const { factory, made } = fakeFactory();
+  await conn.connect(factory, 'serial');
+  made.fake.faults.dropReplies = 1000;
+  await settle(150);
+  assert.equal(conn.state, 'unresponsive');
+  const hellosBefore = made.fake.sent.filter((m) => m.type === MsgType.INFO).length;
+  made.fake.faults.dropReplies = 0;
+  await settle(100);
+  assert.equal(conn.state, 'connected');
+  assert.ok(made.fake.sent.filter((m) => m.type === MsgType.INFO).length > hellosBefore, 'HELLO sent again');
+  assert.deepEqual(states.slice(0, 4), ['connecting', 'connected', 'unresponsive', 'connected']);
+  await conn.disconnect();
+});
+
+test('disconnect stops the heartbeat and is not reported as lost', async () => {
+  const conn = new Connection(fast);
+  const { states } = record(conn);
+  const { factory, made } = fakeFactory();
+  await conn.connect(factory, 'serial');
+  await settle(50);
+  await conn.disconnect();
+  const sent = made.fake.sent.length;
+  await settle(60);
+  assert.equal(made.fake.sent.length, sent, 'no more pings');
+  assert.deepEqual(states, ['connecting', 'connected', 'disconnected']);
+});
+
+test('setLogLevel sends the level when connected and keeps it otherwise', async () => {
+  const conn = new Connection(fast);
+  await conn.setLogLevel(LogLevel.ERROR);
+  const { factory, made } = fakeFactory();
+  await conn.connect(factory, 'serial');
+  assert.equal(made.fake.logLevel, LogLevel.ERROR);
+  await conn.setLogLevel(LogLevel.DEBUG);
+  assert.equal(made.fake.logLevel, LogLevel.DEBUG);
+  await conn.disconnect();
+});
+
+test('demo link: connects, and disposing stops the fake pedal', async () => {
+  const conn = new Connection(fast);
+  const { logs } = record(conn);
+  let link;
+  await conn.connect(async () => (link = await createDemoLink({ logEveryMs: 10 })), 'demo');
+  await settle(40);
+  assert.ok(logs.some((l) => l.source === 'pedal' && /Demo pedal started/.test(l.text)));
+  assert.ok(link.fake.ticker !== null);
+  await conn.disconnect();
+  assert.equal(link.fake.ticker, null);
+});
+
+test('explainError', () => {
+  assert.match(explainError(new TimeoutError(1, 5)), /did not answer/);
+  assert.match(explainError(new Error('boom')), /boom/);
+});

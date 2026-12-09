@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSupport } from '../src/app.js';
+import { checkSupport } from '../src/ui/support.js';
 
 /**
  * A minimal stand-in for the browser window.
