@@ -48,6 +48,7 @@ function main() {
     note: el('effect-note'),
     message: el('effect-message'),
     bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
+    chain: el('effect-chain'),
     tree: el('effect-tree'),
   }, session);
   const sounds = new SoundStore(conn, session);

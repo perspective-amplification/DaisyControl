@@ -104,10 +104,10 @@ test('values that change while a description is being read are not lost', async 
 
 test('an edit shows the value the pedal applied', async () => {
   const { session } = await setup();
-  session.setParameter(1, 5); // Mix 0..1: clamped
+  session.setParameter(0, 1, 5); // Mix 0..1: clamped
   await until(() => !session.isPending('0:1'));
   assert.equal(session.effect.params.get('0:1').value, 1);
-  session.setParameter(4, 1.6); // enum: rounded
+  session.setParameter(0, 4, 1.6); // enum: rounded
   await until(() => !session.isPending('0:4'));
   assert.equal(session.effect.params.get('0:4').value, 2);
 });
@@ -115,7 +115,7 @@ test('an edit shows the value the pedal applied', async () => {
 test('dragging: rapid edits are merged and the last one wins', async () => {
   const { session, made } = await setup();
   const before = sentOf(made.fake, MsgType.VALUES_CHANGED).length;
-  for (let i = 1; i <= 50; i++) session.setParameter(1, i / 100);
+  for (let i = 1; i <= 50; i++) session.setParameter(0, 1, i / 100);
   await until(() => !session.isPending('0:1'));
   const sets = sentOf(made.fake, MsgType.VALUES_CHANGED).length - before;
   assert.ok(sets < 10, `${sets} SET_PARAMETER sent for 50 moves`);
@@ -125,7 +125,7 @@ test('dragging: rapid edits are merged and the last one wins', async () => {
 
 test('a knob turned while an edit is in flight ends with the pedal truth', async () => {
   const { session, made, tick } = await setup();
-  session.setParameter(1, 0.2); // Mix, via the app
+  session.setParameter(0, 1, 0.2); // Mix, via the app
   made.fake.turnKnob(1, 0.7); // Feedback, on the pedal, meanwhile
   await tick();
   await until(() => !session.isPending('0:1'));
@@ -138,7 +138,7 @@ test('chain: editing a control updates the parameters it maps to', async () => {
   const { session, tick } = await setup();
   await session.selectSound(3); // the first sound on demo_chain
   await until(() => session.effect?.index === 2);
-  session.setParameter(1, 0.6); // chain Mix maps to both delays' Mix
+  session.setParameter(0, 1, 0.6); // chain Mix maps to both delays' Mix
   await until(() => !session.isPending('0:1'));
   await tick();
   assert.equal(session.effect.params.get('3:1').value, Math.fround(0.6));
@@ -150,7 +150,7 @@ test('derived parameters cannot be edited', async () => {
   await session.selectSound(3); // the first sound on demo_chain
   await until(() => session.effect?.index === 2);
   const before = made.fake.sent.length;
-  session.setParameter(99, 1);
+  session.setParameter(3, 1, 0.5); // delay 1's Mix, which the chain's Mix sets
   await settle(20);
   assert.equal(made.fake.sent.length, before, 'nothing sent');
 });
@@ -228,4 +228,56 @@ test('disconnecting clears everything', async () => {
   assert.equal(session.effect, null);
   assert.equal(session.state, null);
   assert.equal(session.effects, null);
+});
+
+test('a chain’s free inner parameters are edited; the sound is marked edited', async () => {
+  const { session, made, tick } = await setup();
+  await session.selectSound(3); // demo_chain at its defaults
+  await until(() => session.effect?.index === 2);
+  assert.equal(session.effect.params.get('3:6').editable, true, 'repeat limit of delay 1 is free');
+  assert.equal(session.effect.params.get('4:6').defaultValue, 4, 'a starting value is the default');
+  session.setParameter(3, 6, 7);
+  await until(() => !session.isPending('3:6'));
+  assert.equal(session.effect.params.get('3:6').value, 7);
+  assert.equal(made.fake.instances[2].get(3, 6), 7);
+  await tick();
+  assert.equal(session.state.edited, true);
+});
+
+test('a refusal of a derived parameter says the chain sets it', () => {
+  const notSupported = new PedalError(ErrorCode.NOT_SUPPORTED, MsgType.SET_PARAMETER);
+  assert.match(explainRefusal(notSupported, Mode.PLAYING, 'change this parameter'), /chain sets this parameter itself/);
+});
+
+test('the chain record is read once per connection, and only for chains', async () => {
+  const { session, made } = await setup();
+  const reads = () => made.fake.sent.filter((m) => m.type === MsgType.CHAIN).length;
+  assert.equal(session.chain, null, 'demo_delay is not a chain');
+  assert.equal(reads(), 0);
+  await session.selectSound(3);
+  await until(() => session.chain !== null);
+  assert.equal(session.chain.record.key, 'demo_chain');
+  assert.equal(session.chain.problem, null);
+  const once = reads();
+  assert.ok(once >= 1);
+  await session.selectSound(0);
+  await until(() => session.effect?.index === 0);
+  await session.selectSound(4); // another sound on the same chain
+  await until(() => session.effect?.index === 2 && session.chain !== null);
+  assert.equal(reads(), once, 'not read again');
+});
+
+test('a chain record that cannot be read leaves the effect usable', async () => {
+  const { session, made } = await setup();
+  // The fake sends its chain record in a format this app does not know.
+  const bytePage = made.fake.bytePage.bind(made.fake);
+  made.fake.bytePage = (seq, type, fields, bytes, start, budget) => {
+    const out = type === MsgType.CHAIN ? Uint8Array.of(9, ...bytes.subarray(1)) : bytes;
+    return bytePage(seq, type, fields, out, start, budget);
+  };
+  await session.selectSound(3);
+  await until(() => session.chain !== null);
+  assert.equal(session.chain.record, null);
+  assert.match(session.chain.problem, /cannot read how the chain is built/);
+  assert.equal(session.canEdit, true);
 });

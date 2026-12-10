@@ -160,8 +160,11 @@ Checked: `npm test` in Node (193 tests), and the page in demo mode in the browse
 
 ### 6c: chains and inner parameters
 
-- [ ] For an effect flagged as a chain, read `GET_CHAIN` and show how it is built: blocks and their settings, effects by key, fixed values, controls, and mappings with their conditions, in plain words.
-- [ ] Edit inner parameters that are not derived (version 9), saying they are not on the pedal's display or knobs and are saved with the sound; starting values appear as their defaults.
+- [x] For an effect flagged as a chain, read `GET_CHAIN` and show how it is built: blocks and their settings, effects by key, fixed values, controls, and mappings with their conditions, in plain words.
+- [x] Edit inner parameters that are not derived (version 9), saying they are not on the pedal's display or knobs and are saved with the sound; starting values appear as their defaults.
+- [x] Each derived inner parameter says what sets it (its fixed value or the mappings that target it), and inner effects that share a name are numbered, in the tree and the chain view alike.
+
+Checked: `npm test` in Node (206 tests), and the page in demo mode in the browser pane: the chain view of `demo_chain`, the notes on derived parameters, editing a free inner parameter (the sound shows as edited), and a conditional mapping following its enum control. Not checked against a pedal, and against no real chain record: the demo chain is made up.
 
 ### 6d: settings
 
@@ -232,4 +235,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 6c: chains and inner parameters. Propose the detailed plan for 6c before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6d: settings. Propose the detailed plan for 6d before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.

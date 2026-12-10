@@ -5,6 +5,7 @@
 import { Mode, NONE_U8, ParamKind } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
 import { modeName } from '../model/session.js';
+import { describeChain, setByNotes } from '../model/chain-text.js';
 
 /** @typedef {import('../model/session.js').PedalSession} PedalSession */
 /** @typedef {import('../model/effect.js').Effect} Effect */
@@ -18,6 +19,7 @@ import { modeName } from '../model/session.js';
  * @property {HTMLElement} note
  * @property {HTMLElement} message
  * @property {HTMLButtonElement} bypass
+ * @property {HTMLElement} chain Where "How this chain is built" goes
  * @property {HTMLElement} tree
  */
 
@@ -61,8 +63,8 @@ export function stateFlags(st) {
 }
 
 /**
- * The effect section: the pedal's sound and flags, bypass, and
- * the current effect's tree of nodes and parameters. Pedal-supplied text is only
+ * The effect section: the pedal's sound and flags, bypass, how a chain is
+ * built, and the current effect's tree of nodes and parameters. Pedal-supplied text is only
  * ever set with textContent.
  */
 export class EffectPanel {
@@ -77,6 +79,8 @@ export class EffectPanel {
     this.rows = new Map();
     /** Time parameters to update when their tempo-mode switch changes. @type {Map<string, string[]>} */
     this.dependents = new Map();
+    /** Notes saying what sets each derived parameter, filled in when the chain record arrives. @type {Map<string, HTMLElement>} */
+    this.setBy = new Map();
 
     els.bypass.addEventListener('click', () => {
       void session.setBypass(!session.state?.bypassed);
@@ -84,6 +88,7 @@ export class EffectPanel {
 
     session.on('change', ({ what }) => {
       if (what === 'effect') this.buildTree();
+      if (what === 'effect' || what === 'chain') this.showChain();
       if (what === 'loading') this.showLoading();
       this.updateBar();
       this.updateEnabled();
@@ -124,6 +129,68 @@ export class EffectPanel {
     p.textContent = `Reading ${name} from the pedal…`;
     tree.replaceChildren(p);
     this.rows.clear();
+    this.els.chain.replaceChildren();
+  }
+
+  /**
+   * Shows how the current chain is built, and fills in what sets each
+   * derived parameter. Neither rebuilds the parameter rows, so focus stays.
+   */
+  showChain() {
+    const { session } = this;
+    const effect = session.effect;
+    const entry = session.chain;
+    const box = this.els.chain;
+    if (!effect || !entry) {
+      box.replaceChildren();
+      return;
+    }
+    if (!entry.record) {
+      const p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = entry.problem ?? '';
+      box.replaceChildren(p);
+      return;
+    }
+    const text = describeChain(entry.record, effect);
+    const notes = setByNotes(entry.record, effect);
+    for (const [key, el] of this.setBy) el.textContent = notes.get(key) ?? 'Set by the chain.';
+
+    const details = document.createElement('details');
+    details.className = 'chain-view';
+    const summary = document.createElement('summary');
+    summary.textContent = 'How this chain is built';
+    details.append(summary);
+    const section = (/** @type {string} */ title, /** @type {string[]} */ lines, note = '') => {
+      if (!lines.length) return;
+      const h = document.createElement('h4');
+      h.textContent = title;
+      const ul = document.createElement('ul');
+      for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.append(li);
+      }
+      details.append(h);
+      if (note) {
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.textContent = note;
+        details.append(p);
+      }
+      details.append(ul);
+    };
+    const h = document.createElement('h4');
+    h.textContent = 'Blocks and effects';
+    details.append(h, structureList(text.structure));
+    section('Fixed settings', text.fixed);
+    section('Starting values', text.starts, 'Free inner parameters start here, and Reset goes back here.');
+    section('Controls', text.controls);
+    section('What the controls set', text.mappings, 'Applied in this order: when two set the same parameter, the later one wins. Results are kept within each parameter’s range.');
+    section('Tempo and LED', text.other);
+    const open = box.querySelector('details')?.open ?? false;
+    details.open = open;
+    box.replaceChildren(details);
   }
 
   buildTree() {
@@ -131,6 +198,7 @@ export class EffectPanel {
     tree.removeAttribute('aria-busy');
     this.rows.clear();
     this.dependents.clear();
+    this.setBy.clear();
     const effect = this.session.effect;
     if (!effect) {
       const p = document.createElement('p');
@@ -160,7 +228,7 @@ export class EffectPanel {
     const block = document.createElement('section');
     block.className = `node depth-${Math.min(depth, 3)}`;
     const h = document.createElement(/** @type {'h3'} */ (`h${Math.min(3 + depth, 6)}`));
-    h.textContent = node.name || node.key;
+    h.textContent = numberedName(effect, node);
     const routing = routingName(node.routing);
     if (routing) {
       const r = document.createElement('span');
@@ -170,14 +238,15 @@ export class EffectPanel {
     }
     block.append(h);
 
-    if (node.node !== 0 && node.params.length) {
+    if (node.node !== 0 && node.params.some((p) => p.editable)) {
       const note = document.createElement('p');
-      note.className = 'derived-note';
-      note.textContent = `Set by ${effect.root.name || effect.root.key}; shown for information.`;
+      note.className = 'hint';
+      note.textContent = 'These are not on the pedal’s display or knobs. Those you can change here are saved with the sound when the sound is saved.';
       block.append(note);
     }
-
-    const { shown, hidden } = displayOrder(node.params);
+    // Inner nodes are not on the pedal's display or controls: all their
+    // parameters are shown, in the effect's order.
+    const { shown, hidden } = node.node === 0 ? displayOrder(node.params) : { shown: node.params, hidden: [] };
     if (shown.length) {
       const list = document.createElement('div');
       list.className = 'params';
@@ -223,12 +292,20 @@ export class EffectPanel {
     label.textContent = p.name || `Parameter ${p.id}`;
     const meta = document.createElement('span');
     meta.className = 'param-meta';
-    const phrases = bindingPhrases(p);
-    if (p.displayName && p.displayName !== p.name) phrases.unshift(`“${p.displayName}”`);
-    meta.textContent = phrases.join(' · ');
     const head = document.createElement('div');
     head.className = 'param-head';
-    head.append(label, meta);
+    head.append(label);
+    if (p.node === 0) {
+      const phrases = bindingPhrases(p);
+      if (p.displayName && p.displayName !== p.name) phrases.unshift(`“${p.displayName}”`);
+      meta.textContent = phrases.join(' · ');
+      head.append(meta);
+    } else if (p.derived) {
+      meta.className = 'param-meta derived-note';
+      meta.textContent = 'Set by the chain.';
+      this.setBy.set(p.key, meta);
+      head.append(meta);
+    }
     row.append(head);
 
     const control = document.createElement('div');
@@ -267,7 +344,7 @@ export class EffectPanel {
         o.textContent = text;
         sel.append(o);
       });
-      sel.addEventListener('change', () => session.setParameter(p.id, Number(sel.value)));
+      sel.addEventListener('change', () => session.setParameter(p.node, p.id, Number(sel.value)));
       control.append(sel);
       if (p.enumWraps) {
         const wrap = document.createElement('span');
@@ -299,7 +376,7 @@ export class EffectPanel {
       range.addEventListener('input', () => {
         dragging = true;
         num.value = range.value;
-        session.setParameter(p.id, Number(range.value));
+        session.setParameter(p.node, p.id, Number(range.value));
       });
       const endDrag = () => {
         dragging = false;
@@ -311,7 +388,7 @@ export class EffectPanel {
       range.addEventListener('blur', endDrag);
       num.addEventListener('change', () => {
         const v = Number(num.value);
-        if (num.value !== '' && Number.isFinite(v)) session.setParameter(p.id, v);
+        if (num.value !== '' && Number.isFinite(v)) session.setParameter(p.node, p.id, v);
         else showValue();
       });
       control.append(range, num);
@@ -342,7 +419,7 @@ export class EffectPanel {
       reset.type = 'button';
       reset.textContent = 'Reset';
       reset.setAttribute('aria-label', `Reset ${p.name || `parameter ${p.id}`} to its default`);
-      reset.addEventListener('click', () => session.setParameter(p.id, p.defaultValue));
+      reset.addEventListener('click', () => session.setParameter(p.node, p.id, p.defaultValue));
       def.append(' ', reset);
     }
 
@@ -361,4 +438,36 @@ export class EffectPanel {
     this.rows.set(p.key, { update, setEnabled });
     return row;
   }
+}
+
+/**
+ * The blocks and effects as nested lists.
+ * @param {import('../model/chain-text.js').StructureItem} item
+ * @returns {HTMLUListElement}
+ */
+function structureList(item) {
+  const ul = document.createElement('ul');
+  const li = document.createElement('li');
+  li.textContent = item.text;
+  if (item.settings.length) li.append(`: ${item.settings.join(', ')}`);
+  if (item.children.length) {
+    const inner = document.createElement('ul');
+    for (const c of item.children) inner.append(...structureList(c).children);
+    li.append(inner);
+  }
+  ul.append(li);
+  return ul;
+}
+
+/**
+ * A node's name, numbered in pre-order when other inner nodes share it
+ * ("Demo Delay 1", "Demo Delay 2"), as the chain view names them.
+ * @param {Effect} effect
+ * @param {EffectNode} node
+ */
+export function numberedName(effect, node) {
+  const name = node.name || node.key;
+  if (node.node === 0) return name;
+  const same = effect.nodes.filter((n) => n.node !== 0 && (n.name || n.key) === name);
+  return same.length > 1 ? `${name} ${same.indexOf(node) + 1}` : name;
 }

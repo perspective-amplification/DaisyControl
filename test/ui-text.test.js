@@ -7,7 +7,7 @@ import { droppedText, formatPedalTime, levelName } from '../src/ui/log-panel.js'
 import { buttonStates, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
 import { rowStatus } from '../src/ui/sounds-panel.js';
-import { stateSummary } from '../src/ui/effect-panel.js';
+import { numberedName, stateSummary } from '../src/ui/effect-panel.js';
 
 test('pedal time formatting', () => {
   assert.equal(formatPedalTime(0), '0:00.000');
@@ -71,4 +71,11 @@ test('sound rows: playing, edited, invalid, new, changed, refused and tempo, as 
 test('state summary: the sound and its count, or the mode', () => {
   assert.equal(stateSummary({ mode: 0, soundIndex: 2, soundCount: 6, edited: true, bypassed: true }), 'Sound 3 of 6, edited, not saved, bypassed');
   assert.equal(stateSummary({ mode: 2, soundIndex: 0, soundCount: 6 }), 'Tuner');
+});
+
+test('inner nodes that share a name are numbered, as in the chain view', () => {
+  const n = (node, name) => ({ node, name, key: 'k', children: [], params: [] });
+  const nodes = [n(0, 'Chain'), n(1, 'Delay'), n(2, 'Tremolo'), n(3, 'Delay')];
+  const effect = { nodes };
+  assert.deepEqual(nodes.map((x) => numberedName(effect, x)), ['Chain', 'Delay 1', 'Tremolo', 'Delay 2']);
 });

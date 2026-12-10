@@ -3,7 +3,8 @@
 // @ts-check
 
 import { PedalError, TimeoutError } from '../link/client.js';
-import { describeEffect, listEffects } from '../link/paging.js';
+import { describeEffect, getChain, listEffects } from '../link/paging.js';
+import { DecodeError } from '../link/bytes.js';
 import { ErrorCode, Mode, MsgType, NO_EFFECT } from '../link/protocol.js';
 import { applyValues, buildEffect, paramKey } from './effect.js';
 
@@ -12,6 +13,7 @@ import { applyValues, buildEffect, paramKey } from './effect.js';
 /** @typedef {import('../link/messages.js').Message} Message */
 /** @typedef {import('../link/messages.js').EffectListEntry} EffectListEntry */
 /** @typedef {import('../link/messages.js').ValueEntry} ValueEntry */
+/** @typedef {import('../link/records.js').ChainRecord} ChainRecord */
 
 /**
  * What the pedal is doing now, kept up to date while connected: its state
@@ -23,13 +25,17 @@ import { applyValues, buildEffect, paramKey } from './effect.js';
  * - A STATE with a new effect index reads that effect's description.
  *   VALUES_CHANGED for the current effect updates its values; ones that arrive
  *   while the description is being read are applied, in order, once it is read.
- * - Edits go to node 0 only. Each parameter has at most one SET_PARAMETER in
+ * - Edits go to any parameter that is not derived: node 0's, and a chain's
+ *   free inner parameters (protocol version 9). Each has at most one SET_PARAMETER in
  *   flight, sent at most every `editIntervalMs`; while one is in flight only the
  *   latest wanted value is kept. The pedal's reply is the value shown.
+ * - For an effect flagged as a chain, the chain record (GET_CHAIN) is read
+ *   after its description, once per connection, so the page can show how it
+ *   is built. A failure to read it leaves the effect usable.
  * - SELECT_SOUND and SET_BYPASS are sent only when asked; a refusal is
  *   explained from the pedal's mode.
  *
- * Events: `change` ({ what: 'state' | 'effects' | 'effect' | 'loading' | 'live' }),
+ * Events: `change` ({ what: 'state' | 'effects' | 'effect' | 'loading' | 'live' | 'chain' }),
  * `values` (string[] of changed parameter keys), `message` (string | null: a
  * refusal or problem to show the user).
  * @typedef {'change' | 'values' | 'message'} SessionEvent
@@ -58,7 +64,10 @@ export function explainRefusal(err, mode, action) {
       // (roadmap, "Protocol document issues").
       return `The pedal cannot ${action} now. Its sound menu may be open: close it on the pedal and try again.`;
     }
-    if (err.code === ErrorCode.NOT_SUPPORTED) return `The pedal cannot ${action}: not supported.`;
+    if (err.code === ErrorCode.NOT_SUPPORTED) {
+      if (action === 'change this parameter') return 'The pedal refused: its chain sets this parameter itself.';
+      return `The pedal cannot ${action}: not supported.`;
+    }
     if (err.code === ErrorCode.BAD_PAYLOAD) return `The pedal refused to ${action}: it did not accept the request.`;
     return `The pedal refused to ${action} (${err.codeName}).`;
   }
@@ -82,12 +91,18 @@ export class PedalSession {
     this.effect = null;
     /** Effect index whose description is being read, or null. @type {number | null} */
     this.loadingIndex = null;
+    /**
+     * Chain records read on this connection, by effect index: the record, or
+     * why it could not be read.
+     * @type {Map<number, { record: ChainRecord | null, problem: string | null }>}
+     */
+    this.chains = new Map();
     /** VALUES_CHANGED received while loading. @type {Message[]} */
     this.queued = [];
     /** Whether the data is live (connected) rather than left over. */
     this.live = false;
     this.loadToken = 0;
-    /** @type {Map<string, { wanted: number | undefined, inFlight: boolean, lastSent: number, timer: ReturnType<typeof setTimeout> | null }>} */
+    /** @type {Map<string, { node: number, id: number, wanted: number | undefined, inFlight: boolean, lastSent: number, timer: ReturnType<typeof setTimeout> | null }>} */
     this.edits = new Map();
     /** @type {Map<SessionEvent, Set<(arg: any) => void>>} */
     this.listeners = new Map();
@@ -168,6 +183,7 @@ export class PedalSession {
     this.effect = null;
     this.loadingIndex = null;
     this.queued = [];
+    this.chains.clear();
     this.changed('live');
     this.changed('effect');
   }
@@ -178,6 +194,7 @@ export class PedalSession {
     const features = this.features;
     const token = ++this.loadToken;
     this.message(null);
+    this.chains.clear();
     if (!client || !features?.supported) {
       this.state = null;
       this.effects = null;
@@ -239,6 +256,7 @@ export class PedalSession {
       this.effect = effect;
       this.loadingIndex = null;
       this.changed('effect');
+      void this.loadChain(index, token);
     } catch (err) {
       if (token !== this.loadToken) return;
       this.loadingIndex = null;
@@ -246,6 +264,35 @@ export class PedalSession {
       this.changed('effect');
       this.message(`Could not read effect ${index + 1} from the pedal: ${/** @type {Error} */ (err).message}`);
     }
+  }
+
+  /** The chain record of the current effect, if it is a chain and has been read. */
+  get chain() {
+    return this.effect ? this.chains.get(this.effect.index) ?? null : null;
+  }
+
+  /**
+   * Reads the chain record of an effect flagged as a chain, once per
+   * connection. Emits `change` with `chain` when done.
+   * @param {number} index
+   * @param {number} token The load it belongs to
+   */
+  async loadChain(index, token) {
+    const entry = this.effects?.find((e) => e.index === index);
+    const client = this.conn.client;
+    if (!entry?.chain || !client || this.chains.has(index)) return;
+    try {
+      const record = await getChain(client, index);
+      if (token !== this.loadToken) return;
+      this.chains.set(index, { record, problem: null });
+    } catch (err) {
+      if (token !== this.loadToken) return;
+      const problem = err instanceof DecodeError
+        ? `This app cannot read how the chain is built: ${err.message}.`
+        : `Could not read how the chain is built: ${/** @type {Error} */ (err).message}`;
+      this.chains.set(index, { record: null, problem });
+    }
+    this.changed('chain');
   }
 
   /** @param {Message} m */
@@ -266,20 +313,21 @@ export class PedalSession {
   // ------------------------------------------------------------ editing
 
   /**
-   * Asks the pedal to set a parameter of node 0. Rapid calls (a slider being
-   * dragged) are merged: only the latest value is sent once the previous one
-   * is answered.
+   * Asks the pedal to set a parameter that is not derived. Rapid calls (a
+   * slider being dragged) are merged: only the latest value is sent once the
+   * previous one is answered.
+   * @param {number} node
    * @param {number} id
    * @param {number} value
    */
-  setParameter(id, value) {
+  setParameter(node, id, value) {
     if (!this.canEdit || !this.effect) return;
-    const key = paramKey(0, id);
+    const key = paramKey(node, id);
     if (!this.effect.params.get(key)?.editable) return;
     let e = this.edits.get(key);
-    if (!e) this.edits.set(key, (e = { wanted: undefined, inFlight: false, lastSent: 0, timer: null }));
+    if (!e) this.edits.set(key, (e = { node, id, wanted: undefined, inFlight: false, lastSent: 0, timer: null }));
     e.wanted = value;
-    this.pump(id);
+    this.pump(key);
   }
 
   /** Whether an edit of this parameter is waiting for the pedal. @param {string} key */
@@ -288,16 +336,15 @@ export class PedalSession {
     return !!e && (e.inFlight || e.wanted !== undefined);
   }
 
-  /** @param {number} id */
-  pump(id) {
-    const key = paramKey(0, id);
+  /** @param {string} key */
+  pump(key) {
     const e = this.edits.get(key);
     const effect = this.effect;
     const client = this.conn.client;
     if (!e || e.inFlight || e.wanted === undefined || !effect || !client) return;
     const wait = e.lastSent + this.editIntervalMs - Date.now();
     if (wait > 0) {
-      if (!e.timer) e.timer = setTimeout(() => { e.timer = null; this.pump(id); }, wait);
+      if (!e.timer) e.timer = setTimeout(() => { e.timer = null; this.pump(key); }, wait);
       return;
     }
     const value = e.wanted;
@@ -305,7 +352,7 @@ export class PedalSession {
     e.inFlight = true;
     e.lastSent = Date.now();
     const token = this.loadToken;
-    client.setParameter(effect.index, 0, id, value)
+    client.setParameter(effect.index, e.node, e.id, value)
       .then((reply) => {
         if (token !== this.loadToken || this.effect !== effect) return;
         const keys = applyValues(effect, reply.entries ?? []);
@@ -320,7 +367,7 @@ export class PedalSession {
       .finally(() => {
         e.inFlight = false;
         if (this.edits.get(key) !== e) return;
-        if (e.wanted !== undefined) this.pump(id);
+        if (e.wanted !== undefined) this.pump(key);
         else this.edits.delete(key);
       });
   }

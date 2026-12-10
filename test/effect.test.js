@@ -30,7 +30,8 @@ test('builds the nested chain tree in pre-order', () => {
   assert.equal(routingName(e.root.children[1].routing), 'Parallel');
   assert.equal(e.params.size, 19);
   assert.equal(e.params.get(paramKey(0, 1)).editable, true);
-  assert.equal(e.params.get(paramKey(3, 1)).editable, false, 'inner parameter: read-only until phase 6c');
+  assert.equal(e.params.get(paramKey(3, 1)).editable, false, 'derived: the chain sets it');
+  assert.equal(e.params.get(paramKey(3, 6)).editable, true, 'a free inner parameter');
 });
 
 test('rejects malformed descriptions with a plain error', () => {

@@ -101,8 +101,10 @@ export function buildEffect(index, records) {
     const param = {
       ...rec,
       key,
-      // Only node 0 can be set (SET_PARAMETER); derived parameters are set by their compound.
-      editable: rec.node === 0 && !rec.derived && rec.kind <= ParamKind.INTEGER,
+      // SET_PARAMETER sets node 0's parameters and, from protocol version 9,
+      // a chain's inner parameters that are not derived. Derived ones are set
+      // by the chain itself.
+      editable: !rec.derived && rec.kind <= ParamKind.INTEGER,
     };
     params.set(key, param);
     owner.params.push(param);

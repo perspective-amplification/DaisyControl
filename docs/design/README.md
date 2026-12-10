@@ -1,6 +1,6 @@
 # DaisyControl design
 
-This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code (protocol version 11), the connection, and the page for connecting, showing and editing the current effect, playing, saving, organising and backing up sounds, updating firmware, and the log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
+This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code (protocol version 11), the connection, and the page for connecting, showing and editing the current effect (with a chain's inner parameters and how it is built), playing, saving, organising and backing up sounds, updating firmware, and the log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
 
 | Page | Contents |
 | --- | --- |
