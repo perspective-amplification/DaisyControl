@@ -4,8 +4,7 @@
 
 import { ByteReader, ByteWriter, DecodeError } from './bytes.js';
 import {
-  MAX_KEY_LENGTH, MAX_PRESET_ENTRIES, MAX_PRESET_NAME_LENGTH, MsgType, ParamFlag, ParamKind,
-  PresetStatus, RecordTag, StateFlag, EffectFlag, errorName, typeName,
+  CostTable, EffectFlag, MsgType, ParamFlag, ParamKind, RecordTag, StateFlag, errorName, typeName,
 } from './protocol.js';
 
 /**
@@ -26,14 +25,6 @@ import {
  * @property {number} node
  * @property {number} id Parameter ID
  * @property {number} value
- */
-
-/**
- * @typedef {object} PresetRecord
- * @property {string} effectKey
- * @property {number} schemaVersion
- * @property {string} name
- * @property {ValueEntry[]} entries
  */
 
 /**
@@ -81,8 +72,28 @@ import {
  * @property {string} key
  * @property {string} name
  * @property {number} flags
- * @property {boolean} compound
+ * @property {boolean} compound It has children
+ * @property {boolean} chain GET_CHAIN reads its structure
  * @property {number} schemaVersion
+ */
+
+/**
+ * @typedef {object} TypeCost An entry of GET_COSTS table 0
+ * @property {string} key
+ * @property {number} limit Instances its buffer pool holds; 255 for no pool
+ * @property {number} used Instances in the running configuration
+ * @property {number} heap Bytes of heap one instance takes
+ * @property {number} external Bytes of external RAM one instance claims
+ * @property {number} defaultCost Per mille of a block at its defaults; 65535 if not measured
+ * @property {number} maxCost The same with every parameter at its maximum
+ */
+
+/**
+ * @typedef {object} ChainCost An entry of GET_COSTS table 1, in effect index order
+ * @property {number} heap
+ * @property {number} external
+ * @property {number} defaultCost
+ * @property {number} maxCost
  */
 
 /**
@@ -110,44 +121,6 @@ function readEntries(r, count) {
 }
 
 /**
- * Problems that make a preset record malformed (protocol document, "Preset
- * record"), as plain-language strings. Empty if the record is well formed.
- * @param {PresetRecord} rec
- * @returns {string[]}
- */
-export function presetRecordProblems(rec) {
-  const problems = [];
-  if (!new RegExp(`^[a-z0-9_]{1,${MAX_KEY_LENGTH}}$`).test(rec.effectKey)) {
-    problems.push(`effect key must be 1 to ${MAX_KEY_LENGTH} characters a-z, 0-9 or _`);
-  }
-  if (!Number.isInteger(rec.schemaVersion) || rec.schemaVersion < 0 || rec.schemaVersion > 0xffff) {
-    problems.push('schema version must be a whole number from 0 to 65535');
-  }
-  if (!new RegExp(`^[\\x20-\\x7e]{0,${MAX_PRESET_NAME_LENGTH}}$`).test(rec.name)) {
-    problems.push(`name must be at most ${MAX_PRESET_NAME_LENGTH} printable ASCII characters`);
-  }
-  if (rec.entries.length > MAX_PRESET_ENTRIES) {
-    problems.push(`at most ${MAX_PRESET_ENTRIES} values`);
-  }
-  return problems;
-}
-
-/** @param {ByteWriter} w @param {PresetRecord} rec */
-function writePresetRecord(w, rec) {
-  w.str8(rec.effectKey, 'effect key').u16(rec.schemaVersion, 'schema version').str8(rec.name, 'name');
-  writeEntries(w, rec.entries);
-}
-
-/** @param {ByteReader} r @returns {PresetRecord} */
-function readPresetRecord(r) {
-  const effectKey = r.str8('effect key');
-  const schemaVersion = r.u16('schema version');
-  const name = r.str8('name');
-  const entries = readEntries(r, r.u8('count'));
-  return { effectKey, schemaVersion, name, entries };
-}
-
-/**
  * Encodes one EFFECT_DESCRIPTION record, so the pedal side can measure records
  * when filling a page.
  * @param {DescriptionRecord} rec
@@ -161,28 +134,38 @@ export function encodeDescriptionRecord(rec) {
 
 /** @param {ByteWriter} w @param {DescriptionRecord} rec */
 function writeDescriptionRecord(w, rec) {
+  const b = new ByteWriter();
   if (rec.tag === RecordTag.NODE) {
-    w.u8(RecordTag.NODE).u8(rec.node, 'node').u8(rec.parent, 'parent').u8(rec.routing, 'routing')
+    b.u8(rec.node, 'node').u8(rec.parent, 'parent').u8(rec.routing, 'routing')
       .u16(rec.schemaVersion, 'schema version').str8(rec.key, 'key').str8(rec.name, 'name');
-    return;
+  } else {
+    b.u8(rec.node, 'node').u8(rec.id, 'id').u8(rec.kind, 'kind').u8(rec.flags, 'flags')
+      .u8(rec.displayRow, 'display row').u8(rec.binding, 'binding').u8(rec.control, 'control')
+      .u8(rec.macroRole, 'macro role')
+      .f32(rec.min, 'min').f32(rec.max, 'max').f32(rec.defaultValue, 'default').f32(rec.value, 'value')
+      .f32(rec.step, 'step')
+      .str8(rec.name, 'name').str8(rec.displayName, 'display name');
+    if (rec.kind === ParamKind.ENUM) {
+      const options = rec.options ?? [];
+      b.u8(options.length, 'option count');
+      for (const o of options) b.str8(o, 'option');
+    }
+    if (rec.kind === ParamKind.TIME) b.u8(rec.modeToggle ?? 255, 'mode toggle');
   }
-  w.u8(RecordTag.PARAM).u8(rec.node, 'node').u8(rec.id, 'id').u8(rec.kind, 'kind').u8(rec.flags, 'flags')
-    .u8(rec.displayRow, 'display row').u8(rec.binding, 'binding').u8(rec.control, 'control')
-    .u8(rec.macroRole, 'macro role')
-    .f32(rec.min, 'min').f32(rec.max, 'max').f32(rec.defaultValue, 'default').f32(rec.value, 'value')
-    .f32(rec.step, 'step')
-    .str8(rec.name, 'name').str8(rec.displayName, 'display name');
-  if (rec.kind === ParamKind.ENUM) {
-    const options = rec.options ?? [];
-    w.u8(options.length, 'option count');
-    for (const o of options) w.str8(o, 'option');
-  }
-  if (rec.kind === ParamKind.TIME) w.u8(rec.modeToggle ?? 255, 'mode toggle');
+  w.u8(rec.tag, 'record tag').u8(b.length, 'record length').bytes(b.toBytes());
 }
 
-/** @param {ByteReader} r @returns {DescriptionRecord} */
-function readDescriptionRecord(r) {
-  const tag = r.u8('record tag');
+/**
+ * Reads one description record. Each record carries its length (protocol
+ * version 5), so fields added later are skipped, and a record with a tag this
+ * app does not know is skipped whole (null).
+ * @param {ByteReader} outer
+ * @returns {DescriptionRecord | null}
+ */
+function readDescriptionRecord(outer) {
+  const tag = outer.u8('record tag');
+  const length = outer.u8('record length');
+  const r = new ByteReader(outer.bytesN(length, 'record'));
   if (tag === RecordTag.NODE) {
     return {
       tag: RecordTag.NODE,
@@ -194,10 +177,7 @@ function readDescriptionRecord(r) {
       name: r.str8('name'),
     };
   }
-  if (tag !== RecordTag.PARAM) {
-    // Records have no length, so an unknown tag cannot be skipped.
-    throw new DecodeError(`unknown description record tag ${tag}`);
-  }
+  if (tag !== RecordTag.PARAM) return null;
   const node = r.u8('node');
   const id = r.u8('id');
   const kind = r.u8('kind');
@@ -231,13 +211,29 @@ function readDescriptionRecord(r) {
   return rec;
 }
 
+/**
+ * Reads `count` description records, leaving out those skipped.
+ * @param {ByteReader} r @param {number} count
+ * @returns {DescriptionRecord[]}
+ */
+function readDescriptionRecords(r, count) {
+  /** @type {DescriptionRecord[]} */
+  const records = [];
+  for (let i = 0; i < count; i++) {
+    const rec = readDescriptionRecord(r);
+    if (rec) records.push(rec);
+  }
+  return records;
+}
+
 /** @param {number} flags */
 function stateFlags(flags) {
   return {
     bypassed: (flags & StateFlag.BYPASSED) !== 0,
-    presetEmptyOrInvalid: (flags & StateFlag.PRESET_EMPTY_OR_INVALID) !== 0,
+    invalidSound: (flags & StateFlag.INVALID_SOUND) !== 0,
     metronome: (flags & StateFlag.METRONOME) !== 0,
     expressionVolume: (flags & StateFlag.EXPRESSION_VOLUME) !== 0,
+    edited: (flags & StateFlag.EDITED) !== 0,
   };
 }
 
@@ -266,11 +262,46 @@ const flagU8 = (field) => ({
   },
 });
 
+/** @param {string} field @returns {Codec} */
+const oneU16 = (field) => ({
+  encode: (w, m) => { w.u16(m[field], field); },
+  decode: (r) => ({ [field]: r.u16(field) }),
+});
+
 /** @type {Codec} */
 const indexAndStart = {
   encode: (w, m) => { w.u8(m.effectIndex, 'effect index').u16(m.start, 'start'); },
   decode: (r) => ({ effectIndex: r.u8('effect index'), start: r.u16('start') }),
 };
+
+/** A page of a paged upload (PUT_SOUNDS, PUT_CONFIGURATION). @type {Codec} */
+const uploadPage = {
+  encode: (w, m) => {
+    if (!(m.bytes instanceof Uint8Array) || m.bytes.length < 1) throw new RangeError('an upload page needs at least 1 byte');
+    w.u16(m.start, 'start').u16(m.total, 'total').bytes(m.bytes);
+  },
+  decode: (r) => {
+    const start = r.u16('start');
+    const total = r.u16('total');
+    const bytes = r.rest();
+    if (bytes.length < 1) throw new DecodeError('an upload page needs at least 1 byte');
+    return { start, total, bytes };
+  },
+};
+
+/**
+ * Reads the u16 count and that many bytes of a byte page.
+ * @param {ByteReader} r
+ */
+function readPageBytes(r) {
+  const count = r.u16('count');
+  return { count, bytes: r.bytesN(count, 'page bytes') };
+}
+
+/** @param {ByteWriter} w @param {Uint8Array} bytes */
+function writePageBytes(w, bytes) {
+  w.u16(bytes.length, 'count').bytes(bytes);
+}
 
 // ---------------------------------------------------------------- app → pedal
 
@@ -290,6 +321,15 @@ const requestCodecs = {
   [MsgType.LIST_EFFECTS]: oneU8('start'),
   [MsgType.DESCRIBE_EFFECT]: indexAndStart,
   [MsgType.GET_VALUES]: indexAndStart,
+  [MsgType.GET_CHAIN]: indexAndStart,
+  [MsgType.GET_SOUNDS]: oneU16('start'),
+  [MsgType.GET_CONFIGURATION]: oneU16('start'),
+  [MsgType.GET_LIMITS]: empty,
+  [MsgType.GET_COSTS]: {
+    encode: (w, m) => { w.u8(m.table, 'table').u8(m.start, 'start'); },
+    decode: (r) => ({ table: r.u8('table'), start: r.u8('start') }),
+  },
+  [MsgType.GET_SETTINGS]: oneU8('start'),
   [MsgType.SET_PARAMETER]: {
     encode: (w, m) => {
       w.u8(m.effectIndex, 'effect index').u8(m.node, 'node').u8(m.id, 'parameter ID').f32(m.value, 'value');
@@ -298,19 +338,15 @@ const requestCodecs = {
   },
   [MsgType.SELECT_EFFECT]: oneU8('effectIndex'),
   [MsgType.SET_BYPASS]: flagU8('bypassed'),
-  [MsgType.LOAD_PRESET]: oneU8('slot'),
   [MsgType.SUBSCRIBE]: flagU8('on'),
-  [MsgType.GET_PRESET]: oneU8('slot'),
-  [MsgType.PUT_PRESET]: {
-    encode: (w, m) => {
-      const problems = presetRecordProblems(m.record);
-      if (problems.length) throw new RangeError(`preset record: ${problems.join('; ')}`);
-      w.u8(m.slot, 'slot');
-      writePresetRecord(w, m.record);
-    },
-    decode: (r) => ({ slot: r.u8('slot'), record: readPresetRecord(r) }),
+  [MsgType.SELECT_SOUND]: oneU8('soundIndex'),
+  [MsgType.SET_SETTING]: {
+    encode: (w, m) => { w.u8(m.id, 'setting id').f32(m.value, 'value'); },
+    decode: (r) => ({ id: r.u8('setting id'), value: r.f32('value') }),
   },
-  [MsgType.DELETE_PRESET]: oneU8('slot'),
+  [MsgType.PUT_SOUNDS]: uploadPage,
+  [MsgType.SAVE_SOUND]: empty,
+  [MsgType.PUT_CONFIGURATION]: uploadPage,
 };
 
 /**
@@ -376,14 +412,16 @@ const pedalCodecs = {
   },
   [MsgType.STATE]: {
     encode: (w, m) => {
-      w.u8(m.mode, 'mode').u8(m.effectIndex, 'effect index').u8(m.presetSlot, 'preset slot').u8(m.flags, 'flags');
+      w.u8(m.mode, 'mode').u8(m.effectIndex, 'effect index').u8(m.soundIndex, 'sound index').u8(m.flags, 'flags')
+        .u8(m.soundCount, 'sound count');
     },
     decode: (r) => {
       const mode = r.u8('mode');
       const effectIndex = r.u8('effect index');
-      const presetSlot = r.u8('preset slot');
+      const soundIndex = r.u8('sound index');
       const flags = r.u8('flags');
-      return { mode, effectIndex, presetSlot, flags, ...stateFlags(flags) };
+      const soundCount = r.u8('sound count');
+      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount };
     },
   },
   [MsgType.EFFECT_LIST]: {
@@ -404,7 +442,12 @@ const pedalCodecs = {
         const name = r.str8('name');
         const flags = r.u8('flags');
         const schemaVersion = r.u16('schema version');
-        entries.push({ index: start + i, key, name, flags, compound: (flags & EffectFlag.COMPOUND) !== 0, schemaVersion });
+        entries.push({
+          index: start + i, key, name, flags,
+          compound: (flags & EffectFlag.COMPOUND) !== 0,
+          chain: (flags & EffectFlag.CHAIN) !== 0,
+          schemaVersion,
+        });
       }
       return { total, start, count, entries };
     },
@@ -419,9 +462,7 @@ const pedalCodecs = {
       const total = r.u16('total');
       const start = r.u16('start');
       const count = r.u8('count');
-      const records = [];
-      for (let i = 0; i < count; i++) records.push(readDescriptionRecord(r));
-      return { effectIndex, total, start, count, records };
+      return { effectIndex, total, start, count, records: readDescriptionRecords(r, count) };
     },
   },
   [MsgType.VALUES]: {
@@ -448,17 +489,108 @@ const pedalCodecs = {
       return { effectIndex, count, entries: readEntries(r, count) };
     },
   },
-  [MsgType.PRESET]: {
+  [MsgType.CHAIN]: {
     encode: (w, m) => {
-      w.u8(m.slot, 'slot').u8(m.status, 'status');
-      if (m.status !== PresetStatus.EMPTY) writePresetRecord(w, m.record);
+      w.u8(m.effectIndex, 'effect index').u16(m.total, 'total').u16(m.start, 'start');
+      writePageBytes(w, m.bytes);
     },
     decode: (r) => {
-      const slot = r.u8('slot');
-      const status = r.u8('status');
-      // Any status other than empty carries a record, including unknown ones.
-      const record = status === PresetStatus.EMPTY ? null : readPresetRecord(r);
-      return { slot, status, record };
+      const effectIndex = r.u8('effect index');
+      const total = r.u16('total');
+      const start = r.u16('start');
+      return { effectIndex, total, start, ...readPageBytes(r) };
+    },
+  },
+  [MsgType.SOUNDS]: {
+    encode: (w, m) => {
+      w.u16(m.listVersion, 'list version').u16(m.total, 'total').u16(m.start, 'start');
+      writePageBytes(w, m.bytes);
+    },
+    decode: (r) => {
+      const listVersion = r.u16('list version');
+      const total = r.u16('total');
+      const start = r.u16('start');
+      return { listVersion, total, start, ...readPageBytes(r) };
+    },
+  },
+  [MsgType.CONFIGURATION]: {
+    encode: (w, m) => {
+      w.u8(m.source, 'source').u16(m.total, 'total').u16(m.start, 'start');
+      writePageBytes(w, m.bytes);
+    },
+    decode: (r) => {
+      const source = r.u8('source');
+      const total = r.u16('total');
+      const start = r.u16('start');
+      return { source, total, start, ...readPageBytes(r) };
+    },
+  },
+  [MsgType.LIMITS]: {
+    encode: (w, m) => {
+      w.u16(m.blockMicros, 'block').u16(m.warn, 'warn').u16(m.refuse, 'refuse').u32(m.heapFree, 'heap free')
+        .u32(m.heapReserve, 'heap reserve').u8(m.maxChains, 'max chains').u8(m.maxSounds, 'max sounds')
+        .u8(m.maxValues, 'max values').u8(m.maxNodes, 'max nodes').u8(m.maxMappings, 'max mappings')
+        .u16(m.maxConfigurationBytes, 'max configuration bytes');
+    },
+    decode: (r) => ({
+      blockMicros: r.u16('block'),
+      warn: r.u16('warn'),
+      refuse: r.u16('refuse'),
+      heapFree: r.u32('heap free'),
+      heapReserve: r.u32('heap reserve'),
+      maxChains: r.u8('max chains'),
+      maxSounds: r.u8('max sounds'),
+      maxValues: r.u8('max values'),
+      maxNodes: r.u8('max nodes'),
+      maxMappings: r.u8('max mappings'),
+      maxConfigurationBytes: r.u16('max configuration bytes'),
+    }),
+  },
+  [MsgType.COSTS]: {
+    encode: (w, m) => {
+      w.u8(m.table, 'table').u8(m.total, 'total').u8(m.start, 'start').u8(m.entries.length, 'count');
+      for (const e of m.entries) {
+        if (m.table === CostTable.EFFECT_TYPES) w.str8(e.key, 'key').u8(e.limit, 'limit').u8(e.used, 'used');
+        w.u32(e.heap, 'heap').u32(e.external, 'external').u16(e.defaultCost, 'default').u16(e.maxCost, 'max');
+      }
+    },
+    decode: (r) => {
+      const table = r.u8('table');
+      const total = r.u8('total');
+      const start = r.u8('start');
+      const count = r.u8('count');
+      if (table !== CostTable.EFFECT_TYPES && table !== CostTable.CHAINS) {
+        throw new DecodeError(`COSTS: unknown table ${table}`);
+      }
+      /** @type {(TypeCost | ChainCost)[]} */
+      const entries = [];
+      for (let i = 0; i < count; i++) {
+        const head = table === CostTable.EFFECT_TYPES
+          ? { key: r.str8('key'), limit: r.u8('limit'), used: r.u8('used') }
+          : {};
+        entries.push({
+          ...head,
+          heap: r.u32('heap'),
+          external: r.u32('external'),
+          defaultCost: r.u16('default'),
+          maxCost: r.u16('max'),
+        });
+      }
+      return { table, total, start, count, entries };
+    },
+  },
+  [MsgType.SETTINGS]: {
+    encode: (w, m) => {
+      w.u8(m.total, 'total').u8(m.start, 'start').u8(m.records.length, 'count');
+      for (const rec of m.records) writeDescriptionRecord(w, rec);
+    },
+    decode: (r) => {
+      const total = r.u8('total');
+      const start = r.u8('start');
+      const count = r.u8('count');
+      // Settings are parameter records; any other record is skipped.
+      const records = readDescriptionRecords(r, count).filter((rec) => rec.tag === RecordTag.PARAM);
+      return { total, start, count, records };
     },
   },
   [MsgType.ERROR]: {

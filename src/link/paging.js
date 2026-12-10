@@ -3,17 +3,26 @@
 // @ts-check
 
 import { ProtocolError } from './client.js';
+import { MsgType } from './protocol.js';
+import { decodeChainRecord, decodeConfiguration, decodeSoundList } from './records.js';
 
 /** @typedef {import('./client.js').PedalClient} PedalClient */
 /** @typedef {import('./messages.js').Message} Message */
 /** @typedef {import('./messages.js').EffectListEntry} EffectListEntry */
 /** @typedef {import('./messages.js').DescriptionRecord} DescriptionRecord */
+/** @typedef {import('./messages.js').ParamRecord} ParamRecord */
 /** @typedef {import('./messages.js').ValueEntry} ValueEntry */
+/** @typedef {import('./records.js').ChainRecord} ChainRecord */
+/** @typedef {import('./records.js').SoundList} SoundList */
+/** @typedef {import('./records.js').Configuration} Configuration */
 
 /**
  * Reads a paged list to the end: request with start 0, then start + count,
- * until start + count equals total. Stops with a ProtocolError if the pedal's
- * pages are inconsistent, so a faulty pedal cannot make the app loop forever.
+ * until start + count equals total. A page's `count` is the number of items it
+ * holds; the items returned may be fewer when the decoder skipped some (a
+ * description record with a tag this app does not know). Stops with a
+ * ProtocolError if the pedal's pages are inconsistent, so a faulty pedal
+ * cannot make the app loop forever.
  * @template T
  * @param {(start: number) => Promise<Message>} fetchPage
  * @param {(page: Message) => T[]} itemsOf
@@ -31,6 +40,7 @@ export async function readAllPages(fetchPage, itemsOf, what, checkPage) {
     const page = await fetchPage(start);
     checkPage?.(page);
     const pageItems = itemsOf(page);
+    const count = typeof page.count === 'number' ? page.count : pageItems.length;
     if (page.start !== start) {
       throw new ProtocolError(`${what}: asked for start ${start}, got ${page.start}`);
     }
@@ -38,15 +48,63 @@ export async function readAllPages(fetchPage, itemsOf, what, checkPage) {
     else if (page.total !== total) {
       throw new ProtocolError(`${what}: total changed from ${total} to ${page.total} while reading`);
     }
-    if (pageItems.length === 0 && start < /** @type {number} */ (total)) {
+    if (count === 0 && start < /** @type {number} */ (total)) {
       throw new ProtocolError(`${what}: empty page at ${start} of ${total}`);
     }
     items.push(...pageItems);
-    start += pageItems.length;
+    start += count;
     if (start > /** @type {number} */ (total)) {
       throw new ProtocolError(`${what}: ${start} items is more than the total of ${total}`);
     }
     if (start === total) return items;
+  }
+}
+
+/**
+ * Reads a record sent in byte pages (CHAIN, SOUNDS, CONFIGURATION) and joins
+ * the pages.
+ * @param {(start: number) => Promise<Message>} fetchPage
+ * @param {string} what
+ * @param {(page: Message) => void} [checkPage]
+ * @returns {Promise<{ bytes: Uint8Array, first: Message }>} The record and its first page
+ */
+export async function readBytePages(fetchPage, what, checkPage) {
+  /** @type {Message | null} */
+  let first = null;
+  const chunks = await readAllPages(
+    fetchPage,
+    (p) => {
+      first ??= p;
+      return [p.bytes];
+    },
+    what,
+    checkPage,
+  );
+  const length = chunks.reduce((n, c) => n + c.length, 0);
+  const bytes = new Uint8Array(length);
+  let pos = 0;
+  for (const c of chunks) {
+    bytes.set(c, pos);
+    pos += c.length;
+  }
+  return { bytes, first: /** @type {Message} */ (/** @type {unknown} */ (first)) };
+}
+
+/**
+ * Sends a record in pages, in order from 0 (PUT_SOUNDS, PUT_CONFIGURATION).
+ * @param {(start: number, total: number, bytes: Uint8Array, last: boolean) => Promise<Message>} sendPage
+ * @param {Uint8Array} record
+ * @param {number} pageSize Bytes of the record in each page
+ * @param {(sent: number, total: number) => void} [onProgress]
+ */
+export async function writeBytePages(sendPage, record, pageSize, onProgress) {
+  if (record.length < 1) throw new RangeError('an empty record cannot be sent');
+  if (record.length > 0xffff) throw new RangeError(`a record of ${record.length} bytes is longer than 65535`);
+  if (!(pageSize >= 1)) throw new RangeError('page size must be at least 1');
+  for (let start = 0; start < record.length; start += pageSize) {
+    const end = Math.min(start + pageSize, record.length);
+    await sendPage(start, record.length, record.subarray(start, end), end === record.length);
+    onProgress?.(end, record.length);
   }
 }
 
@@ -86,6 +144,148 @@ export function getValues(client, effectIndex) {
     (p) => p.entries,
     `values of effect ${effectIndex}`,
     (p) => checkEffectIndex(p, effectIndex),
+  );
+}
+
+/**
+ * The chain record of an effect flagged as a chain.
+ * @param {PedalClient} client
+ * @param {number} effectIndex
+ * @returns {Promise<ChainRecord>}
+ */
+export async function getChain(client, effectIndex) {
+  const { bytes } = await readBytePages(
+    (start) => client.getChainPage(effectIndex, start),
+    `chain record of effect ${effectIndex}`,
+    (p) => checkEffectIndex(p, effectIndex),
+  );
+  return decodeChainRecord(bytes);
+}
+
+/** How many times the sound list is read again when it changes while being read. */
+export const SOUND_LIST_ATTEMPTS = 3;
+
+/**
+ * The pedal's sound list and its list version. If the list changes between
+ * pages (the list version differs), reads it again from the start, up to
+ * SOUND_LIST_ATTEMPTS times.
+ * @param {PedalClient} client
+ * @returns {Promise<SoundList & { listVersion: number }>}
+ */
+export async function getSounds(client) {
+  for (let attempt = 1; ; attempt++) {
+    /** @type {number | null} */
+    let listVersion = null;
+    let changed = false;
+    try {
+      const { bytes } = await readBytePages(
+        (start) => client.getSoundsPage(start),
+        'sound list',
+        (p) => {
+          if (listVersion === null) listVersion = p.listVersion;
+          else if (p.listVersion !== listVersion) {
+            changed = true;
+            throw new ProtocolError('the sound list changed while it was read');
+          }
+        },
+      );
+      return { ...decodeSoundList(bytes), listVersion: /** @type {number} */ (/** @type {unknown} */ (listVersion)) };
+    } catch (err) {
+      // A list that changed may also change its total, which readAllPages
+      // reports first; either way, start again while attempts remain.
+      const totalChanged = err instanceof ProtocolError && /total changed/.test(err.message);
+      if (!(changed || totalChanged) || attempt >= SOUND_LIST_ATTEMPTS) throw err;
+    }
+  }
+}
+
+/**
+ * The running configuration and where it came from (CONFIGURATION's source).
+ * @param {PedalClient} client
+ * @returns {Promise<{ source: number, bytes: Uint8Array, configuration: Configuration }>}
+ */
+export async function getConfiguration(client) {
+  const { bytes, first } = await readBytePages((start) => client.getConfigurationPage(start), 'configuration');
+  return { source: first.source, bytes, configuration: decodeConfiguration(bytes) };
+}
+
+/**
+ * One whole GET_COSTS table.
+ * @param {PedalClient} client
+ * @param {number} table 0 effect types, 1 chains
+ */
+export function getCosts(client, table) {
+  return readAllPages(
+    (start) => client.getCostsPage(table, start),
+    (p) => p.entries,
+    `cost table ${table}`,
+    (p) => {
+      if (p.table !== table) throw new ProtocolError(`asked for cost table ${table}, got ${p.table}`);
+    },
+  );
+}
+
+/**
+ * All settings, as parameter records.
+ * @param {PedalClient} client
+ * @param {Message} [firstPage] A SETTINGS already received from start 0 (a
+ *   notification or SET_SETTING's reply); the rest are read
+ * @returns {Promise<ParamRecord[]>}
+ */
+export function getSettings(client, firstPage) {
+  let given = firstPage;
+  return readAllPages(
+    (start) => {
+      if (given && start === 0) {
+        const page = given;
+        given = undefined;
+        return Promise.resolve(page);
+      }
+      return client.getSettingsPage(start);
+    },
+    (p) => p.records,
+    'settings',
+  );
+}
+
+/**
+ * The payload space for record bytes in an upload page: the pedal's largest
+ * payload less start and total.
+ * @param {number} maxPayload From INFO
+ */
+export function uploadPageSize(maxPayload) {
+  return Math.max(1, maxPayload - 4);
+}
+
+/**
+ * Replaces the sound list (PUT_SOUNDS). Changes the pedal: call only after the
+ * user confirms.
+ * @param {PedalClient} client
+ * @param {Uint8Array} record An encoded sound list record
+ * @param {(sent: number, total: number) => void} [onProgress]
+ */
+export function putSounds(client, record, onProgress) {
+  return writeBytePages(
+    (start, total, bytes, last) => client.putPage(MsgType.PUT_SOUNDS, start, total, bytes, last),
+    record,
+    uploadPageSize(client.info?.maxPayload ?? 508),
+    onProgress,
+  );
+}
+
+/**
+ * Replaces the configuration (PUT_CONFIGURATION); the pedal restarts after
+ * the last page. Changes the pedal: call only after the user confirms.
+ * @param {PedalClient} client
+ * @param {Uint8Array} record An encoded configuration record
+ * @param {(sent: number, total: number) => void} [onProgress]
+ */
+export function putConfiguration(client, record, onProgress) {
+  return writeBytePages(
+    (start, total, bytes, last) => client.putPage(MsgType.PUT_CONFIGURATION, start, total, bytes, last),
+    record,
+    uploadPageSize(client.info?.maxPayload ?? 508),
+    onProgress,
   );
 }
 

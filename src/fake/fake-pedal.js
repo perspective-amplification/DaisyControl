@@ -5,27 +5,37 @@
 import { DecodeError, utf8Length } from '../link/bytes.js';
 import { FrameReader, MAX_PAYLOAD, encodeFrame } from '../link/frame.js';
 import {
-  decodeRequest, encodeDescriptionRecord, encodePedalMessage, presetRecordProblems,
+  decodeRequest, encodeDescriptionRecord, encodePedalMessage, isKnownRequestType,
 } from '../link/messages.js';
 import {
-  APP_PROTOCOL_VERSION, Binding, Bootloader, ErrorCode, INTRODUCED_IN, LogLevel, Mode, MsgType,
-  NO_EFFECT, NONE_U8, ParamFlag, ParamKind, Platform, PRESET_SLOTS, PresetStatus, RecordTag, StateFlag,
+  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode,
+  LogLevel, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
+  ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
-import { DEMO_EFFECTS, DEMO_TYPES } from './fake-effects.js';
+import {
+  decodeConfiguration, decodeSoundList, encodeChainRecord, encodeConfiguration, encodeSoundList, soundProblems,
+} from '../link/records.js';
+import {
+  DEMO_CHAIN_OVERHEAD, DEMO_CONFIGURATION, DEMO_LIMITS, DEMO_TYPES, demoSettings,
+} from './fake-effects.js';
 
 /** @typedef {import('./fake-effects.js').FakeEffectType} FakeEffectType */
 /** @typedef {import('./fake-effects.js').FakeParam} FakeParam */
 /** @typedef {import('../link/messages.js').Message} Message */
-/** @typedef {import('../link/messages.js').PresetRecord} PresetRecord */
 /** @typedef {import('../link/messages.js').ValueEntry} ValueEntry */
 /** @typedef {import('../link/messages.js').DescriptionRecord} DescriptionRecord */
+/** @typedef {import('../link/records.js').ChainRecord} ChainRecord */
+/** @typedef {import('../link/records.js').ChainControl} ChainControl */
+/** @typedef {import('../link/records.js').Configuration} Configuration */
+/** @typedef {import('../link/records.js').ConfigEntry} ConfigEntry */
+/** @typedef {import('../link/records.js').Sound} Sound */
 
 /**
  * A pedal that lives in memory, implementing the pedal side of the protocol
- * document over a transport (normally the pedal end of createMemoryPair). It
- * is used by the tests and by the app's demo mode. It follows the document,
- * not the DaisyFX firmware; where the document leaves something open, the
- * choice made here is noted in a comment.
+ * document (version 11) over a transport (normally the pedal end of
+ * createMemoryPair). It is used by the tests and by the app's demo mode. It
+ * follows the document, not the DaisyFX firmware; where the document leaves
+ * something open, the choice made here is noted in a comment.
  */
 
 /** A request the pedal refuses with ERROR. */
@@ -45,6 +55,9 @@ function refuse(code) {
 /** @param {number} node @param {number} id */
 const keyOf = (node, id) => `${node}:${id}`;
 
+/** IDs from this one up are a block's settings: internal, never described. */
+const FIRST_BLOCK_SETTING = 128;
+
 /**
  * Clamps a value to a parameter's range and rounds enum and integer values,
  * then rounds to single precision as the pedal stores it.
@@ -56,38 +69,152 @@ function applyRange(p, v) {
   return Math.fround(x);
 }
 
-/** One selectable effect with its tree of nodes and current values. */
+/**
+ * Whether a value fits a parameter as stored, without clamping.
+ * @param {FakeParam} p @param {number} v
+ */
+function fits(p, v) {
+  if (!Number.isFinite(v) || v < Math.fround(p.min) || v > Math.fround(p.max)) return false;
+  return !((p.kind === ParamKind.ENUM || p.kind === ParamKind.INTEGER) && !Number.isInteger(v));
+}
+
+/** @param {number} binding @param {number} control */
+function controlLabel(binding, control) {
+  const prefix = { [Binding.KNOB]: 'K', [Binding.ENCODER]: 'E', [Binding.BUTTON]: 'B' }[binding];
+  return prefix && control !== NONE_U8 ? `${prefix}${control + 1} ` : '';
+}
+
+/**
+ * A chain control as a parameter of node 0. The display name is the fake's
+ * choice: the control's label (K1, E2, B1) and its name.
+ * @param {ChainControl} c @param {number} displayRow
+ * @returns {FakeParam}
+ */
+function controlParam(c, displayRow) {
+  let flags = 0;
+  if (c.flags & ControlFlag.PRIMARY) flags |= ParamFlag.PRIMARY;
+  if (c.flags & ControlFlag.ENUM_WRAPS) flags |= ParamFlag.ENUM_WRAPS;
+  if (c.flags & ControlFlag.ENCODER_REVERSED) flags |= ParamFlag.ENCODER_REVERSED;
+  return {
+    id: c.id, name: c.name, displayName: `${controlLabel(c.binding, c.control)}${c.name}`, kind: c.kind,
+    min: c.min, max: c.max, defaultValue: c.defaultValue, step: c.step, flags, displayRow,
+    binding: c.binding, control: c.control, macroRole: c.macroRole,
+    options: c.kind === ParamKind.ENUM ? c.options.map((o) => o.label || o.display) : undefined,
+    modeToggle: c.kind === ParamKind.TIME ? c.modeToggle : undefined,
+  };
+}
+
+/**
+ * @typedef {object} InstanceNode
+ * @property {number} node
+ * @property {number} parent
+ * @property {number} routing
+ * @property {number} schemaVersion
+ * @property {string} key
+ * @property {string} name
+ * @property {FakeParam[]} params
+ */
+
+/** One entry of the effect list (a single effect or a chain), with its current values. */
 export class EffectInstance {
   /**
-   * @param {Record<string, FakeEffectType>} types
-   * @param {string} key
+   * @param {Readonly<Record<string, FakeEffectType>>} types
+   * @param {ConfigEntry} entry
+   * @throws {Error} If it uses an effect type the pedal does not have
    */
-  constructor(types, key) {
-    this.types = types;
-    this.type = types[key];
-    if (!this.type) throw new Error(`unknown fake effect type ${key}`);
-    /** Nodes in pre-order. @type {{ node: number, parent: number, type: FakeEffectType }[]} */
+  constructor(types, entry) {
+    this.key = entry.key;
+    /** @type {ChainRecord | null} */
+    this.chain = entry.kind === 'chain' ? entry.chain : null;
+    /** @type {InstanceNode[]} */
     this.nodes = [];
-    this.build(key, NONE_U8);
+    /** (node, id) of parameters the chain sets. @type {Set<string>} */
+    this.derived = new Set();
+    /** @type {Map<string, number>} */
+    this.defaults = new Map();
+
+    if (!this.chain) {
+      const type = types[entry.key];
+      if (!type) throw new Error(`unknown effect type ${entry.key}`);
+      this.name = type.name;
+      this.schemaVersion = type.schemaVersion;
+      this.nodes.push({
+        node: 0, parent: NONE_U8, routing: Routing.PRIMITIVE, schemaVersion: type.schemaVersion,
+        key: type.key, name: type.name, params: type.params,
+      });
+    } else {
+      const c = this.chain;
+      this.name = c.name;
+      this.schemaVersion = c.schemaVersion;
+      const usedRows = c.controls.map((x) => x.displayRow).filter((r) => r < NEXT_FREE_ROW);
+      let nextRow = usedRows.length ? Math.max(...usedRows) + 1 : 0;
+      c.nodes.forEach((n, i) => {
+        if (i === 0) {
+          if (n.kind === ChainNodeKind.EFFECT) throw new Error('node 0 of a chain must be a block');
+          const params = c.controls.map((ctl) => controlParam(ctl, ctl.displayRow === NEXT_FREE_ROW ? nextRow++ : ctl.displayRow));
+          this.nodes.push({
+            node: 0, parent: NONE_U8, routing: n.kind, schemaVersion: c.schemaVersion, key: c.key, name: c.name, params,
+          });
+        } else if (n.kind === ChainNodeKind.EFFECT) {
+          const type = types[n.key ?? ''];
+          if (!type) throw new Error(`unknown effect type ${n.key}`);
+          this.nodes.push({
+            node: i, parent: n.parent, routing: Routing.PRIMITIVE, schemaVersion: type.schemaVersion,
+            key: type.key, name: type.name, params: type.params,
+          });
+        } else {
+          // Choice: the document does not say what key and name a block node
+          // reports; the fake uses made-up ones.
+          const parallel = n.kind === ChainNodeKind.PARALLEL;
+          this.nodes.push({
+            node: i, parent: n.parent, routing: n.kind, schemaVersion: 1,
+            key: parallel ? 'demo_parallel' : 'demo_series', name: parallel ? 'Parallel block' : 'Series block', params: [],
+          });
+        }
+      });
+      for (const f of c.fixed) if (f.node > 0 && f.id < FIRST_BLOCK_SETTING) this.derived.add(keyOf(f.node, f.id));
+      for (const m of c.mappings) this.derived.add(keyOf(m.node, m.id));
+    }
+
     /** Parameters in description order. @type {{ node: number, param: FakeParam }[]} */
     this.params = [];
-    for (const n of this.nodes) for (const param of n.type.params) this.params.push({ node: n.node, param });
+    for (const n of this.nodes) for (const param of n.params) this.params.push({ node: n.node, param });
+    for (const { node, param } of this.params) this.defaults.set(keyOf(node, param.id), Math.fround(param.defaultValue));
+    // Starting values (chain record format 2) become the parameters' defaults.
+    // Choice: the fake does not check them as the firmware does.
+    for (const s of this.chain?.starts ?? []) {
+      const p = this.param(s.node, s.id);
+      if (p) this.defaults.set(keyOf(s.node, s.id), applyRange(p, s.value));
+    }
     /** @type {Map<string, number>} */
     this.values = new Map();
     this.resetToDefaults();
   }
 
-  /** @param {string} key @param {number} parent */
-  build(key, parent) {
-    const type = this.types[key];
-    const node = this.nodes.length;
-    this.nodes.push({ node, parent, type });
-    for (const child of type.children ?? []) this.build(child, node);
+  get isChain() {
+    return this.chain !== null;
   }
 
+  /** Every parameter to its default, then the chain's fixed values and mappings. */
   resetToDefaults() {
-    for (const { node, param } of this.params) this.values.set(keyOf(node, param.id), Math.fround(param.defaultValue));
-    this.derive();
+    this.values = new Map(this.defaults);
+    for (const f of this.chain?.fixed ?? []) if (this.param(f.node, f.id)) this.set(f.node, f.id, f.value);
+    this.update();
+  }
+
+  /** Applies the chain's mappings, in order, as the chain's Update() does. */
+  update() {
+    for (const m of this.chain?.mappings ?? []) {
+      if (m.conditionControl !== NONE_U8 && this.get(0, m.conditionControl) !== m.conditionOption) continue;
+      if (!this.param(m.node, m.id)) continue; // a block setting
+      const v = this.get(0, m.control);
+      if (m.kind === MappingKind.RECIPROCAL) {
+        if (v === 0) continue;
+        this.set(m.node, m.id, m.offset + m.scale / v);
+      } else {
+        this.set(m.node, m.id, m.offset + m.scale * v);
+      }
+    }
   }
 
   /** @param {number} node @param {number} id */
@@ -96,12 +223,22 @@ export class EffectInstance {
   }
 
   /** @param {number} node @param {number} id */
+  isDerived(node, id) {
+    return this.derived.has(keyOf(node, id));
+  }
+
+  /** @param {number} node @param {number} id */
   get(node, id) {
     return /** @type {number} */ (this.values.get(keyOf(node, id)));
   }
 
+  /** @param {number} node @param {number} id */
+  defaultOf(node, id) {
+    return /** @type {number} */ (this.defaults.get(keyOf(node, id)));
+  }
+
   /**
-   * Sets a parameter, clamped and rounded. Does not derive children.
+   * Sets a parameter, clamped and rounded. Does not apply mappings.
    * @param {number} node @param {number} id @param {number} value
    * @returns {number} The value applied
    */
@@ -113,34 +250,27 @@ export class EffectInstance {
     return applied;
   }
 
-  /** A compound sets its descendants from its own parameters. */
-  derive() {
-    const d = this.type.derive;
-    if (!d) return;
-    for (const { node, id, value } of d((id) => this.get(0, id))) this.set(node, id, value);
-  }
-
   /** @returns {DescriptionRecord[]} */
   descriptionRecords() {
     /** @type {DescriptionRecord[]} */
     const records = [];
     for (const n of this.nodes) {
       records.push({
-        tag: RecordTag.NODE, node: n.node, parent: n.parent, routing: n.type.routing,
-        schemaVersion: n.type.schemaVersion, key: n.type.key, name: n.type.name,
+        tag: RecordTag.NODE, node: n.node, parent: n.parent, routing: n.routing,
+        schemaVersion: n.schemaVersion, key: n.key, name: n.name,
       });
-      for (const p of n.type.params) {
+      for (const p of n.params) {
         records.push({
           tag: RecordTag.PARAM,
           node: n.node,
           id: p.id,
           kind: p.kind,
-          flags: (p.flags ?? 0) | (n.node !== 0 ? ParamFlag.DERIVED : 0),
+          flags: (p.flags ?? 0) | (this.isDerived(n.node, p.id) ? ParamFlag.DERIVED : 0),
           displayRow: p.displayRow ?? NONE_U8,
           binding: p.binding ?? Binding.NONE,
           control: p.control ?? NONE_U8,
           macroRole: p.macroRole ?? 0,
-          min: p.min, max: p.max, defaultValue: p.defaultValue,
+          min: p.min, max: p.max, defaultValue: this.defaultOf(n.node, p.id),
           value: this.get(n.node, p.id),
           step: p.step,
           name: p.name,
@@ -162,24 +292,60 @@ export class EffectInstance {
     return new Map(this.values);
   }
 
-  /** @param {Map<string, number>} snap */
-  restore(snap) {
-    this.values = new Map(snap);
+  /**
+   * What a sound saved now holds: every parameter of node 0, then the
+   * editable inner parameters that differ from their defaults, while there is
+   * room.
+   * @returns {ValueEntry[]}
+   */
+  capture() {
+    const all = this.valueEntries();
+    const own = all.filter((e) => e.node === 0);
+    const inner = all.filter((e) => e.node > 0 && !this.isDerived(e.node, e.id) && e.value !== this.defaultOf(e.node, e.id));
+    return [...own, ...inner].slice(0, MAX_SOUND_VALUES);
+  }
+
+  /**
+   * Why a sound's values do not fit this effect; empty if they do.
+   * @param {Sound} sound
+   * @returns {string[]}
+   */
+  soundProblems(sound) {
+    const problems = [];
+    const seen = new Set();
+    for (const v of sound.values) {
+      const p = this.param(v.node, v.id);
+      const k = keyOf(v.node, v.id);
+      if (!p) problems.push(`no parameter ${k}`);
+      else if (this.isDerived(v.node, v.id)) problems.push(`${k} is derived`);
+      else if (!fits(p, v.value)) problems.push(`${k}: ${v.value} does not fit`);
+      if (seen.has(k)) problems.push(`${k} repeated`);
+      seen.add(k);
+    }
+    return problems;
+  }
+
+  /** The effect types it uses, once per use. */
+  typeKeys() {
+    return this.isChain ? this.nodes.filter((n) => n.routing === Routing.PRIMITIVE).map((n) => n.key) : [this.key];
   }
 }
 
 /**
  * @typedef {object} FakePedalOptions
- * @property {number} [protocolVersion] Default: the app's version
+ * @property {number} [protocolVersion] Reported in INFO; default the app's version
  * @property {number} [platform] Default stereo
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
  * @property {string} [firmwareVersion] Default 'v0.0.0-fake'
- * @property {Record<string, FakeEffectType>} [types]
- * @property {readonly string[]} [effects] Selectable effect keys, in index order
+ * @property {Readonly<Record<string, FakeEffectType>>} [types] Primitive effect types
+ * @property {Configuration} [configuration] The built-in configuration
+ * @property {Sound[]} [sounds] A stored sound list; default none, so the configuration's sounds are used
  * @property {number} [maxItemsPerPage] Cap on entries per paged message, to test paging
+ * @property {number} [maxBytesPerPage] Cap on record bytes per byte page, to test paging
  * @property {number} [logBufferSize] Log messages kept while not connected; default 16
  * @property {number} [bootloaderDelayMs] Time from ACK to disconnect; default 10
+ * @property {number} [restartDelayMs] Time from PUT_CONFIGURATION's ACK to restarting; default 10
  * @property {() => number} [now] Clock in milliseconds
  */
 
@@ -189,41 +355,47 @@ export class FakePedal {
    * @param {FakePedalOptions} [options]
    */
   constructor(transport, options = {}) {
-    this.transport = transport;
     this.protocolVersion = options.protocolVersion ?? APP_PROTOCOL_VERSION;
     this.platform = options.platform ?? Platform.STEREO;
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
     this.firmwareName = options.firmwareName ?? 'FakePedal';
     this.firmwareVersion = options.firmwareVersion ?? 'v0.0.0-fake';
     this.types = options.types ?? DEMO_TYPES;
-    this.effectKeys = options.effects ?? DEMO_EFFECTS;
+    this.builtIn = options.configuration ?? DEMO_CONFIGURATION;
     this.maxItemsPerPage = Math.min(255, options.maxItemsPerPage ?? 255);
+    this.maxBytesPerPage = options.maxBytesPerPage ?? Infinity;
     this.logBufferSize = options.logBufferSize ?? 16;
     this.bootloaderDelayMs = options.bootloaderDelayMs ?? 10;
+    this.restartDelayMs = options.restartDelayMs ?? 10;
     this.now = options.now ?? (() => Date.now());
     this.startTime = this.now();
     this.maxPayload = MAX_PAYLOAD;
 
-    this.reader = new FrameReader();
     this.connected = false;
     this.inBootloader = false;
+    this.restartPending = false;
     this.logLevel = LogLevel.INFO;
     /** @type {{ level: number, time: number, dropped: number, text: string }[]} */
     this.logBuffer = [];
     this.dropped = 0;
 
-    this.instances = this.effectKeys.map((k) => new EffectInstance(this.types, k));
-    this.mode = Mode.EFFECT;
-    this.effectIndex = this.instances.length ? 0 : NO_EFFECT;
-    this.presetSlot = 0;
+    /** Stored configuration records: the newest and the one before. */
+    this.stored = { current: /** @type {Uint8Array | null} */ (null), previous: /** @type {Uint8Array | null} */ (null) };
+    /** The stored sound list, or null for none. @type {Sound[] | null} */
+    this.storedSounds = options.sounds ? structuredClone(options.sounds) : null;
+    this.listVersion = 1;
+
+    this.settings = demoSettings(this.platform === Platform.AMP);
+    /** @type {Map<number, number>} */
+    this.settingValues = new Map(this.settings.map((s) => [s.id, Math.fround(s.defaultValue)]));
+    this.settingsChangedOnPedal = false;
+    this.lastSoundIndex = 0;
+
+    this.mode = Mode.PLAYING;
     this.bypassed = false;
     this.metronome = false;
     this.expressionVolume = false;
-    this.presetMenuOpen = false;
-    /** Effect and values from before preset mode. @type {{ effectIndex: number, values: Map<string, number>[] } | null} */
-    this.saved = null;
-    /** @type {(PresetRecord | null)[]} */
-    this.presets = new Array(PRESET_SLOTS).fill(null);
+    this.soundMenuOpen = false;
 
     this.subscribed = false;
     /** @type {ReturnType<FakePedal['stateFields']> | null} */
@@ -233,14 +405,107 @@ export class FakePedal {
     this.lastValuesEffect = NO_EFFECT;
     /** @type {ReturnType<typeof setInterval> | null} */
     this.ticker = null;
+    /** Uploads in progress, by message type. @type {Map<number, { total: number, bytes: number[] }>} */
+    this.uploads = new Map();
 
-    /** Faults to inject, for tests. */
-    this.faults = { dropReplies: 0, corruptNextReply: false, storageFails: false };
+    /**
+     * Faults to inject, for tests: drop the next n replies, corrupt the next
+     * reply, fail flash writes, or fail to build the next stored configuration
+     * at startup (as if it ran out of heap).
+     */
+    this.faults = { dropReplies: 0, corruptNextReply: false, storageFails: false, nextBuildFails: false };
     /** Every message sent, decoded, for tests to inspect. @type {(Message & { seq: number })[]} */
     this.sent = [];
 
+    this.start();
+    /** @type {import('../transport/memory.js').MemoryTransport} */
+    this.transport = transport;
+    this.reader = new FrameReader();
+    this.attach(transport);
+  }
+
+  /**
+   * Connects the pedal to a transport, as after it restarts and its port comes
+   * back.
+   * @param {import('../transport/memory.js').MemoryTransport} transport The pedal end
+   */
+  attach(transport) {
+    this.transport = transport;
+    this.reader = new FrameReader();
+    this.connected = false;
     transport.onData = (chunk) => this.receive(chunk);
     transport.onClose = () => this.goneAway();
+  }
+
+  // ------------------------------------------------------------ startup
+
+  /**
+   * Builds the effect list as the pedal does at startup: the newest stored
+   * configuration, else the one stored before it, else the built-in one; then
+   * the sound list, and the sound to start on.
+   */
+  start() {
+    /** @type {{ cfg: Configuration, source: number }[]} */
+    const candidates = [];
+    if (this.stored.current) candidates.push({ cfg: decodeConfiguration(this.stored.current), source: ConfigSource.STORED });
+    if (this.stored.previous) candidates.push({ cfg: decodeConfiguration(this.stored.previous), source: ConfigSource.PREVIOUS });
+    let fail = this.faults.nextBuildFails;
+    this.faults.nextBuildFails = false;
+    /** @type {EffectInstance[] | null} */
+    let built = null;
+    for (const c of candidates) {
+      if (fail) {
+        fail = false;
+        this.log(LogLevel.ERROR, `Configuration "${c.cfg.name}" could not be built in full; trying the one before.`);
+        continue;
+      }
+      built = this.buildAll(c.cfg);
+      if (built) {
+        this.configuration = c.cfg;
+        this.configSource = c.source;
+        break;
+      }
+    }
+    if (!built) {
+      this.configuration = this.builtIn;
+      this.configSource = candidates.length ? ConfigSource.BUILT_IN_FALLBACK : ConfigSource.BUILT_IN;
+      built = /** @type {EffectInstance[]} */ (this.buildAll(this.builtIn));
+    }
+    this.instances = built;
+    this.effectKeys = built.map((i) => i.key);
+
+    if (!this.storedSounds) this.storedSounds = structuredClone(this.configuration.sounds.slice(0, MAX_SOUNDS));
+    this.sounds = this.storedSounds;
+    const startOnLast = this.settingValues.get(7) === 1;
+    this.soundIndex = NO_EFFECT;
+    this.effectIndex = NO_EFFECT;
+    /** Values of the current sound as applied, to tell when they are edited. @type {Map<string, number> | null} */
+    this.appliedValues = null;
+    this.selectSound(startOnLast && this.lastSoundIndex < this.sounds.length ? this.lastSoundIndex : 0);
+  }
+
+  /** @param {Configuration} cfg @returns {EffectInstance[] | null} */
+  buildAll(cfg) {
+    try {
+      return cfg.chains.map((e) => new EffectInstance(this.types, e));
+    } catch (err) {
+      this.log(LogLevel.ERROR, `Configuration "${cfg.name}": ${/** @type {Error} */ (err).message}`);
+      return null;
+    }
+  }
+
+  /** Restarts the pedal: the port goes away and the configuration is built again. */
+  restart() {
+    this.transport.disconnect();
+    this.goneAway();
+    this.restartPending = false;
+    this.mode = Mode.PLAYING;
+    this.soundMenuOpen = false;
+    this.bypassed = false;
+    this.logLevel = LogLevel.INFO;
+    this.uploads.clear();
+    this.startTime = this.now();
+    this.start();
   }
 
   // ------------------------------------------------------------ link
@@ -264,8 +529,7 @@ export class FakePedal {
   /** @param {import('../link/frame.js').Frame} frame */
   handleFrame({ type, seq, payload }) {
     this.connected = true;
-    const introduced = /** @type {Record<number, number>} */ (INTRODUCED_IN)[type];
-    if (introduced === undefined || introduced > this.protocolVersion) {
+    if (!isKnownRequestType(type)) {
       this.reply(seq, MsgType.ERROR, { code: ErrorCode.UNKNOWN_TYPE, requestType: type });
       return;
     }
@@ -315,10 +579,11 @@ export class FakePedal {
     this.transport.write(bytes).catch(() => this.goneAway());
   }
 
-  /** The app has gone: stop notifications and buffer logs again. */
+  /** The app has gone: stop notifications, buffer logs again, back to the info log level. */
   goneAway() {
     this.connected = false;
     this.subscribed = false;
+    this.logLevel = LogLevel.INFO;
   }
 
   // ------------------------------------------------------------ logs
@@ -331,7 +596,7 @@ export class FakePedal {
   log(level, text) {
     if (level > this.logLevel) return;
     const time = (this.now() - this.startTime) >>> 0;
-    if (this.connected && this.transport.isOpen && this.transport.peerOpen) {
+    if (this.connected && this.transport?.isOpen && this.transport.peerOpen) {
       this.send(MsgType.LOG, 0, { level, time, dropped: this.dropped, text });
       this.dropped = 0;
     } else if (this.logBuffer.length < this.logBufferSize) {
@@ -348,21 +613,70 @@ export class FakePedal {
     for (const entry of buffered) this.send(MsgType.LOG, 0, entry);
   }
 
-  // ------------------------------------------------------------ state
+  // ------------------------------------------------------------ sounds and state
 
   current() {
     return this.effectIndex === NO_EFFECT ? null : this.instances[this.effectIndex] ?? null;
   }
 
+  /**
+   * The effect a sound plays, or -1 if it is invalid: its chain is not built,
+   * or its values were saved with another schema version (a sound with no
+   * values fits any).
+   * @param {Sound} sound
+   */
+  soundEffect(sound) {
+    const index = this.effectKeys.indexOf(sound.chain);
+    if (index < 0) return -1;
+    if (sound.values.length && sound.schemaVersion !== this.instances[index].schemaVersion) return -1;
+    return index;
+  }
+
+  /**
+   * Selects a sound, as the footswitches do: its chain, then every parameter
+   * to its default and the sound's values.
+   * @param {number} index
+   */
+  selectSound(index) {
+    this.soundIndex = index;
+    this.lastSoundIndex = index;
+    const sound = this.sounds[index];
+    const effect = this.soundEffect(sound);
+    if (effect < 0) {
+      this.appliedValues = null;
+      this.switchEffect(NO_EFFECT);
+      return;
+    }
+    const inst = this.instances[effect];
+    inst.resetToDefaults();
+    for (const v of sound.values) {
+      if (inst.param(v.node, v.id) && !inst.isDerived(v.node, v.id)) inst.set(v.node, v.id, v.value);
+      else this.log(LogLevel.WARNING, `Sound ${index + 1}: no editable parameter ${v.node}:${v.id}.`);
+    }
+    inst.update();
+    this.appliedValues = inst.snapshot();
+    if (effect === this.effectIndex) return; // same chain: VALUES_CHANGED follows from tick()
+    this.switchEffect(effect);
+  }
+
+  /** Whether the values differ from the saved sound (the pedal shows `*`). */
+  edited() {
+    const inst = this.current();
+    if (!inst || !this.appliedValues) return false;
+    for (const [k, v] of inst.values) if (this.appliedValues.get(k) !== v) return true;
+    return false;
+  }
+
   stateFields() {
     let flags = 0;
     if (this.bypassed) flags |= StateFlag.BYPASSED;
-    if (this.mode === Mode.PRESET && this.presetStatus(this.presetSlot) !== PresetStatus.VALID) {
-      flags |= StateFlag.PRESET_EMPTY_OR_INVALID;
-    }
+    if (this.effectIndex === NO_EFFECT) flags |= StateFlag.INVALID_SOUND;
     if (this.metronome) flags |= StateFlag.METRONOME;
     if (this.expressionVolume) flags |= StateFlag.EXPRESSION_VOLUME;
-    return { mode: this.mode, effectIndex: this.effectIndex, presetSlot: this.presetSlot, flags };
+    if (this.edited()) flags |= StateFlag.EDITED;
+    return {
+      mode: this.mode, effectIndex: this.effectIndex, soundIndex: this.soundIndex, flags, soundCount: this.sounds.length,
+    };
   }
 
   /** Sends STATE as a reply; notifications then need not repeat it. @param {number} seq */
@@ -372,38 +686,9 @@ export class FakePedal {
     this.reply(seq, MsgType.STATE, s);
   }
 
-  /** @param {number} slot */
-  presetStatus(slot) {
-    const rec = this.presets[slot];
-    if (!rec) return PresetStatus.EMPTY;
-    const index = this.effectKeys.indexOf(rec.effectKey);
-    if (index < 0 || this.instances[index].type.schemaVersion !== rec.schemaVersion) return PresetStatus.INVALID;
-    return PresetStatus.VALID;
-  }
-
-  /** Loads the selected slot, in preset mode. */
-  applyPreset() {
-    const rec = this.presets[this.presetSlot];
-    if (!rec || this.presetStatus(this.presetSlot) !== PresetStatus.VALID) {
-      // An empty or invalid slot mutes the effect. Choice: no effect selected.
-      this.switchEffect(NO_EFFECT);
-      return;
-    }
-    const index = this.effectKeys.indexOf(rec.effectKey);
-    const inst = this.instances[index];
-    inst.resetToDefaults();
-    for (const e of rec.entries) inst.set(0, e.id, e.value);
-    inst.derive();
-    this.switchEffect(index);
-  }
-
-  leavePresetMode() {
-    if (this.saved) {
-      this.saved.values.forEach((snap, i) => this.instances[i].restore(snap));
-      this.switchEffect(this.saved.effectIndex);
-    }
-    this.saved = null;
-    this.mode = Mode.EFFECT;
+  /** Requests that change sounds are refused in the tuner, in settings and with the sound menu open. */
+  requirePlaying() {
+    if (this.mode !== Mode.PLAYING || this.soundMenuOpen) throw refuse(ErrorCode.BAD_STATE);
   }
 
   // ------------------------------------------------------------ requests
@@ -453,37 +738,55 @@ export class FakePedal {
         this.getValues(seq, req.effectIndex, req.start);
         return;
 
+      case MsgType.GET_CHAIN: {
+        const inst = this.instances[req.effectIndex];
+        if (!inst) throw refuse(ErrorCode.BAD_PAYLOAD);
+        if (!inst.chain) throw refuse(ErrorCode.NOT_SUPPORTED);
+        const bytes = encodeChainRecord(inst.chain);
+        this.bytePage(seq, MsgType.CHAIN, { effectIndex: req.effectIndex }, bytes, req.start, this.maxPayload - 7);
+        return;
+      }
+
+      case MsgType.GET_SOUNDS:
+        this.bytePage(seq, MsgType.SOUNDS, { listVersion: this.listVersion }, encodeSoundList(this.sounds), req.start, 500);
+        return;
+
+      case MsgType.GET_CONFIGURATION:
+        this.bytePage(seq, MsgType.CONFIGURATION, { source: this.configSource }, this.runningConfiguration(), req.start, 501);
+        return;
+
+      case MsgType.GET_LIMITS:
+        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS });
+        return;
+
+      case MsgType.GET_COSTS:
+        this.getCosts(seq, req.table, req.start);
+        return;
+
+      case MsgType.GET_SETTINGS:
+        this.settingsPage(seq, req.start);
+        return;
+
       case MsgType.SET_PARAMETER:
         this.setParameter(seq, req);
         return;
 
-      case MsgType.SELECT_EFFECT:
+      case MsgType.SELECT_EFFECT: {
         if (req.effectIndex >= this.instances.length) throw refuse(ErrorCode.BAD_PAYLOAD);
-        if (this.mode === Mode.TUNER || this.mode === Mode.SETTINGS || this.presetMenuOpen) {
-          throw refuse(ErrorCode.BAD_STATE);
+        this.requirePlaying();
+        if (req.effectIndex !== this.effectIndex) {
+          const key = this.effectKeys[req.effectIndex];
+          const index = this.sounds.findIndex((s) => s.chain === key && this.soundEffect(s) === req.effectIndex);
+          if (index < 0) throw refuse(ErrorCode.BAD_STATE);
+          this.selectSound(index);
         }
-        if (this.mode === Mode.PRESET) this.leavePresetMode();
-        this.switchEffect(req.effectIndex);
         this.replyState(seq);
         return;
+      }
 
       case MsgType.SET_BYPASS:
-        if (this.mode !== Mode.EFFECT && this.mode !== Mode.PRESET) throw refuse(ErrorCode.BAD_STATE);
+        if (this.mode !== Mode.PLAYING) throw refuse(ErrorCode.BAD_STATE);
         this.bypassed = req.bypassed;
-        this.replyState(seq);
-        return;
-
-      case MsgType.LOAD_PRESET:
-        if (req.slot >= PRESET_SLOTS) throw refuse(ErrorCode.BAD_PAYLOAD);
-        if (this.mode === Mode.TUNER || this.mode === Mode.SETTINGS || this.presetMenuOpen) {
-          throw refuse(ErrorCode.BAD_STATE);
-        }
-        if (this.mode === Mode.EFFECT) {
-          this.saved = { effectIndex: this.effectIndex, values: this.instances.map((i) => i.snapshot()) };
-          this.mode = Mode.PRESET;
-        }
-        this.presetSlot = req.slot;
-        this.applyPreset();
         this.replyState(seq);
         return;
 
@@ -494,24 +797,40 @@ export class FakePedal {
         this.resnapshotValues();
         return;
 
-      case MsgType.GET_PRESET: {
-        if (req.slot >= PRESET_SLOTS) throw refuse(ErrorCode.BAD_PAYLOAD);
-        const status = this.presetStatus(req.slot);
-        this.reply(seq, MsgType.PRESET, { slot: req.slot, status, record: this.presets[req.slot] });
+      case MsgType.SELECT_SOUND:
+        if (req.soundIndex >= this.sounds.length) throw refuse(ErrorCode.BAD_PAYLOAD);
+        this.requirePlaying();
+        this.selectSound(req.soundIndex);
+        this.replyState(seq);
+        return;
+
+      case MsgType.SET_SETTING:
+        this.setSetting(seq, req);
+        return;
+
+      case MsgType.SAVE_SOUND: {
+        this.requirePlaying();
+        const inst = this.current();
+        if (!inst) throw refuse(ErrorCode.BAD_STATE);
+        if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
+        const sound = this.sounds[this.soundIndex];
+        sound.values = inst.capture();
+        sound.schemaVersion = inst.schemaVersion;
+        this.listVersion = (this.listVersion + 1) & 0xffff;
+        this.appliedValues = inst.snapshot();
+        this.reply(seq, MsgType.ACK, {});
         return;
       }
 
-      case MsgType.PUT_PRESET:
-        if (req.slot >= PRESET_SLOTS) throw refuse(ErrorCode.BAD_PAYLOAD);
-        this.checkPresetRecord(req.record);
-        this.writeSlot(req.slot, structuredClone(req.record));
-        this.reply(seq, MsgType.ACK, {});
+      case MsgType.PUT_SOUNDS:
+        this.requirePlaying();
+        this.upload(seq, req, (bytes) => this.replaceSounds(bytes));
         return;
 
-      case MsgType.DELETE_PRESET:
-        if (req.slot >= PRESET_SLOTS) throw refuse(ErrorCode.BAD_PAYLOAD);
-        this.writeSlot(req.slot, null);
-        this.reply(seq, MsgType.ACK, {});
+      case MsgType.PUT_CONFIGURATION:
+        this.requirePlaying();
+        if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+        this.upload(seq, req, (bytes) => this.replaceConfiguration(bytes));
         return;
 
       default:
@@ -535,14 +854,25 @@ export class FakePedal {
     return n;
   }
 
+  /**
+   * Replies with one page of a record sent in byte pages.
+   * @param {number} seq @param {number} type @param {Record<string, any>} head
+   * @param {Uint8Array} record @param {number} start @param {number} budget
+   */
+  bytePage(seq, type, head, record, start, budget) {
+    // Choice: start equal to the total is allowed (an empty page); past it is not.
+    if (start > record.length) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const n = Math.min(budget, this.maxBytesPerPage, record.length - start);
+    this.reply(seq, type, { ...head, total: record.length, start, bytes: record.slice(start, start + n) });
+  }
+
   /** @param {number} seq @param {number} start */
   listEffects(seq, start) {
     const total = this.instances.length;
-    // Choice: start equal to total is allowed (an empty page); past it is not.
     if (start > total) throw refuse(ErrorCode.BAD_PAYLOAD);
     const all = this.instances.map((inst) => ({
-      key: inst.type.key, name: inst.type.name,
-      flags: inst.nodes.length > 1 ? 1 : 0, schemaVersion: inst.type.schemaVersion,
+      key: inst.key, name: inst.name,
+      flags: (inst.nodes.length > 1 ? 1 : 0) | (inst.isChain ? 2 : 0), schemaVersion: inst.schemaVersion,
     }));
     const rest = all.slice(start);
     const n = this.fit(rest.map((e) => 5 + utf8Length(e.key) + utf8Length(e.name)), this.maxPayload - 3);
@@ -577,44 +907,217 @@ export class FakePedal {
   setParameter(seq, req) {
     // Choice: any effect index other than the current one, including one that
     // does not exist, is BAD_STATE, as the document words it.
-    if (this.mode !== Mode.EFFECT || req.effectIndex !== this.effectIndex) throw refuse(ErrorCode.BAD_STATE);
-    const inst = /** @type {EffectInstance} */ (this.current());
+    const inst = this.current();
+    if (this.mode !== Mode.PLAYING || this.soundMenuOpen || !inst || req.effectIndex !== this.effectIndex) {
+      throw refuse(ErrorCode.BAD_STATE);
+    }
     if (!inst.nodes[req.node] || !inst.param(req.node, req.id) || !Number.isFinite(req.value)) {
       throw refuse(ErrorCode.BAD_PAYLOAD);
     }
-    if (req.node !== 0) throw refuse(ErrorCode.NOT_SUPPORTED);
-    const applied = inst.set(0, req.id, req.value);
-    inst.derive();
+    if (inst.isDerived(req.node, req.id)) throw refuse(ErrorCode.NOT_SUPPORTED);
+    const applied = inst.set(req.node, req.id, req.value);
+    inst.update();
     // No notification for this parameter: the reply carries it.
-    if (this.lastValues && this.lastValuesEffect === this.effectIndex) this.lastValues.set(keyOf(0, req.id), applied);
-    this.reply(seq, MsgType.VALUES_CHANGED, { effectIndex: this.effectIndex, entries: [{ node: 0, id: req.id, value: applied }] });
+    if (this.lastValues && this.lastValuesEffect === this.effectIndex) this.lastValues.set(keyOf(req.node, req.id), applied);
+    this.reply(seq, MsgType.VALUES_CHANGED, {
+      effectIndex: this.effectIndex, entries: [{ node: req.node, id: req.id, value: applied }],
+    });
   }
 
-  /** @param {PresetRecord} rec */
-  checkPresetRecord(rec) {
-    if (presetRecordProblems(rec).length) throw refuse(ErrorCode.BAD_PAYLOAD);
-    const index = this.effectKeys.indexOf(rec.effectKey);
-    if (index < 0) throw refuse(ErrorCode.BAD_PAYLOAD);
-    const inst = this.instances[index];
-    if (inst.type.schemaVersion !== rec.schemaVersion) throw refuse(ErrorCode.BAD_PAYLOAD);
-    const seen = new Set();
-    for (const e of rec.entries) {
-      const p = inst.param(e.node, e.id);
-      if (e.node !== 0 || !p || seen.has(e.id) || !Number.isFinite(e.value)) throw refuse(ErrorCode.BAD_PAYLOAD);
-      if (e.value < Math.fround(p.min) || e.value > Math.fround(p.max)) throw refuse(ErrorCode.BAD_PAYLOAD);
-      if ((p.kind === ParamKind.ENUM || p.kind === ParamKind.INTEGER) && !Number.isInteger(e.value)) {
+  /** The running configuration with the current sounds in place of its own. */
+  runningConfiguration() {
+    const keys = new Set(this.configuration.chains.map((c) => c.key));
+    const sounds = this.sounds.filter((s, i) => {
+      if (keys.has(s.chain)) return true;
+      this.log(LogLevel.WARNING, `Sound ${i + 1} is on ${s.chain}, which the configuration does not have; left out.`);
+      return false;
+    });
+    return encodeConfiguration({ name: this.configuration.name, chains: this.configuration.chains, sounds });
+  }
+
+  /** Uses of each effect type in the running configuration. */
+  typeUses() {
+    /** @type {Map<string, number>} */
+    const uses = new Map();
+    for (const inst of this.instances) for (const k of inst.typeKeys()) uses.set(k, (uses.get(k) ?? 0) + 1);
+    return uses;
+  }
+
+  /** @param {number} seq @param {number} table @param {number} start */
+  getCosts(seq, table, start) {
+    /** @type {Record<string, any>[]} */
+    let entries;
+    /** @type {number[]} */
+    let sizes;
+    if (table === CostTable.EFFECT_TYPES) {
+      const uses = this.typeUses();
+      entries = Object.keys(this.types).sort().map((key) => {
+        const t = this.types[key];
+        return { key, limit: t.poolLimit, used: uses.get(key) ?? 0, ...t.cost };
+      });
+      sizes = entries.map((e) => 15 + utf8Length(e.key));
+    } else if (table === CostTable.CHAINS) {
+      entries = this.instances.map((inst) => {
+        const total = inst.isChain ? { ...DEMO_CHAIN_OVERHEAD } : { heap: 0, external: 0, defaultCost: 0, maxCost: 0 };
+        for (const k of inst.typeKeys()) {
+          const c = this.types[k].cost;
+          total.heap += c.heap;
+          total.external += c.external;
+          total.defaultCost += c.defaultCost;
+          total.maxCost += c.maxCost;
+        }
+        return total;
+      });
+      sizes = entries.map(() => 12);
+    } else {
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    if (start > entries.length) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const n = this.fit(sizes.slice(start), this.maxPayload - 4);
+    this.reply(seq, MsgType.COSTS, { table, total: entries.length, start, entries: entries.slice(start, start + n) });
+  }
+
+  /** @returns {DescriptionRecord[]} */
+  settingRecords() {
+    return this.settings.map((s) => ({
+      tag: RecordTag.PARAM, node: 0, id: s.id, kind: s.kind, flags: s.flags ?? 0,
+      displayRow: s.displayRow ?? NONE_U8, binding: s.binding ?? Binding.NONE, control: s.control ?? NONE_U8,
+      macroRole: 0, min: s.min, max: s.max, defaultValue: s.defaultValue,
+      value: /** @type {number} */ (this.settingValues.get(s.id)), step: s.step,
+      name: s.name, displayName: s.displayName, options: s.options, modeToggle: NONE_U8,
+    }));
+  }
+
+  /** @param {number} seq @param {number} start */
+  settingsPage(seq, start) {
+    const records = this.settingRecords();
+    if (start > records.length) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const rest = records.slice(start);
+    const n = this.fit(rest.map((r) => encodeDescriptionRecord(r).length), this.maxPayload - 3);
+    this.reply(seq, MsgType.SETTINGS, { total: records.length, start, records: rest.slice(0, n) });
+  }
+
+  /** @param {number} seq @param {Message} req */
+  setSetting(seq, req) {
+    // Choice: payload checks come before the pedal's state; the document does not order them.
+    const s = this.settings.find((x) => x.id === req.id);
+    if (!s || !Number.isFinite(req.value)) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const value = applyRange(s, req.value);
+    if (req.id === 9 || req.id === 10) {
+      const heel = req.id === 9 ? value : /** @type {number} */ (this.settingValues.get(9));
+      const toe = req.id === 10 ? value : /** @type {number} */ (this.settingValues.get(10));
+      if (Math.abs(toe - heel) < 0.2) throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    if (this.mode === Mode.SETTINGS || this.mode === Mode.TUNER || this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+    this.settingValues.set(req.id, value);
+    this.settingsPage(seq, 0);
+  }
+
+  /**
+   * One page of PUT_SOUNDS or PUT_CONFIGURATION. Pages must continue the
+   * upload in progress; the last one is checked and stored.
+   * @param {number} seq @param {Message} req
+   * @param {(record: Uint8Array) => void} complete Checks and stores the whole record
+   */
+  upload(seq, req, complete) {
+    let up = this.uploads.get(req.type);
+    if (req.start === 0) {
+      up = { total: req.total, bytes: [] };
+      this.uploads.set(req.type, up);
+    }
+    if (!up || req.start !== up.bytes.length || req.total !== up.total || req.start + req.bytes.length > up.total) {
+      this.uploads.delete(req.type);
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    up.bytes.push(...req.bytes);
+    if (up.bytes.length < up.total) {
+      this.reply(seq, MsgType.ACK, {});
+      return;
+    }
+    this.uploads.delete(req.type);
+    complete(Uint8Array.from(up.bytes));
+    this.reply(seq, MsgType.ACK, {});
+  }
+
+  /** @param {Uint8Array} bytes */
+  replaceSounds(bytes) {
+    /** @type {Sound[]} */
+    let sounds;
+    try {
+      sounds = decodeSoundList(bytes).sounds;
+    } catch (err) {
+      if (!(err instanceof DecodeError)) throw err;
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    if (sounds.length < 1 || sounds.length > MAX_SOUNDS) throw refuse(ErrorCode.BAD_PAYLOAD);
+    for (const s of sounds) {
+      if (soundProblems(s).length) throw refuse(ErrorCode.BAD_PAYLOAD);
+      // A sound on a chain not built, or with another schema version, is kept as invalid.
+      const index = this.effectKeys.indexOf(s.chain);
+      if (index >= 0 && s.schemaVersion === this.instances[index].schemaVersion && this.instances[index].soundProblems(s).length) {
         throw refuse(ErrorCode.BAD_PAYLOAD);
       }
-      seen.add(e.id);
     }
+    if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
+    this.storedSounds = sounds;
+    this.sounds = sounds;
+    this.listVersion = (this.listVersion + 1) & 0xffff;
+    // The sound at the same position, or the last; edits are dropped.
+    this.selectSound(Math.min(this.soundIndex === NO_EFFECT ? 0 : this.soundIndex, sounds.length - 1));
   }
 
-  /** @param {number} slot @param {PresetRecord | null} rec */
-  writeSlot(slot, rec) {
-    if (this.presetMenuOpen) throw refuse(ErrorCode.BAD_STATE);
+  /** @param {Uint8Array} bytes */
+  replaceConfiguration(bytes) {
+    /** @type {Configuration} */
+    let cfg;
+    try {
+      cfg = decodeConfiguration(bytes);
+    } catch (err) {
+      if (!(err instanceof DecodeError)) throw err;
+      this.log(LogLevel.ERROR, `Configuration upload refused: ${err.message}`);
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    const problem = this.configurationProblem(cfg);
+    if (problem) {
+      this.log(LogLevel.ERROR, `Configuration upload refused: ${problem}`);
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
     if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
-    this.presets[slot] = rec;
-    if (this.mode === Mode.PRESET && this.presetSlot === slot) this.applyPreset();
+    this.stored.previous = this.stored.current;
+    this.stored.current = bytes;
+    if (cfg.sounds.length) {
+      this.storedSounds = cfg.sounds;
+      this.listVersion = (this.listVersion + 1) & 0xffff;
+    }
+    this.restartPending = true;
+    this.log(LogLevel.INFO, `Configuration "${cfg.name}" stored; restarting to build it.`);
+    setTimeout(() => this.restart(), this.restartDelayMs);
+  }
+
+  /**
+   * What the pedal checks before storing a configuration, without building it.
+   * @param {Configuration} cfg
+   * @returns {string | null}
+   */
+  configurationProblem(cfg) {
+    if (cfg.chains.length === 0) return 'no chains';
+    /** @type {Map<string, number>} */
+    const uses = new Map();
+    for (const e of cfg.chains) {
+      const keys = e.kind === 'effect' ? [e.key] : e.chain.nodes.filter((n) => n.kind === ChainNodeKind.EFFECT).map((n) => n.key ?? '');
+      for (const k of keys) {
+        if (!this.types[k]) return `this firmware has no effect ${k}`;
+        uses.set(k, (uses.get(k) ?? 0) + 1);
+      }
+    }
+    for (const [k, n] of uses) {
+      const limit = this.types[k].poolLimit;
+      if (limit !== NONE_U8 && n > limit) return `${n} uses of ${k}, but its pool holds ${limit}`;
+    }
+    const keys = new Set(cfg.chains.map((c) => c.key));
+    const stray = cfg.sounds.find((s) => !keys.has(s.chain));
+    if (stray) return `a sound is on ${stray.chain}, which the configuration does not have`;
+    return null;
   }
 
   // ------------------------------------------------------------ notifications
@@ -644,9 +1147,16 @@ export class FakePedal {
     if (!this.subscribed || !this.connected) return;
     const s = this.stateFields();
     const l = this.lastState;
-    if (!l || l.mode !== s.mode || l.effectIndex !== s.effectIndex || l.presetSlot !== s.presetSlot || l.flags !== s.flags) {
+    if (!l || l.mode !== s.mode || l.effectIndex !== s.effectIndex || l.soundIndex !== s.soundIndex
+      || l.flags !== s.flags || l.soundCount !== s.soundCount) {
       this.send(MsgType.STATE, 0, s);
       this.lastState = s;
+    }
+    if (this.settingsChangedOnPedal) {
+      this.settingsChangedOnPedal = false;
+      const records = this.settingRecords();
+      const n = this.fit(records.map((r) => encodeDescriptionRecord(r).length), this.maxPayload - 3);
+      this.send(MsgType.SETTINGS, 0, { total: records.length, start: 0, records: records.slice(0, n) });
     }
     const inst = this.current();
     if (!inst || !this.lastValues || this.lastValuesEffect !== this.effectIndex) {
@@ -684,33 +1194,50 @@ export class FakePedal {
    */
   turnKnob(control, value) {
     const inst = this.current();
-    if (!inst) throw new Error('no current effect');
-    const p = inst.type.params.find((q) => q.binding === Binding.KNOB && q.control === control);
+    if (!inst || this.mode !== Mode.PLAYING || this.soundMenuOpen) throw new Error('the knobs do nothing now');
+    const p = inst.nodes[0].params.find((q) => q.binding === Binding.KNOB && q.control === control);
     if (!p) throw new Error(`no parameter on knob ${control}`);
     const applied = inst.set(0, p.id, value);
-    inst.derive();
+    inst.update();
     return applied;
   }
 
-  /** Presses footswitch-style effect selection on the pedal. @param {number} index */
-  selectEffectOnPedal(index) {
-    if (this.mode === Mode.PRESET) this.leavePresetMode();
-    this.switchEffect(index);
+  /**
+   * Steps through the sounds, as footswitches 1 (next) and 2 (previous) do,
+   * wrapping. Does nothing in the tuner, in settings or with the sound menu open.
+   * @param {number} step 1 or -1
+   */
+  stepSound(step) {
+    if (this.mode !== Mode.PLAYING || this.soundMenuOpen) return;
+    const n = this.sounds.length;
+    const from = this.soundIndex === NO_EFFECT ? 0 : this.soundIndex;
+    this.selectSound((from + step + n) % n);
   }
 
   /** @param {number} mode */
   setMode(mode) {
-    if (this.mode === Mode.PRESET && mode !== Mode.PRESET) this.leavePresetMode();
     this.mode = mode;
   }
 
   /** @param {boolean} open */
-  setPresetMenuOpen(open) {
-    this.presetMenuOpen = open;
+  setSoundMenuOpen(open) {
+    this.soundMenuOpen = open;
   }
 
   /** @param {boolean} on */
   setMetronome(on) {
     this.metronome = on;
+  }
+
+  /**
+   * Changes a setting from the pedal's settings menu; the next tick sends a
+   * SETTINGS notification, as leaving the menu with a change does.
+   * @param {number} id @param {number} value
+   */
+  changeSettingOnPedal(id, value) {
+    const s = this.settings.find((x) => x.id === id);
+    if (!s) throw new Error(`no setting ${id}`);
+    this.settingValues.set(id, applyRange(s, value));
+    this.settingsChangedOnPedal = true;
   }
 }

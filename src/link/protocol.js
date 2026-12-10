@@ -4,11 +4,13 @@
 
 /**
  * Constants of the DaisyFX control protocol (docs/protocol.md in DaisyFX),
- * all in one place. The app speaks protocol version 4.
+ * all in one place. The app speaks protocol version 11, and only that version:
+ * until DaisyFX v1.0.0 the app does not support older protocols (roadmap,
+ * "Decisions so far").
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 4;
+export const APP_PROTOCOL_VERSION = 11;
 
 /** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
 export const MsgType = Object.freeze({
@@ -20,14 +22,21 @@ export const MsgType = Object.freeze({
   LIST_EFFECTS: 0x11,
   DESCRIBE_EFFECT: 0x12,
   GET_VALUES: 0x13,
+  GET_CHAIN: 0x14,
+  GET_SOUNDS: 0x15,
+  GET_CONFIGURATION: 0x16,
+  GET_LIMITS: 0x17,
+  GET_COSTS: 0x18,
+  GET_SETTINGS: 0x19,
   SET_PARAMETER: 0x20,
   SELECT_EFFECT: 0x21,
   SET_BYPASS: 0x22,
-  LOAD_PRESET: 0x23,
   SUBSCRIBE: 0x24,
-  GET_PRESET: 0x30,
-  PUT_PRESET: 0x31,
-  DELETE_PRESET: 0x32,
+  SELECT_SOUND: 0x25,
+  SET_SETTING: 0x26,
+  PUT_SOUNDS: 0x33,
+  SAVE_SOUND: 0x34,
+  PUT_CONFIGURATION: 0x35,
   ACK: 0x80,
   INFO: 0x81,
   PONG: 0x82,
@@ -37,7 +46,12 @@ export const MsgType = Object.freeze({
   EFFECT_DESCRIPTION: 0x92,
   VALUES: 0x93,
   VALUES_CHANGED: 0x94,
-  PRESET: 0xa0,
+  CHAIN: 0x95,
+  SOUNDS: 0x96,
+  CONFIGURATION: 0x97,
+  LIMITS: 0x98,
+  COSTS: 0x99,
+  SETTINGS: 0x9a,
   ERROR: 0xff,
 });
 
@@ -67,34 +81,21 @@ export const REPLY_TYPES = Object.freeze({
   [MsgType.LIST_EFFECTS]: [MsgType.EFFECT_LIST],
   [MsgType.DESCRIBE_EFFECT]: [MsgType.EFFECT_DESCRIPTION],
   [MsgType.GET_VALUES]: [MsgType.VALUES],
+  [MsgType.GET_CHAIN]: [MsgType.CHAIN],
+  [MsgType.GET_SOUNDS]: [MsgType.SOUNDS],
+  [MsgType.GET_CONFIGURATION]: [MsgType.CONFIGURATION],
+  [MsgType.GET_LIMITS]: [MsgType.LIMITS],
+  [MsgType.GET_COSTS]: [MsgType.COSTS],
+  [MsgType.GET_SETTINGS]: [MsgType.SETTINGS],
   [MsgType.SET_PARAMETER]: [MsgType.VALUES_CHANGED],
   [MsgType.SELECT_EFFECT]: [MsgType.STATE],
   [MsgType.SET_BYPASS]: [MsgType.STATE],
-  [MsgType.LOAD_PRESET]: [MsgType.STATE],
   [MsgType.SUBSCRIBE]: [MsgType.STATE],
-  [MsgType.GET_PRESET]: [MsgType.PRESET],
-  [MsgType.PUT_PRESET]: [MsgType.ACK],
-  [MsgType.DELETE_PRESET]: [MsgType.ACK],
-});
-
-/** The protocol version that introduced each app message. */
-export const INTRODUCED_IN = Object.freeze({
-  [MsgType.HELLO]: 1,
-  [MsgType.PING]: 1,
-  [MsgType.ENTER_BOOTLOADER]: 1,
-  [MsgType.SET_LOG_LEVEL]: 1,
-  [MsgType.GET_STATE]: 2,
-  [MsgType.LIST_EFFECTS]: 2,
-  [MsgType.DESCRIBE_EFFECT]: 2,
-  [MsgType.GET_VALUES]: 2,
-  [MsgType.SET_PARAMETER]: 3,
-  [MsgType.SELECT_EFFECT]: 3,
-  [MsgType.SET_BYPASS]: 3,
-  [MsgType.LOAD_PRESET]: 3,
-  [MsgType.SUBSCRIBE]: 3,
-  [MsgType.GET_PRESET]: 4,
-  [MsgType.PUT_PRESET]: 4,
-  [MsgType.DELETE_PRESET]: 4,
+  [MsgType.SELECT_SOUND]: [MsgType.STATE],
+  [MsgType.SET_SETTING]: [MsgType.SETTINGS],
+  [MsgType.PUT_SOUNDS]: [MsgType.ACK],
+  [MsgType.SAVE_SOUND]: [MsgType.ACK],
+  [MsgType.PUT_CONFIGURATION]: [MsgType.ACK],
 });
 
 /** Error codes carried by ERROR. */
@@ -116,7 +117,8 @@ export function errorName(code) {
   return errorNames.get(code) ?? `error ${code}`;
 }
 
-export const Mode = Object.freeze({ EFFECT: 0, PRESET: 1, TUNER: 2, SETTINGS: 3 });
+/** STATE modes. Mode 1 (preset mode) existed before protocol version 6. */
+export const Mode = Object.freeze({ PLAYING: 0, TUNER: 2, SETTINGS: 3 });
 export const Platform = Object.freeze({ UNKNOWN: 0, STEREO: 1, AMP: 2 });
 /** 0 none, 1 Daisy bootloader before v6, 2 v6.0, 3 v6.1 or later. */
 export const Bootloader = Object.freeze({ NONE: 0, BEFORE_V6: 1, V6_0: 2, V6_1_OR_LATER: 3 });
@@ -125,19 +127,19 @@ export const Routing = Object.freeze({ PRIMITIVE: 0, SERIES: 1, PARALLEL: 2 });
 export const ParamKind = Object.freeze({ VALUE: 0, ENUM: 1, TIME: 2, INTEGER: 3 });
 export const Binding = Object.freeze({ NONE: 0, KNOB: 1, ENCODER: 2, BUTTON: 3 });
 export const MacroRole = Object.freeze({ NONE: 0, MIX: 1, DEPTH: 2, RATE: 3, FEEDBACK: 4, SUBDIVISION: 5 });
-export const PresetStatus = Object.freeze({ EMPTY: 0, VALID: 1, INVALID: 2 });
 export const RecordTag = Object.freeze({ NODE: 1, PARAM: 2 });
 
 /** STATE flags bits. */
 export const StateFlag = Object.freeze({
   BYPASSED: 1 << 0,
-  PRESET_EMPTY_OR_INVALID: 1 << 1,
+  INVALID_SOUND: 1 << 1,
   METRONOME: 1 << 2,
   EXPRESSION_VOLUME: 1 << 3,
+  EDITED: 1 << 4,
 });
 
 /** EFFECT_LIST entry flags bits. */
-export const EffectFlag = Object.freeze({ COMPOUND: 1 << 0 });
+export const EffectFlag = Object.freeze({ COMPOUND: 1 << 0, CHAIN: 1 << 1 });
 
 /** Parameter record flags bits. */
 export const ParamFlag = Object.freeze({
@@ -147,41 +149,77 @@ export const ParamFlag = Object.freeze({
   ENCODER_REVERSED: 1 << 3,
 });
 
+/** Chain record node kinds. */
+export const ChainNodeKind = Object.freeze({ EFFECT: 0, SERIES: 1, PARALLEL: 2 });
+
+/** Chain record control flags bits. */
+export const ControlFlag = Object.freeze({
+  PRIMARY: 1 << 0,
+  ENUM_WRAPS: 1 << 1,
+  ENCODER_REVERSED: 1 << 2,
+  SCALED_DISPLAY: 1 << 3,
+});
+
+/** Knob curves in a chain record's control. */
+export const KnobCurve = Object.freeze({ LINEAR: 0, LOG: 1, LOG_A: 2, REVERSE_LOG: 3, W: 4, SQUARED: 5, CUBED: 6 });
+
+/** Chain record mapping kinds. */
+export const MappingKind = Object.freeze({ LINEAR: 0, RECIPROCAL: 1 });
+
+/** Sound flags bits. */
+export const SoundFlag = Object.freeze({ USE_TEMPO: 1 << 0 });
+
+/** CONFIGURATION sources. */
+export const ConfigSource = Object.freeze({ BUILT_IN: 0, STORED: 1, BUILT_IN_FALLBACK: 2, PREVIOUS: 3 });
+
+/** GET_COSTS tables. */
+export const CostTable = Object.freeze({ EFFECT_TYPES: 0, CHAINS: 1 });
+
 /** Effect index meaning "no effect" in STATE. */
 export const NO_EFFECT = 255;
 /** Parent of node 0, display row of a hidden parameter, control or mode toggle meaning "none". */
 export const NONE_U8 = 255;
-/** Number of preset slots on the pedal. */
-export const PRESET_SLOTS = 16;
-/** Most entries in a preset record. */
-export const MAX_PRESET_ENTRIES = 64;
+/** A chain control's display row meaning "the next free row". */
+export const NEXT_FREE_ROW = 254;
+/** A cost that was not measured. */
+export const NOT_MEASURED = 65535;
+/** A buffer pool limit meaning "no pool, limited only by the heap". */
+export const NO_POOL = 255;
 /** Longest effect type key. */
 export const MAX_KEY_LENGTH = 15;
-/** Longest preset name. */
-export const MAX_PRESET_NAME_LENGTH = 23;
+/** Longest sound or configuration name. */
+export const MAX_NAME_LENGTH = 23;
+/** Most sounds in a list or a configuration. */
+export const MAX_SOUNDS = 64;
+/** Most values in a sound. */
+export const MAX_SOUND_VALUES = 64;
+/** Most chains in a configuration. */
+export const MAX_CHAINS = 48;
+/** Format of the sound list record this app knows. */
+export const SOUND_LIST_FORMAT = 1;
+/** Format of the configuration record this app knows. */
+export const CONFIGURATION_FORMAT = 1;
+/** Chain record formats this app knows: 1, and 2 with starting values. */
+export const CHAIN_FORMATS = Object.freeze([1, 2]);
 
 /**
  * @typedef {object} Features
- * @property {boolean} supported Whether the app knows this version (1 to APP_PROTOCOL_VERSION)
+ * @property {boolean} supported The pedal speaks the app's protocol version
+ * @property {boolean} older The pedal's version is older than the app's
  * @property {boolean} newer The pedal's version is newer than the app's
- * @property {boolean} effects Effect list, description and values (version 2)
- * @property {boolean} editing Editing and notifications (version 3)
- * @property {boolean} presets Preset backup and restore (version 4)
  */
 
 /**
- * What a pedal of the given protocol version offers. A newer pedal than the
- * app may have changed messages incompatibly, so it is reported as not
- * supported; the features are still listed so the UI can explain.
+ * Whether the app supports a pedal of the given protocol version. Only the
+ * app's own version is supported; any pedal can still be identified (HELLO
+ * always gets INFO) and updated.
  * @param {number} version The pedal's protocol version, from INFO
  * @returns {Features}
  */
 export function featuresFor(version) {
   return {
-    supported: version >= 1 && version <= APP_PROTOCOL_VERSION,
+    supported: version === APP_PROTOCOL_VERSION,
+    older: version < APP_PROTOCOL_VERSION,
     newer: version > APP_PROTOCOL_VERSION,
-    effects: version >= 2,
-    editing: version >= 3,
-    presets: version >= 4,
   };
 }

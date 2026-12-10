@@ -11,8 +11,8 @@
  *   APP_ADDRESS. Never internal flash, where the Daisy bootloader lives: the
  *   pedal's BOOT and RESET buttons cannot be reached, so a damaged bootloader
  *   could not be repaired without opening the pedal.
- * - The last sector erased must end at or before STORAGE_BASE, where presets
- *   and settings are kept.
+ * - The last sector erased must end at or before STORAGE_BASE, where the
+ *   pedal keeps its sounds, settings and configurations.
  * - Only files with a DaisyFX identity record for the right platform are
  *   written.
  */
@@ -21,7 +21,7 @@ import { Bootloader, Platform } from '../link/protocol.js';
 
 /** Start of the application region in external (QSPI) flash. */
 export const APP_ADDRESS = 0x90040000;
-/** Start of the area reserved for presets and settings; never erased. */
+/** Start of the area reserved for stored data (sounds, settings, configurations); never erased. */
 export const STORAGE_BASE = 0x90780000;
 /** The bootloader runs the application from 480 KB of SRAM. */
 export const MAX_APP_SIZE = 480 * 1024;

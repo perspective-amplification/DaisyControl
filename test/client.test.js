@@ -3,7 +3,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ConnectionClosedError, PedalClient, PedalError, ProtocolError, TimeoutError } from '../src/link/client.js';
+import {
+  ConnectionClosedError, DEFAULT_TIMEOUT_MS, FLASH_WRITE_TIMEOUT_MS, PedalClient, PedalError, ProtocolError, TimeoutError,
+} from '../src/link/client.js';
 import { encodeFrame, FrameReader } from '../src/link/frame.js';
 import { encodePedalMessage } from '../src/link/messages.js';
 import { APP_PROTOCOL_VERSION, ErrorCode, LogLevel, MsgType } from '../src/link/protocol.js';
@@ -41,7 +43,7 @@ test('hello returns INFO and the features of the pedal version', async () => {
   const info = await client.hello();
   assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(info.firmwareName, 'FakePedal');
-  assert.deepEqual(info.features, { supported: true, newer: false, effects: true, editing: true, presets: true });
+  assert.deepEqual(info.features, { supported: true, older: false, newer: false });
 });
 
 test('works when bytes arrive one at a time', async () => {
@@ -92,7 +94,7 @@ test('a reply of the wrong type is a ProtocolError', async () => {
 });
 
 test('an undecodable reply is a ProtocolError', async () => {
-  // A STATE two bytes short, answering the request.
+  // A STATE three bytes short, answering the request.
   const { client } = await scripted((f, send, raw) => raw(MsgType.STATE, f.seq, Uint8Array.of(0, 1)));
   await assert.rejects(client.getState(), ProtocolError);
   assert.equal(client.stats.undecodable, 1);
@@ -103,7 +105,7 @@ test('logs and notifications arrive separately while a request is in flight', as
     s(MsgType.LOG, 0, { level: LogLevel.INFO, time: 5, dropped: 0, text: 'hi' });
     s(MsgType.VALUES_CHANGED, 0, { effectIndex: 0, entries: [{ node: 0, id: 1, value: 0.5 }] });
     s(MsgType.ERROR, 0, { code: ErrorCode.BAD_FRAME, requestType: 0 });
-    s(MsgType.STATE, f.seq, { mode: 0, effectIndex: 0, presetSlot: 0, flags: 0 });
+    s(MsgType.STATE, f.seq, { mode: 0, effectIndex: 0, soundIndex: 0, flags: 0, soundCount: 1 });
   });
   const logs = collect(client, 'log');
   const notes = collect(client, 'notification');
@@ -136,7 +138,7 @@ test('a bad frame from the pedal is counted and reading carries on', async () =>
   const frameErrors = collect(client, 'frameError');
   app.inject(Uint8Array.of(0x13, 0x37, 0x00));
   const info = await client.hello();
-  assert.equal(info.protocolVersion, 4);
+  assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(frameErrors.length, 1);
   assert.equal(client.stats.badFrames, 1);
 });
@@ -155,4 +157,35 @@ test('writing to a closed transport rejects', async () => {
   const { client } = await connect();
   await client.close();
   await assert.rejects(client.ping());
+});
+
+test('timeouts follow the document: 1 s, and 5 s for flash writes', async () => {
+  const { app } = createMemoryPair();
+  assert.equal(new PedalClient(app).timeoutMs, DEFAULT_TIMEOUT_MS);
+  assert.equal(DEFAULT_TIMEOUT_MS, 1000);
+  assert.equal(FLASH_WRITE_TIMEOUT_MS, 5000);
+  const client = new PedalClient(app);
+  const seen = [];
+  client.request = (msg, options = {}) => {
+    seen.push([msg.type, options.timeoutMs]);
+    return Promise.resolve(msg);
+  };
+  await client.saveSound();
+  await client.putPage(MsgType.PUT_SOUNDS, 0, 2, Uint8Array.of(1), false);
+  await client.putPage(MsgType.PUT_SOUNDS, 1, 2, Uint8Array.of(1), true);
+  await client.putPage(MsgType.PUT_CONFIGURATION, 0, 1, Uint8Array.of(1), true);
+  await client.selectSound(0);
+  assert.deepEqual(seen, [
+    [MsgType.SAVE_SOUND, 5000], [MsgType.PUT_SOUNDS, undefined], [MsgType.PUT_SOUNDS, 5000],
+    [MsgType.PUT_CONFIGURATION, 5000], [MsgType.SELECT_SOUND, undefined],
+  ]);
+  assert.throws(() => client.putPage(MsgType.SAVE_SOUND, 0, 1, Uint8Array.of(1), true), RangeError);
+});
+
+test('SETTINGS with sequence number 0 is a notification', async () => {
+  const { client, pedal } = await scripted(() => {});
+  const notes = collect(client, 'notification');
+  await pedal.write(encodeFrame({ type: MsgType.SETTINGS, seq: 0, payload: encodePedalMessage({ type: MsgType.SETTINGS, total: 0, start: 0, records: [] }) }));
+  await settle();
+  assert.deepEqual(notes.map((n) => [n.name, n.seq]), [['SETTINGS', 0]]);
 });

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { PedalClient, PedalError, TimeoutError } from '../link/client.js';
-import { APP_PROTOCOL_VERSION, Bootloader, LogLevel, Platform } from '../link/protocol.js';
+import { DEFAULT_TIMEOUT_MS, PedalClient, PedalError, TimeoutError } from '../link/client.js';
+import { APP_PROTOCOL_VERSION, Bootloader, LogLevel, MsgType, Platform } from '../link/protocol.js';
 
 /** @typedef {import('../link/messages.js').Message} Message */
 /** @typedef {import('../transport/transport.js').Transport} Transport */
@@ -70,34 +70,35 @@ export function bootloaderName(bootloader) {
 }
 
 /**
+ * How long to wait for INFO before sending HELLO again, as the protocol
+ * document suggests (2 seconds).
+ */
+export const HELLO_TIMEOUT_MS = 2000;
+
+/** How long to keep sending HELLO before giving up on a connection. */
+export const HELLO_PATIENCE_MS = 10000;
+
+/**
  * Whether the app supports the pedal's protocol version, and what to tell the
- * user if not everything is available.
+ * user if not. Only the app's own version is supported (until DaisyFX
+ * v1.0.0); a pedal on another version can still be updated.
  * @param {{ protocolVersion: number, features: import('../link/protocol.js').Features }} info
  * @returns {{ supported: boolean, text: string | null }}
  */
 export function describeVersion(info) {
   const v = info.protocolVersion;
   const f = info.features;
+  if (f.supported) return { supported: true, text: null };
   if (f.newer) {
     return {
       supported: false,
-      text: `This pedal uses protocol version ${v}, which is newer than this app supports (version ${APP_PROTOCOL_VERSION}). Use the latest version of DaisyControl.`,
+      text: `This pedal uses protocol version ${v}, which is newer than this app supports (version ${APP_PROTOCOL_VERSION}). Use the latest version of DaisyControl. Until then only the firmware details, the log and firmware update are available.`,
     };
   }
-  if (!f.supported) {
-    return { supported: false, text: `This pedal reports protocol version ${v}, which this app does not support.` };
-  }
-  const missing = [];
-  if (!f.effects) missing.push('showing effects');
-  if (!f.editing) missing.push('editing and live updates');
-  if (!f.presets) missing.push('preset backup and restore');
-  if (missing.length) {
-    return {
-      supported: true,
-      text: `This pedal uses protocol version ${v}. Some features need a newer firmware and are turned off: ${missing.join(', ')}.`,
-    };
-  }
-  return { supported: true, text: null };
+  return {
+    supported: false,
+    text: `This pedal's firmware uses protocol version ${v}, and this app needs version ${APP_PROTOCOL_VERSION}. Update the firmware below. Until then only the firmware details, the log and firmware update are available.`,
+  };
 }
 
 /**
@@ -121,13 +122,15 @@ export class Connection {
    * @param {object} [options]
    * @param {number} [options.heartbeatMs] Interval between pings; default 2000
    * @param {number} [options.missedPingsLimit] Missed pings before `unresponsive`; default 2
-   * @param {number} [options.timeoutMs] Reply timeout; default 500
+   * @param {number} [options.timeoutMs] Reply timeout; default DEFAULT_TIMEOUT_MS
+   * @param {number} [options.helloTimeoutMs] Time to wait for INFO before sending HELLO again; default HELLO_TIMEOUT_MS
    * @param {number} [options.logLevel] Initial log level; default info
    */
   constructor(options = {}) {
     this.heartbeatMs = options.heartbeatMs ?? 2000;
     this.missedPingsLimit = options.missedPingsLimit ?? 2;
-    this.timeoutMs = options.timeoutMs ?? 500;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.helloTimeoutMs = options.helloTimeoutMs ?? HELLO_TIMEOUT_MS;
     this.logLevel = options.logLevel ?? LogLevel.INFO;
     /** @type {ConnectionState} */
     this.state = 'disconnected';
@@ -203,23 +206,23 @@ export class Connection {
    * @param {string} kind 'serial' or 'demo'
    * @param {{ patienceMs?: number }} [options] How long to keep sending HELLO
    *   before giving up; a pedal that has just been plugged in is still
-   *   starting and does not answer at first. Default 5000.
+   *   starting and does not answer at first. Default HELLO_PATIENCE_MS.
    */
   async connect(factory, kind, options = {}) {
     if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
     this.factory = factory;
     this.kind = kind;
-    return this.open(options.patienceMs ?? 5000);
+    return this.open(options.patienceMs ?? HELLO_PATIENCE_MS);
   }
 
   /**
    * Connects again the same way as last time, for example after the pedal came back.
-   * @param {{ patienceMs?: number }} [options] As for connect(); default 10000
+   * @param {{ patienceMs?: number }} [options] As for connect()
    */
   async reconnect(options = {}) {
     if (!this.factory) throw new Error('nothing to reconnect to');
     if (this.state !== 'disconnected' && this.state !== 'lost') await this.close();
-    return this.open(options.patienceMs ?? 10000);
+    return this.open(options.patienceMs ?? HELLO_PATIENCE_MS);
   }
 
   /** @param {number} patienceMs */
@@ -242,6 +245,7 @@ export class Connection {
       });
       client.on('frameError', (e) => this.appLog(LogLevel.WARNING, `Could not read a message from the pedal: ${e.message}`));
       client.on('close', ({ reason, error }) => this.handleClose(gen, reason, error));
+      client.on('timeout', ({ type }) => this.onRequestTimeout(gen, type));
 
       await this.greet(gen, patienceMs);
       if (gen !== this.generation) return this.info;
@@ -266,10 +270,10 @@ export class Connection {
    * the pedal answers after missing pings, since it may then have treated the
    * app as gone.
    *
-   * HELLO is sent again after each timeout until `patienceMs` has passed:
-   * the serial port appears as soon as USB is up, but a pedal that has just
-   * started answers only once it has finished starting (about 3 s seen on a
-   * stereo build of DaisyFX v0.4.0).
+   * HELLO is sent again every `helloTimeoutMs` (2 s, as the protocol document
+   * suggests) until `patienceMs` has passed: the serial port appears early in
+   * the pedal's startup, and the pedal answers once startup has finished
+   * (about 3 s seen on a stereo build of DaisyFX v0.4.0).
    * @param {number} gen
    * @param {number} [patienceMs]
    */
@@ -280,7 +284,7 @@ export class Connection {
     let info;
     for (;;) {
       try {
-        info = await client.hello();
+        info = await client.hello({ timeoutMs: this.helloTimeoutMs });
         break;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -293,8 +297,8 @@ export class Connection {
     if (gen !== this.generation) return;
     this.info = info;
     this.emit('info', info);
-    // The document does not say whether the pedal keeps the level between
-    // connections, so send it every time.
+    // The pedal goes back to the info level when it treats the app as gone,
+    // so send the chosen level every time.
     try {
       await client.setLogLevel(this.logLevel);
     } catch (err) {
@@ -374,6 +378,31 @@ export class Connection {
       await this.client.setLogLevel(level);
     } catch (err) {
       this.appLog(LogLevel.WARNING, `Could not set the log level: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+
+  /**
+   * A request got no reply in time. The protocol document says to send HELLO
+   * and start again, so the connection greets the pedal again and reports
+   * itself connected, which makes the session read everything again. PINGs
+   * are left to the heartbeat, and HELLO to greet().
+   * @param {number} gen @param {number} type
+   */
+  async onRequestTimeout(gen, type) {
+    if (type === MsgType.PING || type === MsgType.HELLO) return;
+    if (gen !== this.generation || this.state !== 'connected' || this.resyncing) return;
+    this.resyncing = true;
+    this.appLog(LogLevel.WARNING, 'The pedal did not answer a request in time. Greeting it again and reading everything again.');
+    try {
+      await this.greet(gen, this.helloTimeoutMs);
+      if (gen !== this.generation) return;
+      const info = /** @type {NonNullable<Connection['info']>} */ (this.info);
+      this.setState('connected', describeVersion(info).text);
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.appLog(LogLevel.WARNING, `The pedal did not answer HELLO: ${/** @type {Error} */ (err).message}`);
+    } finally {
+      this.resyncing = false;
     }
   }
 

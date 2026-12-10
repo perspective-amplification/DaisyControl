@@ -32,7 +32,7 @@ async function setup(pedalOptions) {
   session.on('message', (m) => { if (m) messages.push(m); });
   await conn.connect(factory, 'demo');
   // Wait for the first effect, unless the pedal has none to give.
-  await until(() => session.effect !== null || messages.length > 0 || !conn.info?.features.effects);
+  await until(() => session.effect !== null || messages.length > 0 || !conn.info?.features.supported);
   const tick = async () => {
     made.fake.tick();
     await settle();
@@ -51,14 +51,15 @@ const sentOf = (fake, type) => fake.sent.filter((m) => m.type === type);
 test('on connecting: effect list, state, subscription and the current effect', async () => {
   const { session, made } = await setup();
   assert.deepEqual(session.effects.map((e) => e.key), ['demo_delay', 'demo_tremolo', 'demo_chain']);
-  assert.equal(session.state.mode, Mode.EFFECT);
+  assert.equal(session.state.mode, Mode.PLAYING);
+  assert.equal(session.state.soundCount, 5);
   assert.equal(session.effect.index, 0);
   assert.equal(session.effect.root.key, 'demo_delay');
   assert.equal(made.fake.subscribed, true);
   assert.equal(session.canEdit, true);
 });
 
-test('follows the pedal: knob turns, effect changes and mode changes', async () => {
+test('follows the pedal: knob turns, sound changes and mode changes', async () => {
   const { session, made, tick } = await setup();
   const changes = [];
   session.on('values', (keys) => changes.push(keys));
@@ -68,10 +69,11 @@ test('follows the pedal: knob turns, effect changes and mode changes', async () 
   assert.deepEqual(changes.at(-1), ['0:1']);
   assert.equal(session.effect.params.get('0:1').value, Math.fround(0.8));
 
-  made.fake.selectEffectOnPedal(2);
+  made.fake.selectSound(3); // as if stepped to on the pedal
   await tick();
   await until(() => session.effect?.index === 2);
   assert.equal(session.effect.root.key, 'demo_chain');
+  assert.equal(session.state.soundIndex, 3);
 
   made.fake.setMode(Mode.TUNER);
   await tick();
@@ -92,7 +94,7 @@ test('values that change while a description is being read are not lost', async 
     made.fake.turnKnob(1, 0.95); // chain Depth, which also sets the tremolo's depth
     made.fake.tick();
   });
-  made.fake.selectEffectOnPedal(2);
+  made.fake.selectSound(3);
   await tick();
   await until(() => session.effect?.index === 2);
   assert.ok(turned);
@@ -132,11 +134,11 @@ test('a knob turned while an edit is in flight ends with the pedal truth', async
   assert.equal(session.effect.params.get('0:2').value, Math.fround(0.7));
 });
 
-test('compound: editing the parent updates its derived children', async () => {
+test('chain: editing a control updates the parameters it maps to', async () => {
   const { session, tick } = await setup();
   await session.selectEffect(2);
   await until(() => session.effect?.index === 2);
-  session.setParameter(1, 0.6); // chain Mix sets both delays' Mix
+  session.setParameter(1, 0.6); // chain Mix maps to both delays' Mix
   await until(() => !session.isPending('0:1'));
   await tick();
   assert.equal(session.effect.params.get('3:1').value, Math.fround(0.6));
@@ -153,49 +155,59 @@ test('derived parameters cannot be edited', async () => {
   assert.equal(made.fake.sent.length, before, 'nothing sent');
 });
 
-test('actions: select, bypass and preset, with refusals explained', async () => {
+test('actions: select and bypass, with refusals explained', async () => {
   const { session, made, messages } = await setup();
-  made.fake.presets[0] = { effectKey: 'demo_tremolo', schemaVersion: 2, name: 'Wobble', entries: [{ node: 0, id: 1, value: 0.9 }] };
 
   assert.equal(await session.setBypass(true), true);
   assert.equal(session.state.bypassed, true);
 
-  assert.equal(await session.loadPreset(0), true);
-  assert.equal(session.state.mode, Mode.PRESET);
+  assert.equal(await session.selectEffect(1), true); // the first sound on demo_tremolo
+  assert.equal(session.state.soundIndex, 2);
   await until(() => session.effect?.index === 1);
-  assert.equal(session.effect.params.get('0:1').value, Math.fround(0.9));
-  assert.equal(session.canEdit, false, 'no editing in preset mode');
 
-  assert.equal(await session.selectEffect(0), true);
-  assert.equal(session.state.mode, Mode.EFFECT);
+  made.fake.setSoundMenuOpen(true);
+  assert.equal(await session.selectEffect(0), false);
+  assert.match(messages.at(-1), /sound menu may be open/);
 
-  made.fake.setPresetMenuOpen(true);
-  assert.equal(await session.selectEffect(1), false);
-  assert.match(messages.at(-1), /preset edit menu/);
+  // Once the pedal moves to another sound, the refusal is cleared.
+  const cleared = [];
+  session.on('message', (m) => cleared.push(m));
+  made.fake.setSoundMenuOpen(false);
+  made.fake.stepSound(1);
+  made.fake.tick();
+  await until(() => cleared.includes(null));
 });
 
 test('refusal messages name the mode', () => {
   const badState = new PedalError(ErrorCode.BAD_STATE, MsgType.SELECT_EFFECT);
   assert.equal(explainRefusal(badState, Mode.TUNER, 'change the effect'), 'The pedal is in tuner mode, so it cannot change the effect now.');
-  assert.match(explainRefusal(badState, Mode.PRESET, 'change this parameter'), /preset mode/);
+  assert.match(explainRefusal(badState, Mode.PLAYING, 'change this parameter'), /sound menu may be open/);
 });
 
-test('a version 2 pedal is read-only, without subscribing', async () => {
-  const { session, made } = await setup({ protocolVersion: 2 });
-  assert.equal(session.effect.root.key, 'demo_delay');
-  assert.equal(made.fake.subscribed, false);
+test('an invalid sound: no effect to show, nothing to edit, bypass still allowed', async () => {
+  const sounds = [
+    { chain: 'demo_delay', name: '', flags: 0, schemaVersion: 1, values: [] },
+    { chain: 'demo_gone', name: 'Gone', flags: 0, schemaVersion: 1, values: [] },
+  ];
+  const { session, made, tick } = await setup({ sounds });
+  made.fake.selectSound(1);
+  await tick();
+  await until(() => session.effect === null);
+  assert.equal(session.state.invalidSound, true);
   assert.equal(session.canEdit, false);
-  assert.equal(session.canAct, false);
-  await session.refresh();
-  assert.equal(session.effects.length, 3);
+  assert.equal(session.canAct, true);
 });
 
-test('a version 1 pedal has no effects', async () => {
-  const { session } = await setup({ protocolVersion: 1 });
-  await settle(10);
-  assert.equal(session.effects, null);
-  assert.equal(session.effect, null);
-});
+for (const version of [4, 12]) {
+  test(`a pedal on protocol version ${version} is not read`, async () => {
+    const { session, made } = await setup({ protocolVersion: version });
+    await settle(10);
+    assert.equal(session.effects, null);
+    assert.equal(session.effect, null);
+    assert.equal(session.canAct, false);
+    assert.equal(made.fake.subscribed, false);
+  });
+}
 
 test('after reconnecting it reads everything and subscribes again', async () => {
   const { conn, session, made } = await setup();

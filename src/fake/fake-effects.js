@@ -2,14 +2,22 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Binding, MacroRole, ParamFlag, ParamKind, Routing } from '../link/protocol.js';
+import {
+  Binding, ChainNodeKind, ControlFlag, KnobCurve, MacroRole, MappingKind, NONE_U8, ParamFlag, ParamKind,
+} from '../link/protocol.js';
 
 /**
- * Effects of the fake pedal. These are FICTIONAL: they are not the effects of
- * DaisyFX or any other firmware, and their names, ranges and controls are made
- * up to exercise every parameter kind and flag in the protocol document. Keys
- * start with `demo_` so they can never be mistaken for real effect types.
+ * Effects, a chain and a configuration for the fake pedal. These are
+ * FICTIONAL: they are not the effects of DaisyFX or any other firmware, and
+ * their names, ranges, controls and costs are made up to exercise every
+ * parameter kind, flag and chain feature in the protocol document. Keys start
+ * with `demo_` so they can never be mistaken for real effect types.
  */
+
+/** @typedef {import('../link/records.js').ChainRecord} ChainRecord */
+/** @typedef {import('../link/records.js').ChainControl} ChainControl */
+/** @typedef {import('../link/records.js').Configuration} Configuration */
+/** @typedef {import('../link/records.js').Sound} Sound */
 
 /**
  * @typedef {object} FakeParam
@@ -21,7 +29,7 @@ import { Binding, MacroRole, ParamFlag, ParamKind, Routing } from '../link/proto
  * @property {number} max
  * @property {number} defaultValue
  * @property {number} step
- * @property {number} [flags] PRIMARY, ENUM_WRAPS, ENCODER_REVERSED; DERIVED is set by the pedal for children
+ * @property {number} [flags] PRIMARY, ENUM_WRAPS, ENCODER_REVERSED; DERIVED is set by the pedal in a chain
  * @property {number} [displayRow] Default 255 (hidden)
  * @property {number} [binding] Default none
  * @property {number} [control] Default 255
@@ -31,16 +39,14 @@ import { Binding, MacroRole, ParamFlag, ParamKind, Routing } from '../link/proto
  */
 
 /**
+ * A primitive effect type.
  * @typedef {object} FakeEffectType
  * @property {string} key
  * @property {string} name
  * @property {number} schemaVersion
- * @property {number} routing
  * @property {FakeParam[]} params
- * @property {string[]} [children] Keys of child effect types, in order
- * @property {(get: (id: number) => number) => { node: number, id: number, value: number }[]} [derive]
- *   For a compound: the values it sets on its descendants (pre-order node
- *   numbers) from its own parameters
+ * @property {number} poolLimit Instances its buffer pool holds; 255 for no pool
+ * @property {{ heap: number, external: number, defaultCost: number, maxCost: number }} cost Made-up figures
  */
 
 /** @type {FakeEffectType} */
@@ -48,7 +54,6 @@ const delay = {
   key: 'demo_delay',
   name: 'Demo Delay',
   schemaVersion: 1,
-  routing: Routing.PRIMITIVE,
   params: [
     { id: 1, name: 'Mix', displayName: 'K1 Mix', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.35, step: 0.01,
       flags: ParamFlag.PRIMARY, displayRow: 0, binding: Binding.KNOB, control: 0, macroRole: MacroRole.MIX },
@@ -63,6 +68,8 @@ const delay = {
       displayRow: 4, binding: Binding.BUTTON, control: 0, options: ['Free', 'Tempo'] },
     { id: 6, name: 'Repeat limit', displayName: 'Repeat limit', kind: ParamKind.INTEGER, min: 0, max: 16, defaultValue: 0, step: 1 },
   ],
+  poolLimit: 4,
+  cost: { heap: 640, external: 288000, defaultCost: 45, maxCost: 60 },
 };
 
 /** @type {FakeEffectType} */
@@ -70,7 +77,6 @@ const tremolo = {
   key: 'demo_tremolo',
   name: 'Demo Tremolo',
   schemaVersion: 2,
-  routing: Routing.PRIMITIVE,
   params: [
     { id: 1, name: 'Depth', displayName: 'K1 Depth', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.5, step: 0.01,
       flags: ParamFlag.PRIMARY, displayRow: 0, binding: Binding.KNOB, control: 0, macroRole: MacroRole.DEPTH },
@@ -80,54 +86,159 @@ const tremolo = {
       flags: ParamFlag.ENCODER_REVERSED, displayRow: 2, binding: Binding.ENCODER, control: 0,
       options: ['Sine', 'Triangle', 'Square'] },
   ],
+  poolLimit: NONE_U8,
+  cost: { heap: 220, external: 0, defaultCost: 18, maxCost: 22 },
 };
 
-/** A parallel group with no parameters of its own; not selectable. @type {FakeEffectType} */
-const split = {
-  key: 'demo_split',
-  name: 'Demo Split',
-  schemaVersion: 1,
-  routing: Routing.PARALLEL,
-  params: [],
-  children: ['demo_delay', 'demo_delay'],
-};
-
-/**
- * A series compound: tremolo, then two delays in parallel. Nodes in pre-order:
- * 0 chain, 1 tremolo, 2 split, 3 delay, 4 delay.
- * @type {FakeEffectType}
- */
-const chain = {
-  key: 'demo_chain',
-  name: 'Demo Chain',
-  schemaVersion: 1,
-  routing: Routing.SERIES,
-  params: [
-    { id: 1, name: 'Mix', displayName: 'K1 Mix', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.5, step: 0.01,
-      flags: ParamFlag.PRIMARY, displayRow: 0, binding: Binding.KNOB, control: 0, macroRole: MacroRole.MIX },
-    { id: 2, name: 'Depth', displayName: 'K2 Depth', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.3, step: 0.01,
-      flags: ParamFlag.PRIMARY, displayRow: 1, binding: Binding.KNOB, control: 1, macroRole: MacroRole.DEPTH },
-    { id: 3, name: 'Rate', displayName: 'K3 Rate', kind: ParamKind.VALUE, min: 0.1, max: 12, defaultValue: 2, step: 0.1,
-      flags: ParamFlag.PRIMARY, displayRow: 2, binding: Binding.KNOB, control: 2, macroRole: MacroRole.RATE },
-  ],
-  children: ['demo_tremolo', 'demo_split'],
-  derive: (get) => [
-    { node: 1, id: 1, value: get(2) },
-    { node: 1, id: 2, value: get(3) },
-    { node: 3, id: 1, value: get(1) },
-    { node: 3, id: 3, value: 300 },
-    { node: 4, id: 1, value: get(1) * 0.5 },
-    { node: 4, id: 3, value: 450 },
-  ],
-};
-
-/** Every fake effect type, by key. @type {Record<string, FakeEffectType>} */
+/** Every primitive fake effect type, by key, in key order. @type {Readonly<Record<string, FakeEffectType>>} */
 export const DEMO_TYPES = Object.freeze({
   demo_delay: delay,
   demo_tremolo: tremolo,
-  demo_split: split,
-  demo_chain: chain,
 });
 
-/** The selectable effects, in effect index order. */
-export const DEMO_EFFECTS = Object.freeze(['demo_delay', 'demo_tremolo', 'demo_chain']);
+/**
+ * @param {Partial<ChainControl> & Pick<ChainControl, 'id' | 'kind' | 'name' | 'min' | 'max' | 'defaultValue'>} c
+ * @returns {ChainControl}
+ */
+function control(c) {
+  return {
+    flags: 0, binding: Binding.NONE, control: NONE_U8, knobCurve: KnobCurve.LINEAR, macroRole: MacroRole.NONE,
+    displayRow: NONE_U8, step: 0.01, displayScale: 1, tempoModeName: '', modeToggle: NONE_U8, tempoLink: NONE_U8,
+    options: [], ...c,
+  };
+}
+
+/** @param {number} control @param {number} node @param {number} id @param {number} scale @param {{ kind?: number, offset?: number, when?: [number, number] }} [o] */
+function mapping(control, node, id, scale, o = {}) {
+  return {
+    control, node, id, kind: o.kind ?? MappingKind.LINEAR, scale, offset: o.offset ?? 0,
+    conditionControl: o.when ? o.when[0] : NONE_U8, conditionOption: o.when ? o.when[1] : 0,
+  };
+}
+
+/**
+ * A chain: a tremolo, then two delays in parallel. Nodes in pre-order:
+ * 0 the chain (a series block), 1 tremolo, 2 parallel block, 3 delay, 4 delay.
+ *
+ * Its controls set most inner parameters; the delays' Subdivision, Tempo mode
+ * and Repeat limit are left editable, and delay 2's Repeat limit has a
+ * starting value of 4 (chain record format 2). Time drives the tremolo's rate
+ * through a reciprocal mapping, and delay 2's time depends on Spread through
+ * two conditional mappings.
+ * @type {ChainRecord}
+ */
+export const DEMO_CHAIN = Object.freeze({
+  format: 2,
+  key: 'demo_chain',
+  name: 'Demo Chain',
+  schemaVersion: 1,
+  flags: 0,
+  tempoControl: NONE_U8,
+  envelopeNode: 1,
+  pulseNode: NONE_U8,
+  nodes: [
+    { kind: ChainNodeKind.SERIES, parent: NONE_U8 },
+    { kind: ChainNodeKind.EFFECT, parent: 0, key: 'demo_tremolo' },
+    { kind: ChainNodeKind.PARALLEL, parent: 0 },
+    { kind: ChainNodeKind.EFFECT, parent: 2, key: 'demo_delay' },
+    { kind: ChainNodeKind.EFFECT, parent: 2, key: 'demo_delay' },
+  ],
+  fixed: [
+    { node: 2, id: 128, value: 1 }, // the parallel block's dry level
+    { node: 1, id: 3, value: 1 }, // tremolo shape: triangle
+    { node: 3, id: 2, value: Math.fround(0.3) },
+    { node: 4, id: 2, value: Math.fround(0.3) },
+  ],
+  controls: [
+    control({ id: 1, kind: ParamKind.VALUE, name: 'Mix', min: 0, max: 1, defaultValue: 0.5,
+      flags: ControlFlag.PRIMARY, binding: Binding.KNOB, control: 0, macroRole: MacroRole.MIX, displayRow: 0 }),
+    control({ id: 2, kind: ParamKind.VALUE, name: 'Depth', min: 0, max: 1, defaultValue: Math.fround(0.3),
+      flags: ControlFlag.PRIMARY, binding: Binding.KNOB, control: 1, macroRole: MacroRole.DEPTH, displayRow: 1,
+      knobCurve: KnobCurve.SQUARED }),
+    control({ id: 3, kind: ParamKind.TIME, name: 'Time', min: 100, max: 1000, defaultValue: 300, step: 10,
+      binding: Binding.ENCODER, control: 0, displayRow: 2 }),
+    control({ id: 4, kind: ParamKind.ENUM, name: 'Spread', min: 0, max: 1, defaultValue: 0, step: 1,
+      flags: ControlFlag.ENUM_WRAPS, binding: Binding.ENCODER, control: 1, displayRow: 254,
+      options: [{ display: 'Narrow', label: '' }, { display: 'Wide', label: '' }] }),
+  ],
+  mappings: [
+    mapping(1, 3, 1, 1),
+    mapping(1, 4, 1, 0.5),
+    mapping(2, 1, 1, 1),
+    mapping(3, 1, 2, 1000, { kind: MappingKind.RECIPROCAL }),
+    mapping(3, 3, 3, 1),
+    mapping(3, 4, 3, 1.5, { when: [4, 0] }),
+    mapping(3, 4, 3, 2, { when: [4, 1] }),
+  ],
+  starts: [{ node: 4, id: 6, value: 4 }],
+});
+
+/** Made-up cost of a chain beyond its effects. */
+export const DEMO_CHAIN_OVERHEAD = Object.freeze({ heap: 300, external: 0, defaultCost: 4, maxCost: 4 });
+
+/**
+ * The fake pedal's built-in configuration: both effects on their own and the
+ * chain, with a sound for each at its defaults and two with values.
+ * @type {Configuration}
+ */
+export const DEMO_CONFIGURATION = Object.freeze({
+  format: 1,
+  name: 'Demo',
+  chains: [
+    { kind: 'effect', key: 'demo_delay' },
+    { kind: 'effect', key: 'demo_tremolo' },
+    { kind: 'chain', key: 'demo_chain', chain: DEMO_CHAIN },
+  ],
+  sounds: [
+    { chain: 'demo_delay', name: '', flags: 0, schemaVersion: 1, values: [] },
+    { chain: 'demo_delay', name: 'Slapback', flags: 0, schemaVersion: 1,
+      values: [{ node: 0, id: 1, value: Math.fround(0.3) }, { node: 0, id: 3, value: 120 }] },
+    { chain: 'demo_tremolo', name: '', flags: 0, schemaVersion: 2, values: [] },
+    { chain: 'demo_chain', name: '', flags: 0, schemaVersion: 1, values: [] },
+    { chain: 'demo_chain', name: 'Wide wobble', flags: 0, schemaVersion: 1,
+      values: [{ node: 0, id: 2, value: Math.fround(0.8) }, { node: 0, id: 4, value: 1 }, { node: 3, id: 6, value: 2 }] },
+  ],
+});
+
+/**
+ * The fake pedal's settings, with the IDs, ranges and options of the protocol
+ * document's table. Defaults, steps, display rows, controls and display names
+ * are the fake's own choices; the document does not give them.
+ * @param {boolean} amp Whether to include the amp build's settings
+ * @returns {FakeParam[]}
+ */
+export function demoSettings(amp) {
+  /** @type {FakeParam[]} */
+  const all = [
+    { id: 0, name: 'Tuner reference', displayName: 'Tuner ref', kind: ParamKind.VALUE, min: 420, max: 460, defaultValue: 440, step: 1 },
+    { id: 1, name: 'Metronome level', displayName: 'Click level', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.5, step: 0.05 },
+    { id: 2, name: 'Metronome sound', displayName: 'Click sound', kind: ParamKind.ENUM, min: 0, max: 3, defaultValue: 3, step: 1,
+      options: ['Bass', 'Snare', 'High', 'Click'] },
+    { id: 3, name: 'Bypass type', displayName: 'Bypass', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+      options: ['Pass', 'True'] },
+    { id: 4, name: 'Cab rolloff', displayName: 'Cab rolloff', kind: ParamKind.VALUE, min: 2500, max: 7000, defaultValue: 5000, step: 100 },
+    { id: 5, name: 'Cab presence', displayName: 'Cab presence', kind: ParamKind.VALUE, min: -6, max: 9, defaultValue: 0, step: 0.5 },
+    { id: 6, name: 'Cab level', displayName: 'Cab level', kind: ParamKind.VALUE, min: -12, max: 12, defaultValue: 0, step: 0.5 },
+    { id: 7, name: 'Start On', displayName: 'Start on', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+      options: ['First', 'Last'], binding: Binding.BUTTON, control: 0 },
+    { id: 9, name: 'Expression pedal heel', displayName: 'Exp heel', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
+    { id: 10, name: 'Expression pedal toe', displayName: 'Exp toe', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
+  ];
+  const shown = all.filter((s) => amp || s.id < 4 || s.id > 6);
+  return shown.map((s, row) => ({ ...s, displayRow: row, binding: s.binding ?? Binding.ENCODER, control: s.control ?? 0 }));
+}
+
+/** Made-up figures for LIMITS. */
+export const DEMO_LIMITS = Object.freeze({
+  blockMicros: 1000,
+  warn: 700,
+  refuse: 850,
+  heapFree: 180000,
+  heapReserve: 32768,
+  maxChains: 48,
+  maxSounds: 64,
+  maxValues: 64,
+  maxNodes: 32,
+  maxMappings: 64,
+  maxConfigurationBytes: 65535,
+});

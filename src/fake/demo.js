@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Binding, LogLevel, Mode, NO_EFFECT } from '../link/protocol.js';
+import { Binding, LogLevel, Mode } from '../link/protocol.js';
 import { createMemoryPair } from '../transport/memory.js';
+import { DEMO_CONFIGURATION } from './fake-effects.js';
 import { FakePedal } from './fake-pedal.js';
 
 /**
@@ -29,29 +30,27 @@ export function demoControls(fake) {
      * @param {number} control Knob index from 0
      */
     turnKnob(control) {
-      if (fake.mode !== Mode.EFFECT) return;
-      const param = fake.current()?.type.params.find((p) => p.binding === Binding.KNOB && p.control === control);
+      const inst = fake.current();
+      if (fake.mode !== Mode.PLAYING || fake.soundMenuOpen || !inst) return;
+      const param = inst.nodes[0].params.find((p) => p.binding === Binding.KNOB && p.control === control);
       if (!param) {
         fake.log(LogLevel.INFO, `Demo pedal: knob ${control + 1} does nothing in this effect.`);
         return;
       }
       fake.turnKnob(control, param.min + Math.random() * (param.max - param.min));
     },
-    /** Steps to the next effect, as a footswitch does. */
-    nextEffect() {
-      if (fake.mode === Mode.TUNER || fake.mode === Mode.SETTINGS) return;
-      const n = fake.instances.length;
-      const from = fake.effectIndex === NO_EFFECT ? -1 : fake.effectIndex;
-      fake.selectEffectOnPedal((from + 1) % n);
+    /** Steps to the next sound, as footswitch 1 does. */
+    nextSound() {
+      fake.stepSound(1);
     },
     /** Enters or leaves the tuner. */
     toggleTuner() {
-      fake.setMode(fake.mode === Mode.TUNER ? Mode.EFFECT : Mode.TUNER);
+      fake.setMode(fake.mode === Mode.TUNER ? Mode.PLAYING : Mode.TUNER);
     },
-    /** Opens or closes the preset edit menu, in which the pedal refuses preset writes. */
-    togglePresetMenu() {
-      fake.setPresetMenuOpen(!fake.presetMenuOpen);
-      fake.log(LogLevel.INFO, `Demo pedal: preset edit menu ${fake.presetMenuOpen ? 'open' : 'closed'}.`);
+    /** Opens or closes the sound menu, in which the pedal refuses most requests. */
+    toggleSoundMenu() {
+      fake.setSoundMenuOpen(!fake.soundMenuOpen);
+      fake.log(LogLevel.INFO, `Demo pedal: sound menu ${fake.soundMenuOpen ? 'open' : 'closed'}.`);
     },
   };
 }
@@ -71,13 +70,13 @@ export const demoFirmware = { version: 'v0.0.0' };
 export async function createDemoLink(options = {}) {
   const { app, pedal } = createMemoryPair();
   await pedal.open();
-  const fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version });
-  // A few made-up presets, including one the demo pedal cannot load.
-  fake.presets[0] = { effectKey: 'demo_delay', schemaVersion: 1, name: 'Slapback',
-    entries: [{ node: 0, id: 1, value: Math.fround(0.3) }, { node: 0, id: 3, value: 120 }] };
-  fake.presets[1] = { effectKey: 'demo_chain', schemaVersion: 1, name: 'Wide wobble',
-    entries: [{ node: 0, id: 2, value: Math.fround(0.8) }] };
-  fake.presets[3] = { effectKey: 'demo_retired', schemaVersion: 1, name: 'Old favourite', entries: [] };
+  // The built-in configuration's sounds, and one on an effect the demo pedal
+  // does not have, so it shows as invalid.
+  const sounds = [
+    ...structuredClone(DEMO_CONFIGURATION.sounds),
+    { chain: 'demo_retired', name: 'Old favourite', flags: 0, schemaVersion: 1, values: [] },
+  ];
+  const fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, sounds });
   fake.log(LogLevel.INFO, 'Demo pedal started. Nothing here is real firmware.');
   fake.startTicking(33);
   let n = 0;

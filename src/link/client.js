@@ -10,7 +10,6 @@ import {
 } from './protocol.js';
 
 /** @typedef {import('./messages.js').Message} Message */
-/** @typedef {import('./messages.js').PresetRecord} PresetRecord */
 /** @typedef {import('../transport/transport.js').Transport} Transport */
 /** @typedef {import('../transport/transport.js').CloseReason} CloseReason */
 
@@ -58,13 +57,14 @@ export class ProtocolError extends Error {
 /**
  * Events:
  * - `log` (Message LOG)
- * - `notification` (Message STATE or VALUES_CHANGED that does not answer the
- *   request in flight; `seq` is 0 for a notification proper)
+ * - `notification` (Message STATE, VALUES_CHANGED or SETTINGS that does not
+ *   answer the request in flight; `seq` is 0 for a notification proper)
  * - `pedalError` (Message ERROR with sequence number 0: a frame the pedal could not read)
  * - `frameError` ({ reason, message }: a frame the app could not read)
  * - `unmatched` (Message: a reply that answers no request, for example after a timeout)
+ * - `timeout` ({ type }: a request got no reply in time)
  * - `close` ({ reason, error })
- * @typedef {'log' | 'notification' | 'pedalError' | 'frameError' | 'unmatched' | 'close'} ClientEvent
+ * @typedef {'log' | 'notification' | 'pedalError' | 'frameError' | 'unmatched' | 'timeout' | 'close'} ClientEvent
  */
 
 /**
@@ -76,20 +76,28 @@ export class ProtocolError extends Error {
  * @property {ReturnType<typeof setTimeout>} timer
  */
 
+/** Default reply timeout, as the protocol document suggests. */
+export const DEFAULT_TIMEOUT_MS = 1000;
 /**
- * The request layer. Sends one request at a time (the protocol does not say a
- * pedal accepts more), numbers them 1 to 255 wrapping, matches replies by
+ * Timeout for requests that write flash before replying (SAVE_SOUND and the
+ * last page of PUT_SOUNDS and PUT_CONFIGURATION), as the protocol document says.
+ */
+export const FLASH_WRITE_TIMEOUT_MS = 5000;
+
+/**
+ * The request layer. Sends one request at a time (the pedal handles them one
+ * at a time, in order), numbers them 1 to 255 wrapping, matches replies by
  * sequence number and type, and delivers logs and notifications separately.
  */
 export class PedalClient {
   /**
    * @param {Transport} transport An open or about-to-be-opened transport
-   * @param {{ timeoutMs?: number }} [options] Default reply timeout: 500 ms,
-   *   the app's choice since the protocol gives none
+   * @param {{ timeoutMs?: number }} [options] Default reply timeout:
+   *   DEFAULT_TIMEOUT_MS
    */
   constructor(transport, options = {}) {
     this.transport = transport;
-    this.timeoutMs = options.timeoutMs ?? 500;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.reader = new FrameReader();
     this.lastSeq = 0;
     /** @type {Pending | null} */
@@ -162,6 +170,7 @@ export class PedalClient {
       const timer = setTimeout(() => {
         if (this.pending?.seq === seq) this.pending = null;
         reject(new TimeoutError(msg.type, timeoutMs));
+        this.emit('timeout', { type: msg.type });
       }, timeoutMs);
       this.pending = { seq, type: msg.type, resolve, reject, timer };
       this.transport.write(bytes).catch((err) => {
@@ -221,7 +230,7 @@ export class PedalClient {
 
     if (type === MsgType.LOG) {
       this.emit('log', msg);
-    } else if (type === MsgType.STATE || type === MsgType.VALUES_CHANGED) {
+    } else if (type === MsgType.STATE || type === MsgType.VALUES_CHANGED || type === MsgType.SETTINGS) {
       // Whether or not it answers anything, it says how the pedal is now.
       if (seq !== 0) this.stats.unmatched++;
       this.emit('notification', msg);
@@ -261,12 +270,13 @@ export class PedalClient {
   // ------------------------------------------------------------ requests
 
   /**
-   * Sends HELLO and returns INFO with the features of the pedal's protocol
-   * version. Send it each time the port is opened.
-   * @param {number} [version]
+   * Sends HELLO and returns INFO with whether the app supports the pedal's
+   * protocol version. Send it each time the port is opened.
+   * @param {{ version?: number, timeoutMs?: number }} [options]
    */
-  async hello(version = APP_PROTOCOL_VERSION) {
-    const info = await this.request({ type: MsgType.HELLO, version });
+  async hello(options = {}) {
+    const version = options.version ?? APP_PROTOCOL_VERSION;
+    const info = await this.request({ type: MsgType.HELLO, version }, { timeoutMs: options.timeoutMs });
     this.info = info;
     return { ...info, features: featuresFor(info.protocolVersion) };
   }
@@ -301,7 +311,8 @@ export class PedalClient {
   }
 
   /**
-   * Sets a parameter of node 0 of the current effect. The reply holds the
+   * Sets a parameter of the current effect: node 0, or an inner node whose
+   * parameter is not derived. The reply holds the
    * value the pedal applied, which may be clamped or rounded.
    * @param {number} effectIndex @param {number} node @param {number} id @param {number} value
    */
@@ -319,37 +330,74 @@ export class PedalClient {
     return this.request({ type: MsgType.SET_BYPASS, bypassed });
   }
 
-  /** @param {number} slot */
-  loadPreset(slot) {
-    return this.request({ type: MsgType.LOAD_PRESET, slot });
-  }
-
   /** @param {boolean} on */
   subscribe(on) {
     return this.request({ type: MsgType.SUBSCRIBE, on });
   }
 
-  /** @param {number} slot */
-  getPreset(slot) {
-    return this.request({ type: MsgType.GET_PRESET, slot });
+  /** @param {number} soundIndex */
+  selectSound(soundIndex) {
+    return this.request({ type: MsgType.SELECT_SOUND, soundIndex });
   }
 
-  // The three requests below change or erase something on the pedal. Call
-  // them only in response to an explicit user action with a confirmation that
-  // says what will change; never on load, reconnect or a timer.
+  /** One page of a chain record. See paging.js for the whole record. @param {number} effectIndex @param {number} start */
+  getChainPage(effectIndex, start) {
+    return this.request({ type: MsgType.GET_CHAIN, effectIndex, start });
+  }
+
+  /** One page of the sound list record. @param {number} start */
+  getSoundsPage(start) {
+    return this.request({ type: MsgType.GET_SOUNDS, start });
+  }
+
+  /** One page of the configuration record. @param {number} start */
+  getConfigurationPage(start) {
+    return this.request({ type: MsgType.GET_CONFIGURATION, start });
+  }
+
+  getLimits() {
+    return this.request({ type: MsgType.GET_LIMITS });
+  }
+
+  /** @param {number} table 0 effect types, 1 chains @param {number} start */
+  getCostsPage(table, start) {
+    return this.request({ type: MsgType.GET_COSTS, table, start });
+  }
+
+  /** @param {number} start */
+  getSettingsPage(start) {
+    return this.request({ type: MsgType.GET_SETTINGS, start });
+  }
+
+  // The requests below change something stored on the pedal, or erase it.
+  // Call them only in response to an explicit user action, with a
+  // confirmation that says what will change where AGENTS.md asks for one;
+  // never on load, reconnect or a timer.
 
   /**
-   * Replaces a preset slot. Writing takes up to about 100 ms, during which the
-   * pedal passes the signal through dry.
-   * @param {number} slot @param {PresetRecord} record
+   * Sets a setting and applies it at once; the reply is SETTINGS from start 0.
+   * @param {number} id @param {number} value
    */
-  putPreset(slot, record) {
-    return this.request({ type: MsgType.PUT_PRESET, slot, record });
+  setSetting(id, value) {
+    return this.request({ type: MsgType.SET_SETTING, id, value });
   }
 
-  /** Empties a preset slot. @param {number} slot */
-  deletePreset(slot) {
-    return this.request({ type: MsgType.DELETE_PRESET, slot });
+  /** Stores the current values in the current sound, writing flash before replying. */
+  saveSound() {
+    return this.request({ type: MsgType.SAVE_SOUND }, { timeoutMs: FLASH_WRITE_TIMEOUT_MS });
+  }
+
+  /**
+   * One page of PUT_SOUNDS or PUT_CONFIGURATION. The last page waits longer, as
+   * the pedal writes flash before replying. See paging.js for whole uploads.
+   * @param {number} type MsgType.PUT_SOUNDS or MsgType.PUT_CONFIGURATION
+   * @param {number} start @param {number} total @param {Uint8Array} bytes @param {boolean} last
+   */
+  putPage(type, start, total, bytes, last) {
+    if (type !== MsgType.PUT_SOUNDS && type !== MsgType.PUT_CONFIGURATION) {
+      throw new RangeError(`not an upload message: ${typeName(type)}`);
+    }
+    return this.request({ type, start, total, bytes }, last ? { timeoutMs: FLASH_WRITE_TIMEOUT_MS } : {});
   }
 
   /** Restarts the pedal into its bootloader's update mode; the port then goes away. */

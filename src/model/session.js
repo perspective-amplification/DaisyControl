@@ -4,7 +4,7 @@
 
 import { PedalError, TimeoutError } from '../link/client.js';
 import { describeEffect, listEffects } from '../link/paging.js';
-import { ErrorCode, Mode, MsgType, NO_EFFECT, PRESET_SLOTS } from '../link/protocol.js';
+import { ErrorCode, Mode, MsgType, NO_EFFECT } from '../link/protocol.js';
 import { applyValues, buildEffect, paramKey } from './effect.js';
 
 /** @typedef {import('./connection.js').Connection} Connection */
@@ -15,19 +15,19 @@ import { applyValues, buildEffect, paramKey } from './effect.js';
 
 /**
  * What the pedal is doing now, kept up to date while connected: its state
- * (mode, effect, preset slot, flags), the effect list, and the current effect
- * with its values. Built on Connection; no DOM code.
+ * (mode, effect, sound, flags), the effect list, and the current effect with
+ * its values. Built on Connection; no DOM code.
  *
- * - On connecting (and reconnecting) it reads the effect list, subscribes to
- *   notifications (protocol version 3 and later) and reads the current effect.
+ * - On connecting (and reconnecting) to a pedal the app supports, it reads the
+ *   effect list, subscribes to notifications and reads the current effect.
  * - A STATE with a new effect index reads that effect's description.
  *   VALUES_CHANGED for the current effect updates its values; ones that arrive
  *   while the description is being read are applied, in order, once it is read.
  * - Edits go to node 0 only. Each parameter has at most one SET_PARAMETER in
  *   flight, sent at most every `editIntervalMs`; while one is in flight only the
  *   latest wanted value is kept. The pedal's reply is the value shown.
- * - SELECT_EFFECT, SET_BYPASS and LOAD_PRESET are sent only when asked; a
- *   refusal is explained from the pedal's mode.
+ * - SELECT_EFFECT and SET_BYPASS are sent only when asked; a refusal is
+ *   explained from the pedal's mode.
  *
  * Events: `change` ({ what: 'state' | 'effects' | 'effect' | 'loading' | 'live' }),
  * `values` (string[] of changed parameter keys), `message` (string | null: a
@@ -36,7 +36,7 @@ import { applyValues, buildEffect, paramKey } from './effect.js';
  */
 
 /** @type {Record<number, string>} */
-export const MODE_NAMES = { [Mode.EFFECT]: 'Effect', [Mode.PRESET]: 'Preset', [Mode.TUNER]: 'Tuner', [Mode.SETTINGS]: 'Settings' };
+export const MODE_NAMES = { [Mode.PLAYING]: 'Playing', [Mode.TUNER]: 'Tuner', [Mode.SETTINGS]: 'Settings' };
 
 /** @param {number} mode */
 export function modeName(mode) {
@@ -54,10 +54,9 @@ export function explainRefusal(err, mode, action) {
     if (err.code === ErrorCode.BAD_STATE) {
       if (mode === Mode.TUNER) return `The pedal is in tuner mode, so it cannot ${action} now.`;
       if (mode === Mode.SETTINGS) return `The pedal is in its settings, so it cannot ${action} now.`;
-      if (mode === Mode.PRESET && action === 'change this parameter') {
-        return 'The pedal is in preset mode. Parameters can be changed in effect mode.';
-      }
-      return `The pedal cannot ${action} in its current mode (for example while its preset edit menu is open).`;
+      // STATE does not say whether the sound menu is open, so this is a guess
+      // (roadmap, "Protocol document issues").
+      return `The pedal cannot ${action} now. Its sound menu may be open: close it on the pedal and try again.`;
     }
     if (err.code === ErrorCode.NOT_SUPPORTED) return `The pedal cannot ${action}: not supported.`;
     if (err.code === ErrorCode.BAD_PAYLOAD) return `The pedal refused to ${action}: it did not accept the request.`;
@@ -133,16 +132,14 @@ export class PedalSession {
     return this.conn.info?.features ?? null;
   }
 
-  /** Whether parameters can be edited now. */
+  /** Whether parameters can be edited now: playing a valid sound. */
   get canEdit() {
-    return this.live && !!this.features?.editing && this.state?.mode === Mode.EFFECT
-      && !!this.effect && this.loadingIndex === null;
+    return this.canAct && !this.state?.invalidSound && !!this.effect && this.loadingIndex === null;
   }
 
-  /** Whether effect, bypass and preset actions are allowed in the pedal's mode. */
+  /** Whether effect and bypass actions are allowed in the pedal's mode. */
   get canAct() {
-    const mode = this.state?.mode;
-    return this.live && !!this.features?.editing && (mode === Mode.EFFECT || mode === Mode.PRESET);
+    return this.live && !!this.features?.supported && this.state?.mode === Mode.PLAYING;
   }
 
   /** @param {string} state */
@@ -181,7 +178,7 @@ export class PedalSession {
     const features = this.features;
     const token = ++this.loadToken;
     this.message(null);
-    if (!client || !features?.effects) {
+    if (!client || !features?.supported) {
       this.state = null;
       this.effects = null;
       this.effect = null;
@@ -194,8 +191,8 @@ export class PedalSession {
       if (token !== this.loadToken) return;
       this.effects = effects;
       this.changed('effects');
-      // Subscribing replies with STATE; on version 2 there is no SUBSCRIBE.
-      const state = features.editing ? await client.subscribe(true) : await client.getState();
+      // Subscribing replies with STATE.
+      const state = await client.subscribe(true);
       if (token !== this.loadToken) return;
       this.applyState(state, true);
     } catch (err) {
@@ -209,6 +206,9 @@ export class PedalSession {
    * @param {boolean} [forceLoad] Read the effect even if the index is unchanged
    */
   applyState(state, forceLoad = false) {
+    const before = this.state;
+    // A refusal is about where the pedal was; once it moves on, it is stale.
+    if (before && (before.mode !== state.mode || before.soundIndex !== state.soundIndex)) this.message(null);
     this.state = state;
     this.changed('state');
     const target = state.effectIndex;
@@ -360,13 +360,7 @@ export class PedalSession {
     return this.act((c) => c.setBypass(bypassed), bypassed ? 'bypass the effect' : 'turn the effect on');
   }
 
-  /** @param {number} slot From 0 */
-  loadPreset(slot) {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= PRESET_SLOTS) return Promise.resolve(false);
-    return this.act((c) => c.loadPreset(slot), 'load the preset');
-  }
-
-  /** Reads everything again; for pedals without notifications (protocol version 2). */
+  /** Reads everything again. */
   refresh() {
     return this.load();
   }

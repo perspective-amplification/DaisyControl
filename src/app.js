@@ -7,8 +7,6 @@ import { PedalSession } from './model/session.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
-import { PresetStore } from './model/presets.js';
-import { PresetsPanel } from './ui/presets-panel.js';
 import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
@@ -49,23 +47,8 @@ function main() {
     message: el('effect-message'),
     effectSelect: /** @type {HTMLSelectElement} */ (el('effect-select')),
     bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
-    presetSlot: /** @type {HTMLSelectElement} */ (el('preset-slot')),
-    presetLoad: /** @type {HTMLButtonElement} */ (el('preset-load')),
-    refresh: /** @type {HTMLButtonElement} */ (el('effect-refresh')),
     tree: el('effect-tree'),
   }, session);
-  const presets = new PresetStore(conn, session);
-  new PresetsPanel({
-    section: el('presets-section'),
-    note: el('presets-note'),
-    message: el('presets-message'),
-    slots: /** @type {HTMLTableSectionElement} */ (el('preset-slots')),
-    refresh: /** @type {HTMLButtonElement} */ (el('presets-refresh')),
-    backup: /** @type {HTMLButtonElement} */ (el('presets-backup')),
-    restore: /** @type {HTMLButtonElement} */ (el('presets-restore')),
-    file: /** @type {HTMLInputElement} */ (el('presets-file')),
-    restoreArea: el('restore-area'),
-  }, presets, session, conn);
 
   const updater = new Updater(conn, {
     dfu: webUsbDfu,
@@ -176,9 +159,9 @@ function main() {
   });
   el('demo-knob-1').addEventListener('click', () => demo?.turnKnob(0));
   el('demo-knob-2').addEventListener('click', () => demo?.turnKnob(1));
-  el('demo-next').addEventListener('click', () => demo?.nextEffect());
+  el('demo-next').addEventListener('click', () => demo?.nextSound());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
-  el('demo-menu').addEventListener('click', () => demo?.togglePresetMenu());
+  el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());
   panel.disconnect.addEventListener('click', () => { void conn.disconnect(); });
 
   logLevel.value = String(conn.logLevel);

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Mode, NONE_U8, ParamKind, PRESET_SLOTS } from '../link/protocol.js';
+import { Mode, NONE_U8, ParamKind } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
 import { modeName } from '../model/session.js';
 
@@ -19,9 +19,6 @@ import { modeName } from '../model/session.js';
  * @property {HTMLElement} message
  * @property {HTMLSelectElement} effectSelect
  * @property {HTMLButtonElement} bypass
- * @property {HTMLSelectElement} presetSlot
- * @property {HTMLButtonElement} presetLoad
- * @property {HTMLButtonElement} refresh
  * @property {HTMLElement} tree
  */
 
@@ -31,20 +28,24 @@ import { modeName } from '../model/session.js';
  * @returns {string | null}
  */
 export function effectNote(s) {
-  const f = s.features;
   if (!s.live) return 'Not connected: showing what the pedal was last doing.';
-  if (f && !f.editing) {
-    return 'This firmware does not let the app change effects (protocol version 2). Use Refresh to read the pedal again.';
-  }
   const st = s.state;
   if (!st) return null;
   if (st.mode === Mode.TUNER) return 'The pedal is in tuner mode. Effects can be changed again when it leaves the tuner.';
   if (st.mode === Mode.SETTINGS) return 'The pedal is in its settings. Effects can be changed again when it leaves them.';
-  if (st.mode === Mode.PRESET) {
-    const muted = st.presetEmptyOrInvalid ? ' This slot is empty or invalid, so the effect is muted.' : '';
-    return `Preset mode: parameters are shown but not changed here. Choosing an effect leaves preset mode.${muted}`;
+  if (st.invalidSound) {
+    return `Sound ${st.soundIndex + 1} is invalid: its effect is not on the pedal, or it was saved for another version of the effect. The pedal passes the signal through unchanged.`;
   }
   return null;
+}
+
+/**
+ * Where the pedal is: the sound it plays, or the tuner or settings.
+ * @param {import('../link/messages.js').Message} st
+ */
+export function stateSummary(st) {
+  const where = st.mode === Mode.PLAYING ? `Sound ${st.soundIndex + 1} of ${st.soundCount}` : modeName(st.mode);
+  return [where, ...stateFlags(st)].join(', ');
 }
 
 /**
@@ -53,6 +54,7 @@ export function effectNote(s) {
  */
 export function stateFlags(st) {
   const out = [];
+  if (st.edited) out.push('edited, not saved');
   if (st.bypassed) out.push('bypassed');
   if (st.metronome) out.push('metronome on');
   if (st.expressionVolume) out.push('expression pedal controls volume');
@@ -60,8 +62,8 @@ export function stateFlags(st) {
 }
 
 /**
- * The effect section: mode, effect choice, bypass, preset slot, and the
- * current effect's tree of nodes and parameters. Pedal-supplied text is only
+ * The effect section: the pedal's sound and flags, effect choice, bypass, and
+ * the current effect's tree of nodes and parameters. Pedal-supplied text is only
  * ever set with textContent.
  */
 export class EffectPanel {
@@ -77,23 +79,12 @@ export class EffectPanel {
     /** Time parameters to update when their tempo-mode switch changes. @type {Map<string, string[]>} */
     this.dependents = new Map();
 
-    for (let i = 0; i < PRESET_SLOTS; i++) {
-      const o = document.createElement('option');
-      o.value = String(i);
-      o.textContent = `Slot ${i + 1}`;
-      els.presetSlot.append(o);
-    }
-
     els.effectSelect.addEventListener('change', () => {
       void session.selectEffect(Number(els.effectSelect.value));
     });
     els.bypass.addEventListener('click', () => {
       void session.setBypass(!session.state?.bypassed);
     });
-    els.presetLoad.addEventListener('click', () => {
-      void session.loadPreset(Number(els.presetSlot.value));
-    });
-    els.refresh.addEventListener('click', () => { void session.refresh(); });
 
     session.on('change', ({ what }) => {
       if (what === 'effects') this.fillEffects();
@@ -126,25 +117,18 @@ export class EffectPanel {
     const { els } = this;
     els.section.hidden = !s.effects;
     const st = s.state;
-    els.mode.textContent = st
-      ? [`${modeName(st.mode)} mode`, ...stateFlags(st)].join(', ')
-      : '';
+    els.mode.textContent = st ? stateSummary(st) : '';
     if (st) {
       if (st.effectIndex !== NONE_U8) els.effectSelect.value = String(st.effectIndex);
       else els.effectSelect.selectedIndex = -1;
       els.bypass.setAttribute('aria-pressed', st.bypassed ? 'true' : 'false');
-      if (st.mode === Mode.PRESET && st.presetSlot < PRESET_SLOTS) els.presetSlot.value = String(st.presetSlot);
     }
     const note = effectNote(s);
     els.note.textContent = note ?? '';
     els.note.hidden = !note;
-    els.refresh.hidden = !(s.features?.effects && !s.features.editing);
     const act = s.canAct;
     els.effectSelect.disabled = !act;
     els.bypass.disabled = !act;
-    els.presetSlot.disabled = !act;
-    els.presetLoad.disabled = !act;
-    els.refresh.disabled = !s.live;
   }
 
   updateEnabled() {

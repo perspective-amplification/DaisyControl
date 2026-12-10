@@ -1,5 +1,7 @@
 # Preset backup file
 
+> **Withdrawn.** Protocol version 6 replaced presets with sounds, and phase 6a removed presets and this file's code (`src/model/backup.js`) from the app, which no longer reads or writes these files. Phase 6b replaces it with a backup of sounds ([roadmap.md](../../roadmap.md)). The page is kept until then as a record.
+
 DaisyControl's **Back up to file** saves all 16 preset slots of a pedal as one JSON file, and **Restore from file** reads it back. This page defines the file, version 1. The code is `src/model/backup.js`.
 
 ## Example

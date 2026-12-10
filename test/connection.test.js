@@ -38,7 +38,7 @@ function record(conn) {
   return { states, logs };
 }
 
-const fast = { heartbeatMs: 20, timeoutMs: 15 };
+const fast = { heartbeatMs: 20, timeoutMs: 15, helloTimeoutMs: 15 };
 
 test('connects: HELLO, INFO, the chosen log level, then connected', async () => {
   const conn = new Connection({ ...fast, logLevel: LogLevel.DEBUG });
@@ -72,21 +72,22 @@ test('pedal logs buffered before connecting arrive as log entries', async () => 
   await conn.disconnect();
 });
 
-test('an older pedal connects with a message about what is turned off', async () => {
+test('an older pedal connects, with a message to update its firmware', async () => {
   const conn = new Connection(fast);
-  await conn.connect(fakeFactory({ protocolVersion: 3 }).factory, 'demo');
+  await conn.connect(fakeFactory({ protocolVersion: 4 }).factory, 'demo');
   assert.equal(conn.state, 'connected');
-  assert.match(conn.message, /version 3.*preset backup and restore/);
+  assert.match(conn.message, /version 4, and this app needs version 11\. Update the firmware/);
   await conn.disconnect();
 });
 
-test('describeVersion for newer, unknown and older versions', () => {
+test('describeVersion: only the app’s own version is supported', () => {
   const v = (n) => describeVersion({ protocolVersion: n, features: featuresFor(n) });
-  assert.equal(v(4).text, null);
-  assert.equal(v(5).supported, false);
-  assert.match(v(5).text, /newer than this app/);
+  assert.deepEqual(v(11), { supported: true, text: null });
+  assert.equal(v(12).supported, false);
+  assert.match(v(12).text, /newer than this app supports/);
+  assert.equal(v(10).supported, false);
+  assert.match(v(10).text, /Update the firmware/);
   assert.equal(v(0).supported, false);
-  assert.match(v(1).text, /showing effects, editing and live updates, preset backup and restore/);
 });
 
 test('a pedal that never answers: back to disconnected with a reason', async () => {
@@ -236,4 +237,18 @@ test('demo link: connects, and disposing stops the fake pedal', async () => {
 test('explainError', () => {
   assert.match(explainError(new TimeoutError(1, 5)), /did not answer/);
   assert.match(explainError(new Error('boom')), /boom/);
+});
+
+test('a request that times out makes the connection greet the pedal and start again', async () => {
+  const conn = new Connection({ ...fast, heartbeatMs: 0 });
+  const { factory, made } = fakeFactory();
+  await conn.connect(factory, 'demo');
+  const states = [];
+  conn.on('state', (s) => states.push(s.state));
+  made.fake.faults.dropReplies = 1;
+  await assert.rejects(conn.client.getState(), TimeoutError);
+  await settle(30);
+  assert.equal(made.fake.sent.filter((m) => m.type === MsgType.INFO).length, 2, 'HELLO again');
+  assert.deepEqual(states, ['connected'], 'reported connected again, so everything is read again');
+  await conn.disconnect();
 });

@@ -1,8 +1,8 @@
 # DaisyControl
 
-A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, back up and restore presets, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
+A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, manage and back up its sounds, update the firmware, and (later) build effect chains by drag and drop. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, and shows and edits the current effect, manages, backs up and restores presets, and updates the pedal's firmware from the DaisyFX releases (roadmap phase 5; firmware update checked on the stereo build, not yet on the amp build). The chain editor comes next. The app is built phase by phase from the [roadmap](roadmap.md).
+**Status:** early. The page connects to a pedal (or a built-in demo pedal), shows its firmware and log, shows and edits the current effect, and updates the pedal's firmware from the DaisyFX releases (firmware update checked on the stereo build, not yet on the amp build). Roadmap phase 6 is moving the app to protocol version 11: phase 6a has removed presets, which the firmware replaced with sounds, and sounds, chains, settings and configurations follow. The app is built phase by phase from the [roadmap](roadmap.md).
 
 | | |
 | --- | --- |
@@ -16,7 +16,7 @@ A browser app for controlling Daisy Seed guitar effects pedals over USB: show an
 
 | Project | Contents | Tested with this repository |
 |---------|----------|-----------------------------|
-| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | *Not yet tested.* Targets protocol version 4 (DaisyFX v0.4.0 or later). |
+| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | *Not yet tested.* Targets protocol version 11 only (DaisyFX after v0.5.0, at a26baa4); a pedal on another version can still be connected to and updated. |
 | [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform) | Controller board hardware (CERN-OHL-S-2.0) | *Not yet tested.* |
 
 ## Building and running

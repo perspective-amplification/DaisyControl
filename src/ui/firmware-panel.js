@@ -44,7 +44,7 @@ function make(tag, text, className) {
   return e;
 }
 
-const KEEP_NOTE = 'Presets and settings are kept: only the firmware area of the pedal’s memory is written.';
+const KEEP_NOTE = 'Sounds, settings and the stored configuration are kept: only the firmware area of the pedal’s memory is written.';
 
 /**
  * The firmware update and recovery areas of the Firmware section. Everything

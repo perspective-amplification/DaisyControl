@@ -3,26 +3,32 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  decodePedalMessage, decodeRequest, encodePedalMessage, encodeRequest, presetRecordProblems,
-} from '../src/link/messages.js';
-import { MsgType, ParamKind, PresetStatus } from '../src/link/protocol.js';
+import { decodePedalMessage, decodeRequest, encodePedalMessage, encodeRequest } from '../src/link/messages.js';
+import { MsgType, ParamKind } from '../src/link/protocol.js';
 import { DecodeError } from '../src/link/bytes.js';
 
 // Payloads below are written out by hand from the tables in the protocol
-// document, field by field, not produced by the encoder under test.
+// document (DaisyFX docs/protocol.md, version 11), field by field, not
+// produced by the encoder under test.
 const str = (s) => [s.length, ...new TextEncoder().encode(s)];
 const u16 = (v) => [v & 0xff, v >> 8];
+const u32 = (v) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24];
 const F1 = [0x00, 0x00, 0x80, 0x3f]; // 1.0
 const F0 = [0x00, 0x00, 0x00, 0x00]; // 0.0
 const F05 = [0x00, 0x00, 0x00, 0x3f]; // 0.5
 const F400 = [0x00, 0x00, 0xc8, 0x43]; // 400.0
+const F440 = [0x00, 0x00, 0xdc, 0x43]; // 440.0
 const F3 = [0x00, 0x00, 0x40, 0x40]; // 3.0
 const bytes = (...parts) => Uint8Array.from(parts.flat());
+/** A description record: tag, the length of the body, then the body. */
+const record = (tag, ...body) => {
+  const b = body.flat();
+  return [tag, b.length, ...b];
+};
 
 test('request payloads match the document', () => {
   const cases = [
-    [{ type: MsgType.HELLO, version: 4 }, [0x04, 0x00]],
+    [{ type: MsgType.HELLO, version: 11 }, [0x0b, 0x00]],
     [{ type: MsgType.PING, data: Uint8Array.of(9, 8) }, [9, 8]],
     [{ type: MsgType.ENTER_BOOTLOADER }, []],
     [{ type: MsgType.SET_LOG_LEVEL, level: 3 }, [3]],
@@ -30,17 +36,21 @@ test('request payloads match the document', () => {
     [{ type: MsgType.LIST_EFFECTS, start: 5 }, [5]],
     [{ type: MsgType.DESCRIBE_EFFECT, effectIndex: 2, start: 300 }, [2, 0x2c, 0x01]],
     [{ type: MsgType.GET_VALUES, effectIndex: 1, start: 0 }, [1, 0, 0]],
-    [{ type: MsgType.SET_PARAMETER, effectIndex: 2, node: 0, id: 1, value: 1 }, [2, 0, 1, ...F1]],
+    [{ type: MsgType.GET_CHAIN, effectIndex: 4, start: 504 }, [4, 0xf8, 0x01]],
+    [{ type: MsgType.GET_SOUNDS, start: 1000 }, [0xe8, 0x03]],
+    [{ type: MsgType.GET_CONFIGURATION, start: 501 }, [0xf5, 0x01]],
+    [{ type: MsgType.GET_LIMITS }, []],
+    [{ type: MsgType.GET_COSTS, table: 1, start: 7 }, [1, 7]],
+    [{ type: MsgType.GET_SETTINGS, start: 3 }, [3]],
+    [{ type: MsgType.SET_PARAMETER, effectIndex: 2, node: 3, id: 1, value: 1 }, [2, 3, 1, ...F1]],
     [{ type: MsgType.SELECT_EFFECT, effectIndex: 3 }, [3]],
     [{ type: MsgType.SET_BYPASS, bypassed: true }, [1]],
-    [{ type: MsgType.LOAD_PRESET, slot: 15 }, [15]],
     [{ type: MsgType.SUBSCRIBE, on: false }, [0]],
-    [{ type: MsgType.GET_PRESET, slot: 4 }, [4]],
-    [{ type: MsgType.DELETE_PRESET, slot: 4 }, [4]],
-    [
-      { type: MsgType.PUT_PRESET, slot: 2, record: { effectKey: 'demo_delay', schemaVersion: 1, name: 'Hi', entries: [{ node: 0, id: 1, value: 0.5 }] } },
-      [2, ...str('demo_delay'), ...u16(1), ...str('Hi'), 1, 0, 1, ...F05],
-    ],
+    [{ type: MsgType.SELECT_SOUND, soundIndex: 63 }, [63]],
+    [{ type: MsgType.SET_SETTING, id: 0, value: 440 }, [0, ...F440]],
+    [{ type: MsgType.PUT_SOUNDS, start: 504, total: 600, bytes: Uint8Array.of(7, 8, 9) }, [0xf8, 0x01, 0x58, 0x02, 7, 8, 9]],
+    [{ type: MsgType.SAVE_SOUND }, []],
+    [{ type: MsgType.PUT_CONFIGURATION, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0, 0, 1, 0, 1]],
   ];
   for (const [msg, expected] of cases) {
     assert.deepEqual([...encodeRequest(msg)], expected, `encode ${msg.type}`);
@@ -49,43 +59,53 @@ test('request payloads match the document', () => {
   }
 });
 
-test('decodeRequest is strict about length and flag values', () => {
-  assert.throws(() => decodeRequest(MsgType.SELECT_EFFECT, Uint8Array.of()), DecodeError);
-  assert.throws(() => decodeRequest(MsgType.SELECT_EFFECT, Uint8Array.of(1, 2)), DecodeError);
-  assert.throws(() => decodeRequest(MsgType.SET_BYPASS, Uint8Array.of(2)), DecodeError);
-  assert.throws(() => decodeRequest(MsgType.PUT_PRESET, bytes([1], str('a'), u16(1), str(''), [0], [99])), DecodeError);
+test('preset messages and LOAD_PRESET are no longer app messages', () => {
+  for (const type of [0x23, 0x30, 0x31, 0x32]) {
+    assert.throws(() => encodeRequest({ type }), RangeError);
+    assert.throws(() => decodeRequest(type, Uint8Array.of(0)), DecodeError);
+  }
+  assert.throws(() => decodePedalMessage(0xa0, Uint8Array.of(0, 0)), DecodeError);
 });
 
-test('encodeRequest refuses a malformed preset record and out-of-range fields', () => {
-  const rec = { effectKey: 'Bad Key', schemaVersion: 1, name: 'x', entries: [] };
-  assert.throws(() => encodeRequest({ type: MsgType.PUT_PRESET, slot: 0, record: rec }), RangeError);
-  assert.throws(() => encodeRequest({ type: MsgType.SELECT_EFFECT, effectIndex: 256 }), RangeError);
+test('decodeRequest is strict about length, flag values and empty upload pages', () => {
+  assert.throws(() => decodeRequest(MsgType.SELECT_SOUND, Uint8Array.of()), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.SELECT_SOUND, Uint8Array.of(1, 2)), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.SET_BYPASS, Uint8Array.of(2)), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.PUT_SOUNDS, Uint8Array.of(0, 0, 1, 0)), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.SAVE_SOUND, Uint8Array.of(0)), DecodeError);
+});
+
+test('encodeRequest refuses an empty upload page and out-of-range fields', () => {
+  assert.throws(() => encodeRequest({ type: MsgType.PUT_SOUNDS, start: 0, total: 1, bytes: new Uint8Array(0) }), RangeError);
+  assert.throws(() => encodeRequest({ type: MsgType.SELECT_SOUND, soundIndex: 256 }), RangeError);
   assert.throws(() => encodeRequest({ type: MsgType.ACK }), RangeError);
 });
 
 test('INFO, with extra fields at the end ignored', () => {
-  const m = decodePedalMessage(MsgType.INFO, bytes(u16(4), [2, 3], u16(508), str('DaisyFX'), str('v0.4.0-3-g1a2b3c4-dirty'), [0xaa, 0xbb]));
+  const m = decodePedalMessage(MsgType.INFO, bytes(u16(11), [2, 3], u16(508), str('DaisyFX'), str('v0.5.0-2-ga26baa4'), [0xaa, 0xbb]));
   assert.equal(m.name, 'INFO');
-  assert.equal(m.protocolVersion, 4);
+  assert.equal(m.protocolVersion, 11);
   assert.equal(m.platform, 2);
   assert.equal(m.bootloader, 3);
   assert.equal(m.maxPayload, 508);
   assert.equal(m.firmwareName, 'DaisyFX');
-  assert.equal(m.firmwareVersion, 'v0.4.0-3-g1a2b3c4-dirty');
+  assert.equal(m.firmwareVersion, 'v0.5.0-2-ga26baa4');
 });
 
 test('LOG, STATE and ERROR', () => {
   const log = decodePedalMessage(MsgType.LOG, bytes([1], [0x10, 0x27, 0, 0], u16(3), [...new TextEncoder().encode('Hello')]));
   assert.deepEqual({ level: log.level, time: log.time, dropped: log.dropped, text: log.text }, { level: 1, time: 10000, dropped: 3, text: 'Hello' });
 
-  const state = decodePedalMessage(MsgType.STATE, bytes([1, 2, 7, 0b1011]));
-  assert.equal(state.mode, 1);
+  const state = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0b11011, 24]));
+  assert.equal(state.mode, 0);
   assert.equal(state.effectIndex, 2);
-  assert.equal(state.presetSlot, 7);
+  assert.equal(state.soundIndex, 7);
   assert.equal(state.bypassed, true);
-  assert.equal(state.presetEmptyOrInvalid, true);
+  assert.equal(state.invalidSound, true);
   assert.equal(state.metronome, false);
   assert.equal(state.expressionVolume, true);
+  assert.equal(state.edited, true);
+  assert.equal(state.soundCount, 24);
 
   const err = decodePedalMessage(MsgType.ERROR, bytes([6, 0x20]));
   assert.equal(err.code, 6);
@@ -93,30 +113,30 @@ test('LOG, STATE and ERROR', () => {
   assert.equal(err.requestType, 0x20);
 });
 
-test('EFFECT_LIST entries carry their effect index', () => {
+test('EFFECT_LIST entries carry their effect index and the chain flag', () => {
   const m = decodePedalMessage(MsgType.EFFECT_LIST, bytes(
     [5, 3, 2],
     str('delay'), str('Delay'), [0], u16(1),
-    str('sandman'), str('Sandman'), [1], u16(258),
+    str('sandman'), str('Sandman'), [0b11], u16(2),
   ));
   assert.equal(m.total, 5);
   assert.equal(m.start, 3);
-  assert.deepEqual(m.entries.map((e) => [e.index, e.key, e.name, e.compound, e.schemaVersion]), [
-    [3, 'delay', 'Delay', false, 1],
-    [4, 'sandman', 'Sandman', true, 258],
+  assert.deepEqual(m.entries.map((e) => [e.index, e.key, e.name, e.compound, e.chain, e.schemaVersion]), [
+    [3, 'delay', 'Delay', false, false, 1],
+    [4, 'sandman', 'Sandman', true, true, 2],
   ]);
 });
 
-test('EFFECT_DESCRIPTION with node, enum and time records', () => {
+test('EFFECT_DESCRIPTION records carry their length', () => {
   const payload = bytes(
     [1], u16(10), u16(0), [3],
     // node record: node 0, parent 255, primitive, schema 2, key, name
-    [1, 0, 255, 0], u16(2), str('demo'), str('Demo'),
+    record(1, [0, 255, 0], u16(2), str('demo'), str('Demo')),
     // enum parameter: node 0 id 4, flags primary|wraps, row 3, encoder 1, macro subdivision
-    [2, 0, 4, ParamKind.ENUM, 0b0110, 3, 2, 1, 5], F0, F3, F0, F1, F1, str('Sub'), str('E2 Sub'),
-    [2], str('1/4'), str('1/8'),
+    record(2, [0, 4, ParamKind.ENUM, 0b0110, 3, 2, 1, 5], F0, F3, F0, F1, F1, str('Sub'), str('E2 Sub'),
+      [2], str('1/4'), str('1/8')),
     // time parameter: derived, hidden, no binding, mode toggle 5
-    [2, 0, 3, ParamKind.TIME, 0b0001, 255, 0, 255, 0], F0, F400, F400, F400, F1, str('Time'), str('Time'), [5],
+    record(2, [1, 3, ParamKind.TIME, 0b0001, 255, 0, 255, 0], F0, F400, F400, F400, F1, str('Time'), str('Time'), [5]),
   );
   const m = decodePedalMessage(MsgType.EFFECT_DESCRIPTION, payload);
   assert.equal(m.effectIndex, 1);
@@ -133,6 +153,7 @@ test('EFFECT_DESCRIPTION with node, enum and time records', () => {
   assert.equal(en.value, 1);
   assert.equal(en.displayName, 'E2 Sub');
   assert.deepEqual(en.options, ['1/4', '1/8']);
+  assert.equal(time.node, 1);
   assert.equal(time.derived, true);
   assert.equal(time.displayRow, 255);
   assert.equal(time.max, 400);
@@ -142,8 +163,19 @@ test('EFFECT_DESCRIPTION with node, enum and time records', () => {
   assert.deepEqual(encodePedalMessage(m), payload);
 });
 
-test('an unknown record tag cannot be skipped and is an error', () => {
-  assert.throws(() => decodePedalMessage(MsgType.EFFECT_DESCRIPTION, bytes([0], u16(1), u16(0), [1], [9, 0, 0])), /tag 9/);
+test('fields added at the end of a record and records with unknown tags are skipped', () => {
+  const m = decodePedalMessage(MsgType.EFFECT_DESCRIPTION, bytes(
+    [0], u16(3), u16(0), [3],
+    record(1, [0, 255, 0], u16(1), str('a'), str('A'), [0xde, 0xad]),
+    record(9, [1, 2, 3]),
+    record(1, [1, 0, 0], u16(1), str('b'), str('B')),
+  ));
+  assert.equal(m.count, 3, 'count is the records in the message');
+  assert.deepEqual(m.records.map((r) => r.key), ['a', 'b']);
+});
+
+test('a record shorter than its fields is a decode error', () => {
+  assert.throws(() => decodePedalMessage(MsgType.EFFECT_DESCRIPTION, bytes([0], u16(1), u16(0), [1], record(1, [0, 255]))), DecodeError);
 });
 
 test('VALUES and VALUES_CHANGED', () => {
@@ -154,43 +186,70 @@ test('VALUES and VALUES_CHANGED', () => {
   assert.deepEqual(c.entries, [{ node: 0, id: 1, value: 1 }]);
 });
 
-test('PRESET: empty, and invalid returned as stored', () => {
-  const empty = decodePedalMessage(MsgType.PRESET, bytes([3, PresetStatus.EMPTY]));
-  assert.equal(empty.record, null);
-  const invalid = decodePedalMessage(MsgType.PRESET, bytes([4, PresetStatus.INVALID], str('gone'), u16(7), str('Old one'), [1, 0, 2], F05));
-  assert.equal(invalid.status, PresetStatus.INVALID);
-  assert.deepEqual(invalid.record, { effectKey: 'gone', schemaVersion: 7, name: 'Old one', entries: [{ node: 0, id: 2, value: 0.5 }] });
+test('CHAIN, SOUNDS and CONFIGURATION byte pages', () => {
+  const chain = decodePedalMessage(MsgType.CHAIN, bytes([4], u16(700), u16(504), u16(3), [1, 2, 3]));
+  assert.deepEqual([chain.effectIndex, chain.total, chain.start, chain.count, [...chain.bytes]], [4, 700, 504, 3, [1, 2, 3]]);
+  const sounds = decodePedalMessage(MsgType.SOUNDS, bytes(u16(42), u16(2), u16(0), u16(2), [1, 1]));
+  assert.deepEqual([sounds.listVersion, sounds.total, sounds.start, sounds.count, [...sounds.bytes]], [42, 2, 0, 2, [1, 1]]);
+  const cfg = decodePedalMessage(MsgType.CONFIGURATION, bytes([3], u16(1), u16(0), u16(1), [9]));
+  assert.deepEqual([cfg.source, cfg.total, cfg.start, cfg.count, [...cfg.bytes]], [3, 1, 0, 1, [9]]);
+  assert.throws(() => decodePedalMessage(MsgType.SOUNDS, bytes(u16(42), u16(4), u16(0), u16(4), [1, 1])), DecodeError);
+});
+
+test('LIMITS', () => {
+  const m = decodePedalMessage(MsgType.LIMITS, bytes(
+    u16(1000), u16(700), u16(850), u32(123456), u32(32768), [48, 64, 64, 32, 64], u16(65535),
+  ));
+  assert.deepEqual(
+    [m.blockMicros, m.warn, m.refuse, m.heapFree, m.heapReserve, m.maxChains, m.maxSounds, m.maxValues, m.maxNodes, m.maxMappings, m.maxConfigurationBytes],
+    [1000, 700, 850, 123456, 32768, 48, 64, 64, 32, 64, 65535],
+  );
+});
+
+test('COSTS for effect types and for chains', () => {
+  const types = decodePedalMessage(MsgType.COSTS, bytes(
+    [0, 17, 0, 2],
+    str('delay'), [32, 3], u32(512), u32(192000), u16(40), u16(55),
+    str('tuner'), [255, 0], u32(100), u32(0), u16(65535), u16(65535),
+  ));
+  assert.deepEqual([types.table, types.total, types.start, types.count], [0, 17, 0, 2]);
+  assert.deepEqual(types.entries[0], { key: 'delay', limit: 32, used: 3, heap: 512, external: 192000, defaultCost: 40, maxCost: 55 });
+  assert.equal(types.entries[1].limit, 255);
+  const chains = decodePedalMessage(MsgType.COSTS, bytes([1, 22, 21, 1], u32(9000), u32(0), u16(600), u16(640)));
+  assert.deepEqual(chains.entries, [{ heap: 9000, external: 0, defaultCost: 600, maxCost: 640 }]);
+  assert.throws(() => decodePedalMessage(MsgType.COSTS, bytes([2, 0, 0, 0])), /unknown table/);
+});
+
+test('SETTINGS records', () => {
+  const m = decodePedalMessage(MsgType.SETTINGS, bytes(
+    [10, 0, 1],
+    record(2, [0, 0, ParamKind.VALUE, 0, 0, 2, 0, 0], F0, F1, F05, F05, F05, str('Tuner ref'), str('Tuner ref')),
+  ));
+  assert.deepEqual([m.total, m.start, m.count], [10, 0, 1]);
+  assert.equal(m.records[0].name, 'Tuner ref');
+  assert.equal(m.records[0].binding, 2);
 });
 
 test('truncated pedal messages are decode errors', () => {
-  assert.throws(() => decodePedalMessage(MsgType.STATE, bytes([0, 1, 2])), DecodeError);
+  assert.throws(() => decodePedalMessage(MsgType.STATE, bytes([0, 1, 2, 0])), DecodeError);
   assert.throws(() => decodePedalMessage(MsgType.VALUES_CHANGED, bytes([0, 2, 0, 1], F1)), DecodeError);
   assert.throws(() => decodePedalMessage(MsgType.INFO, bytes(u16(4), [1, 1], u16(508), [10], [0x41])), DecodeError);
-  assert.throws(() => decodePedalMessage(0x99, bytes([])), DecodeError);
+  assert.throws(() => decodePedalMessage(0x9f, bytes([])), DecodeError);
 });
 
 test('every pedal message round trips through encode and decode', () => {
-  const rec = { effectKey: 'k', schemaVersion: 1, name: 'n', entries: [{ node: 0, id: 1, value: 0.5 }] };
   const msgs = [
     { type: MsgType.ACK },
     { type: MsgType.PONG, data: Uint8Array.of(1, 2, 3) },
     { type: MsgType.LOG, level: 2, time: 123456, dropped: 0, text: 'ok' },
-    { type: MsgType.STATE, mode: 0, effectIndex: 1, presetSlot: 0, flags: 1 },
-    { type: MsgType.PRESET, slot: 1, status: 1, record: rec },
-    { type: MsgType.ERROR, code: 4, requestType: 0x31 },
+    { type: MsgType.STATE, mode: 0, effectIndex: 1, soundIndex: 3, flags: 1, soundCount: 4 },
+    { type: MsgType.CHAIN, effectIndex: 1, total: 3, start: 0, bytes: Uint8Array.of(1, 2, 3) },
+    { type: MsgType.SOUNDS, listVersion: 9, total: 3, start: 1, bytes: Uint8Array.of(2, 3) },
+    { type: MsgType.CONFIGURATION, source: 1, total: 1, start: 0, bytes: Uint8Array.of(1) },
+    { type: MsgType.ERROR, code: 4, requestType: 0x33 },
   ];
   for (const m of msgs) {
     const back = decodePedalMessage(m.type, encodePedalMessage(m));
     for (const [k, v] of Object.entries(m)) assert.deepEqual(back[k], v, `${m.type} ${k}`);
   }
-});
-
-test('preset record rules', () => {
-  const ok = { effectKey: 'a_1', schemaVersion: 1, name: 'Printable name ~!', entries: [] };
-  assert.deepEqual(presetRecordProblems(ok), []);
-  assert.equal(presetRecordProblems({ ...ok, effectKey: '' }).length, 1);
-  assert.equal(presetRecordProblems({ ...ok, effectKey: 'a'.repeat(16) }).length, 1);
-  assert.equal(presetRecordProblems({ ...ok, name: 'x'.repeat(24) }).length, 1);
-  assert.equal(presetRecordProblems({ ...ok, name: 'tab\there' }).length, 1);
-  assert.equal(presetRecordProblems({ ...ok, entries: new Array(65).fill({ node: 0, id: 1, value: 0 }) }).length, 1);
 });

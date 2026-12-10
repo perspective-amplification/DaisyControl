@@ -15,7 +15,7 @@
 <body>
   <header>
     <h1>DaisyControl</h1>
-    <p>Control app for Daisy Seed effects pedals: choose and edit the pedal’s effect, manage and back up its presets, update its firmware, and see its log.</p>
+    <p>Control app for Daisy Seed effects pedals: choose and edit the pedal’s effect, update its firmware, and see its log.</p>
   </header>
 
   <main>
@@ -35,9 +35,9 @@
         <div class="buttons">
           <button type="button" id="demo-knob-1">Turn knob 1</button>
           <button type="button" id="demo-knob-2">Turn knob 2</button>
-          <button type="button" id="demo-next">Next effect</button>
+          <button type="button" id="demo-next">Next sound</button>
           <button type="button" id="demo-tuner">Tuner on or off</button>
-          <button type="button" id="demo-menu">Preset edit menu open or closed</button>
+          <button type="button" id="demo-menu">Sound menu open or closed</button>
         </div>
       </div>
       <noscript><p>This app needs JavaScript.</p></noscript>
@@ -50,37 +50,11 @@
         <label for="effect-select">Effect</label>
         <select id="effect-select"></select>
         <button type="button" id="bypass" aria-pressed="false">Bypass</button>
-        <label for="preset-slot">Preset</label>
-        <select id="preset-slot"></select>
-        <button type="button" id="preset-load">Load preset</button>
-        <button type="button" id="effect-refresh" hidden>Refresh</button>
       </div>
-      <p class="hint">Loading an empty or invalid preset slot mutes the effect, as on the pedal.</p>
+      <p class="hint">Choosing an effect plays the first sound that uses it.</p>
       <p id="effect-note" class="message" hidden></p>
       <p id="effect-message" class="message problem" role="alert" hidden></p>
       <div id="effect-tree"></div>
-    </section>
-
-    <section aria-labelledby="presets-heading" id="presets-section" hidden>
-      <h2 id="presets-heading">Presets</h2>
-      <p id="presets-note" class="hint"></p>
-      <div class="buttons">
-        <button type="button" id="presets-refresh">Refresh</button>
-        <button type="button" id="presets-backup">Back up to file</button>
-        <button type="button" id="presets-restore">Restore from file…</button>
-        <input type="file" id="presets-file" accept=".json,application/json" hidden aria-label="Preset backup file">
-      </div>
-      <p id="presets-message" class="message problem" role="alert" hidden></p>
-      <div id="restore-area" class="restore" hidden></div>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption class="visually-hidden">Preset slots</caption>
-          <thead>
-            <tr><th scope="col">Slot</th><th scope="col">Name</th><th scope="col">Effect</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
-          </thead>
-          <tbody id="preset-slots"></tbody>
-        </table>
-      </div>
     </section>
 
     <section aria-labelledby="firmware-heading">

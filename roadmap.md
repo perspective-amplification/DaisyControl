@@ -131,17 +131,21 @@ Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware fi
 
 ## Phase 6: protocol version 11
 
-Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops older versions (see [Decisions so far](#decisions-so-far)). Built in the steps below, each with its tests and working in demo mode before the next starts. The preset panel goes in step 6a; until step 6b the page has no way to manage sounds.
+Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops older versions (see [Decisions so far](#decisions-so-far)). Built in the steps below, each with its tests and working in demo mode before the next starts. Presets went in step 6a; until step 6b the page has no way to manage sounds.
 
 ### 6a: link layer and fake pedal
 
-- [ ] `APP_PROTOCOL_VERSION` 11. A pedal on any other version: firmware details, the log and the firmware update stay available; the rest is turned off, with a message saying to update the firmware (older) or the app (newer).
-- [ ] Codec changes: the length byte in each `EFFECT_DESCRIPTION` record (read the known fields, skip the rest, skip records with an unknown tag); the chain flag in `EFFECT_LIST`; the version 6 `STATE` (modes playing, tuner and settings; sound index; flags for bypass, invalid sound, metronome, expression volume and edited; sound count); every message added in versions 5 to 11. Remove the preset messages and `LOAD_PRESET` from the app's side.
-- [ ] Records: decode the chain record (formats 1 and 2) and the sound list and configuration records, and encode the sound list and configuration records, all with the document's limits checked and pedal-supplied text kept as text.
-- [ ] Paging: byte-paged reads for `GET_CHAIN`, `GET_SOUNDS` (starting again from 0 when the list version changes between pages) and `GET_CONFIGURATION`; paged writes for `PUT_SOUNDS` and `PUT_CONFIGURATION`; item-paged reads for `GET_COSTS` and `GET_SETTINGS`.
-- [ ] Timeouts as the document says: 1 s, and 5 s for `SAVE_SOUND` and the last page of `PUT_SOUNDS` and `PUT_CONFIGURATION`; on a timeout, `HELLO` and start again. `HELLO` is resent every 2 s until the first `INFO`, still for up to 10 s after an automatic reconnect.
-- [ ] Fake pedal at version 11, its effects still fictional (`demo_` keys): a configuration of single effects and chains, with `demo_chain` rebuilt as a chain record with fixed values, mappings (one conditional), an editable inner parameter and a starting value; a sound list including an invalid sound; the sound menu as a state that refuses requests; settings, with notifications; limits and costs; configuration upload followed by a simulated restart and fallback. Presets removed.
-- [ ] Tests: frames and payloads written out by hand from the document's tables for each new message and record, paging, and the fake pedal.
+- [x] `APP_PROTOCOL_VERSION` 11. A pedal on any other version: firmware details, the log and the firmware update stay available; the rest is turned off, with a message saying to update the firmware (older) or the app (newer).
+- [x] Codec changes: the length byte in each `EFFECT_DESCRIPTION` record (read the known fields, skip the rest, skip records with an unknown tag); the chain flag in `EFFECT_LIST`; the version 6 `STATE` (modes playing, tuner and settings; sound index; flags for bypass, invalid sound, metronome, expression volume and edited; sound count); every message added in versions 5 to 11. Remove the preset messages and `LOAD_PRESET` from the app's side.
+- [x] Records: decode the chain record (formats 1 and 2) and the sound list and configuration records, and encode the sound list and configuration records, all with the document's limits checked and pedal-supplied text kept as text.
+- [x] Paging: byte-paged reads for `GET_CHAIN`, `GET_SOUNDS` (starting again from 0 when the list version changes between pages) and `GET_CONFIGURATION`; paged writes for `PUT_SOUNDS` and `PUT_CONFIGURATION`; item-paged reads for `GET_COSTS` and `GET_SETTINGS`.
+- [x] Timeouts as the document says: 1 s, and 5 s for `SAVE_SOUND` and the last page of `PUT_SOUNDS` and `PUT_CONFIGURATION`; on a timeout, `HELLO` and start again. `HELLO` is resent every 2 s until the first `INFO`, still for up to 10 s after an automatic reconnect.
+- [x] Fake pedal at version 11, its effects still fictional (`demo_` keys): a configuration of single effects and chains, with `demo_chain` rebuilt as a chain record with fixed values, mappings (one conditional), an editable inner parameter and a starting value; a sound list including an invalid sound; the sound menu as a state that refuses requests; settings, with notifications; limits and costs; configuration upload followed by a simulated restart and fallback. Presets removed.
+- [x] Tests: frames and payloads written out by hand from the document's tables for each new message and record, paging, and the fake pedal.
+- [x] The page follows the version 6 `STATE`: the sound being played and its count, edited and not saved, an invalid sound explained, and effect and bypass enabled only while playing. Effect selection stays (`SELECT_EFFECT` plays the first sound on that effect). Inner parameters stay read-only until 6c. Demo controls step sounds and open the sound menu.
+- [x] Presets removed: the presets panel, model, backup code and their tests, and the preset slot control. [preset-backup.md](docs/design/preset-backup.md) is marked withdrawn.
+
+Checked: `npm test` in Node (173 tests), and the page in demo mode in the browser pane. Not checked against a pedal.
 
 ### 6b: sounds
 
@@ -149,13 +153,12 @@ Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops
 - [ ] Save the current sound (`SAVE_SOUND`), after a confirmation.
 - [ ] Edit the list in the app (rename, reorder, duplicate, delete, add a sound on a chain), then write it whole with `PUT_SOUNDS` after one confirmation listing the changes and saying that audio passes dry while it is written and unsaved edits to the current sound are dropped. Read the list back afterwards.
 - [ ] Back up the list to a versioned JSON file and restore it, checking each sound against the pedal's descriptions as `PUT_SOUNDS` will; sounds on chains the pedal does not have are kept as invalid, as the pedal keeps them. Document the format in `docs/design/` in place of [preset-backup.md](docs/design/preset-backup.md).
-- [ ] Remove the presets panel, model, backup code and their tests.
 
 ### 6c: chains and inner parameters
 
 - [ ] For an effect flagged as a chain, read `GET_CHAIN` and show how it is built: blocks and their settings, effects by key, fixed values, controls, and mappings with their conditions, in plain words.
 - [ ] Edit inner parameters that are not derived (version 9), saying they are not on the pedal's display or knobs and are saved with the sound; starting values appear as their defaults.
-- [ ] The page's mode, flags and allowed actions follow the version 6 `STATE`; `SELECT_EFFECT` is no longer offered, as selecting is by sound.
+- [ ] Decide whether to keep offering `SELECT_EFFECT` once sounds can be selected in 6b. (The page already follows the version 6 `STATE`, since 6a.)
 
 ### 6d: settings
 
@@ -214,6 +217,7 @@ Read at a26baa4 (protocol version 11):
 - `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before writing and warns if it changed; a version check in `PUT_SOUNDS` would close the gap.
 - Tempo mode: still not stated what a time parameter's value means while its mode toggle selects tempo mode, or whether it can be set then. The app shows the toggle's setting beside the time and leaves the time editable.
 - Not stated: the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply. Assumed 0.
+- The chain record's control fields are marked "Time only" and "Enum only", but DaisyFX writes all of them for every control (`core/chain/chain.cpp` at a26baa4). The app reads them for every control, as written, and the document should say so.
 
 Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence number, record lengths in `EFFECT_DESCRIPTION`, the log level after the pedal treats the app as gone, start-up timing, control indices, USB IDs, one request at a time and the timeout. Not checked again: DaisyFX's test page comparing a firmware file's name with `info.name`.
 
@@ -225,4 +229,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 6a: move the link layer and fake pedal to protocol version 11. Propose the detailed plan for 6a before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6b: sounds. Propose the detailed plan for 6b before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.

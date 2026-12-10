@@ -7,11 +7,11 @@ import {
   EffectError, applyValues, bindingPhrases, buildEffect, displayOrder, formatValue, paramKey, routingName,
 } from '../src/model/effect.js';
 import { EffectInstance } from '../src/fake/fake-pedal.js';
-import { DEMO_TYPES } from '../src/fake/fake-effects.js';
+import { DEMO_CONFIGURATION, DEMO_TYPES } from '../src/fake/fake-effects.js';
 import { ParamKind } from '../src/link/protocol.js';
 
 /** Description records of a demo effect, as the fake pedal would send them. */
-const records = (key) => new EffectInstance(DEMO_TYPES, key).descriptionRecords()
+const records = (key) => new EffectInstance(DEMO_TYPES, DEMO_CONFIGURATION.chains.find((e) => e.key === key)).descriptionRecords()
   .map((r) => (r.tag === 2 ? { ...r, derived: (r.flags & 1) !== 0, primary: (r.flags & 2) !== 0, enumWraps: (r.flags & 4) !== 0, encoderReversed: (r.flags & 8) !== 0 } : r));
 
 const node = (n, parent, name = `n${n}`) => ({ tag: 1, node: n, parent, routing: 0, schemaVersion: 1, key: name, name });
@@ -20,17 +20,17 @@ const param = (n, id, extra = {}) => ({
   macroRole: 0, min: 0, max: 1, defaultValue: 0, value: 0, step: 0.01, name: `p${id}`, displayName: `p${id}`, ...extra,
 });
 
-test('builds the nested compound tree in pre-order', () => {
+test('builds the nested chain tree in pre-order', () => {
   const e = buildEffect(2, records('demo_chain'));
   assert.equal(e.index, 2);
   assert.equal(e.root.name, 'Demo Chain');
   assert.equal(routingName(e.root.routing), 'Series');
-  assert.deepEqual(e.root.children.map((c) => c.key), ['demo_tremolo', 'demo_split']);
+  assert.deepEqual(e.root.children.map((c) => c.key), ['demo_tremolo', 'demo_parallel']);
   assert.deepEqual(e.root.children[1].children.map((c) => c.node), [3, 4]);
   assert.equal(routingName(e.root.children[1].routing), 'Parallel');
-  assert.equal(e.params.size, 18);
+  assert.equal(e.params.size, 19);
   assert.equal(e.params.get(paramKey(0, 1)).editable, true);
-  assert.equal(e.params.get(paramKey(3, 1)).editable, false, 'derived child parameter');
+  assert.equal(e.params.get(paramKey(3, 1)).editable, false, 'inner parameter: read-only until phase 6c');
 });
 
 test('rejects malformed descriptions with a plain error', () => {
