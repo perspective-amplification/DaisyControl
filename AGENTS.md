@@ -11,6 +11,7 @@ The interface contract is the control protocol, [docs/protocol.md in DaisyFX](ht
 ## Rules
 
 - Follow the protocol document, not the firmware C++ or DaisyFX's test page (`tools/link-test/`), which are reference material and may lag or lead the document. If the document is unclear or wrong, say so.
+- Until DaisyFX v1.0.0, the first public release, support only the latest protocol version and the latest of the app's own file formats: no compatibility code for older firmware or files, except that a pedal on any version can still be connected to and updated. From v1.0.0 older released versions must keep working. See "Decisions so far" in [roadmap.md](roadmap.md).
 - Protocol changes need coordinating. Make the change in the DaisyFX document first, then update this app, and say which protocol version the app supports. Do not copy the protocol document into this repository. Keep the fake pedal (used by tests) in step with the document.
 - Do not connect to, flash or otherwise operate hardware unless asked, and never as an incidental check. The test suite and development must work without a pedal, using the fake pedal. When asked to use hardware, say what you will send first, and report only checks you actually performed.
 - Messages that change or erase something on the pedal (`PUT_PRESET`, `DELETE_PRESET`, `ENTER_BOOTLOADER`, and any firmware write) must only be sent in response to an explicit user action in the UI, with a confirmation that says what will change. Never send them on page load, reconnect or timer.

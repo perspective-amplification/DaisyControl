@@ -1,31 +1,42 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node, in demo mode and by the owner on the stereo build; the amp build and recovery are still to be checked on hardware. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node, in demo mode and by the owner on the stereo build; the amp build and recovery are still to be checked on hardware. Phases 0 to 5 were built for protocol version 4; phase 6 moves the app to protocol version 11, which replaces presets with sounds. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
 A browser app, hosted on GitHub Pages, that connects to a Daisy pedal over USB serial and lets the user:
 
 - see the current effect, whether a single effect or a chain of effects, and edit every parameter;
-- select effects and presets, and bypass the pedal;
-- back up, restore and manage presets;
+- select sounds, and bypass the pedal;
+- back up, restore and manage the list of sounds;
+- change the pedal's settings;
 - update the firmware without build tools;
-- later, build effect chains by drag and drop and upload them, and choose which controls on the pedal drive which parameters.
+- later, build effect chains by drag and drop and upload them in a configuration, and choose which controls on the pedal drive which parameters.
 
 Targets: Chrome or Edge on Windows first, then Android tablets. Not planned: Apple devices, USB MIDI or DAW control.
 
 ## Dependencies on DaisyFX
 
-The app can only do what the protocol offers. Protocol version 4 (firmware constant `kProtocolVersion`; in DaisyFX release v0.4.0 and described in `docs/protocol.md`) covers connection and logging, bootloader entry, effect list and description, parameter values, editing and notifications, and presets. Phases 1 to 5 below need nothing more.
+The app can only do what the protocol offers. Phases 1 to 5 were built for protocol version 4 (DaisyFX v0.4.0). DaisyFX v0.5.0 has protocol version 11 (firmware constant `kProtocolVersion`), read at a26baa4 (v0.5.0-2-ga26baa4, the same as `origin/main` on 2026-12-10). Since version 4 it has added:
 
-Chains (phases 6 and 7) need new protocol messages and firmware work that are phases 6 and 7 of the DaisyFX roadmap. Change the protocol document in DaisyFX first, then build the app side. Until then the app side can be designed and prototyped against the fake pedal only.
+| Version | Adds |
+| --- | --- |
+| 5 | `GET_CHAIN`; a chain flag in `EFFECT_LIST`; a length byte in each `EFFECT_DESCRIPTION` record; the clarifications this app asked for |
+| 6 | Sounds replace effect and preset modes: `GET_SOUNDS`, `PUT_SOUNDS`, `SELECT_SOUND`, `SAVE_SOUND`; a new `STATE` layout; the preset messages reply `NOT_SUPPORTED` |
+| 7 | `GET_CONFIGURATION`, `PUT_CONFIGURATION`: read and replace the configuration (chains and sounds); the pedal restarts to build it |
+| 8 | `GET_LIMITS`, `GET_COSTS`: what a configuration can hold and what each effect type and chain costs |
+| 9 | A chain's inner parameters that it does not set are editable and saved in sounds |
+| 10 | Chain record format 2: starting values for inner parameters |
+| 11 | Settings: `GET_SETTINGS`, `SET_SETTING`, and a `SETTINGS` notification |
 
-Support protocol versions by feature: connect to any firmware (`HELLO` always gets `INFO`), say clearly when the version is not supported, and turn off only the features the pedal's version lacks (for example presets on version 3).
+That covers everything the chain editor (phase 7) needs from the protocol. New protocol work is still done in the DaisyFX document first, then here.
+
+The app requires protocol version 11 from phase 6 (see [Decisions so far](#decisions-so-far)). It still connects to any firmware (`HELLO` always gets `INFO`), says clearly when the version is not supported, and offers the firmware update, which needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`; everything else is turned off for other versions.
 
 ## Decisions so far
 
 - The app is its own repository, DaisyControl, separate from the firmware and the hardware.
-- Plain HTML, CSS and JavaScript modules with no build step, served as static files. Vendored dependencies only, no CDN. No framework for now; revisit before phase 6 if the chain editor needs one.
+- Plain HTML, CSS and JavaScript modules with no build step, served as static files. Vendored dependencies only, no CDN. No framework for now; revisit before phase 7 if the chain editor needs one.
 - Web Serial is the transport for the control link, behind a small interface so a WebUSB transport can be added if Android needs it. WebUSB (with vendored webdfu) is used for firmware update.
 - Hosted on GitHub Pages (a secure context, needed by both APIs). The test page in DaisyFX stays as a developer tool and is not the app.
 - Firmware is fetched from the DaisyFX Pages site (`firmware/index.json`), never committed here.
@@ -33,7 +44,8 @@ Support protocol versions by feature: connect to any firmware (`HELLO` always ge
 - Licence GPL-3.0-or-later, like DaisyFX.
 - Static checking: source files start with `// @ts-check` and [jsconfig.json](jsconfig.json) lets editors check them from JSDoc. No TypeScript or linter is installed and CI does not run a checker; revisit if type errors start slipping through.
 - The fake pedal's effects are fictional, with keys starting `demo_`, designed to cover every parameter kind and flag in the protocol. They are not copied from DaisyFX, and demo mode says they are not real firmware effects.
-- The request layer keeps one request in flight at a time and times out after 500 ms by default, because the protocol document specifies neither.
+- The request layer keeps one request in flight at a time and times out after 500 ms by default, because the protocol document of version 4 specified neither. Version 5 and later say one request at a time, about 1 s, and 5 s for requests that write flash; phase 6 adopts those.
+- No legacy support before DaisyFX 1.0.0 (decided by the owner on 2026-12-10). Until the firmware reaches v1.0.0, its first public release, no one is using the pedal or the app outside development, so the app supports exactly one protocol version, the latest, and drops older ones rather than switching features by version. The same goes for the app's own file formats (backups, configurations): no migration from earlier formats. From phase 6 the protocol version is 11, and the preset code of phase 4 (version 4 only) is removed. A pedal on another version can still be connected to and updated, since that needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`, whose layouts the protocol keeps fixed. When DaisyFX v1.0.0 is released, record its protocol version (and the app's file format versions at that point) as the oldest the app supports; from then on, compatibility is decided by protocol version, never by the firmware version string, with features turned on by version and older file formats still read.
 
 ## Phase 0: repository and tooling
 
@@ -85,11 +97,10 @@ Checked: 117 tests pass in Node v26.14.0 (`npm test`). The page was checked in C
 - [x] Tests with the fake pedal for each of the above, including notifications arriving while an edit is in flight and while a description is being read. A demo-mode panel simulates the pedal's knobs, footswitch and tuner.
 - [x] Hardware check by the owner: edit single and compound effects, and confirm knob pickup behaves as `docs/protocol.md` describes. Also check that "Knob 1" in the app is the knob the pedal labels K1.
   - Owner, 2026-12-09, stereo build with DaisyFX v0.4.0-1-g8e30c4b: reported that phase 3 works on the pedal. The control numbering remains a question for the protocol document (below), since the document does not define it.
-- [ ] Hardware check by the owner: edit single and compound effects, and confirm knob pickup behaves as `docs/protocol.md` describes.
 
 ## Phase 4: presets
 
-Needs protocol version 4, which DaisyFX v0.4.0 and later have.
+Needs protocol version 4, which only DaisyFX v0.4.0 has: version 6 replaced presets with sounds. Phase 6 removes this code and replaces it with sounds.
 
 Checked: 135 tests pass in Node v26.14.0 (`npm test`). The page was checked in Chrome (the Claude desktop app's browser pane) in demo mode only: the slots were read, including an invalid preset; saving to an empty slot through the dialog, with a name the pedal cannot show refused as typed; a delete refused while the demo pedal's preset edit menu was open, then two deletes; a backup file, and a restore from it that ticked the two changed slots, skipped the same and invalid ones and wrote the two; a file from a newer version refused; Escape cancelling a dialog with nothing sent; no console errors. Not yet checked with a real pedal.
 
@@ -118,25 +129,71 @@ Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware fi
 - [ ] Hardware check by the owner on the amp build.
 - [ ] Hardware check by the owner of recovery (remove all power, then recover from the page).
 
-## Phase 6: chain editor
+## Phase 6: protocol version 11
 
-Depends on DaisyFX phase 6 (chain description format) and the protocol messages that go with it. The owner is driving that work from DaisyFX; this app's part starts once the chain format and messages are in DaisyFX `docs/protocol.md`.
+Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops older versions (see [Decisions so far](#decisions-so-far)). Built in the steps below, each with its tests and working in demo mode before the next starts. The preset panel goes in step 6a; until step 6b the page has no way to manage sounds.
 
-- [ ] Agree the chain model and the protocol messages in DaisyFX first; then add them to the fake pedal.
-- [ ] A chain model in the app with validation: series and parallel groups, nested; effects with fixed and exposed parameters; mappings from controls to parameters, including scale, offset and inversion.
-- [ ] Capacity estimate: total the cost table the pedal reports (instances, external RAM, heap, CPU) and warn or refuse before upload, with the thresholds the firmware reports.
+### 6a: link layer and fake pedal
+
+- [ ] `APP_PROTOCOL_VERSION` 11. A pedal on any other version: firmware details, the log and the firmware update stay available; the rest is turned off, with a message saying to update the firmware (older) or the app (newer).
+- [ ] Codec changes: the length byte in each `EFFECT_DESCRIPTION` record (read the known fields, skip the rest, skip records with an unknown tag); the chain flag in `EFFECT_LIST`; the version 6 `STATE` (modes playing, tuner and settings; sound index; flags for bypass, invalid sound, metronome, expression volume and edited; sound count); every message added in versions 5 to 11. Remove the preset messages and `LOAD_PRESET` from the app's side.
+- [ ] Records: decode the chain record (formats 1 and 2) and the sound list and configuration records, and encode the sound list and configuration records, all with the document's limits checked and pedal-supplied text kept as text.
+- [ ] Paging: byte-paged reads for `GET_CHAIN`, `GET_SOUNDS` (starting again from 0 when the list version changes between pages) and `GET_CONFIGURATION`; paged writes for `PUT_SOUNDS` and `PUT_CONFIGURATION`; item-paged reads for `GET_COSTS` and `GET_SETTINGS`.
+- [ ] Timeouts as the document says: 1 s, and 5 s for `SAVE_SOUND` and the last page of `PUT_SOUNDS` and `PUT_CONFIGURATION`; on a timeout, `HELLO` and start again. `HELLO` is resent every 2 s until the first `INFO`, still for up to 10 s after an automatic reconnect.
+- [ ] Fake pedal at version 11, its effects still fictional (`demo_` keys): a configuration of single effects and chains, with `demo_chain` rebuilt as a chain record with fixed values, mappings (one conditional), an editable inner parameter and a starting value; a sound list including an invalid sound; the sound menu as a state that refuses requests; settings, with notifications; limits and costs; configuration upload followed by a simulated restart and fallback. Presets removed.
+- [ ] Tests: frames and payloads written out by hand from the document's tables for each new message and record, paging, and the fake pedal.
+
+### 6b: sounds
+
+- [ ] Show the list: position, name (or the chain's name), chain, valid or invalid; the current sound and the edited `*`. Select with `SELECT_SOUND`. Read the list on connecting, when `STATE`'s sound count changes and on Refresh; the pedal does not announce a move or save on the pedal that keeps the list's length, and the page says so.
+- [ ] Save the current sound (`SAVE_SOUND`), after a confirmation.
+- [ ] Edit the list in the app (rename, reorder, duplicate, delete, add a sound on a chain), then write it whole with `PUT_SOUNDS` after one confirmation listing the changes and saying that audio passes dry while it is written and unsaved edits to the current sound are dropped. Read the list back afterwards.
+- [ ] Back up the list to a versioned JSON file and restore it, checking each sound against the pedal's descriptions as `PUT_SOUNDS` will; sounds on chains the pedal does not have are kept as invalid, as the pedal keeps them. Document the format in `docs/design/` in place of [preset-backup.md](docs/design/preset-backup.md).
+- [ ] Remove the presets panel, model, backup code and their tests.
+
+### 6c: chains and inner parameters
+
+- [ ] For an effect flagged as a chain, read `GET_CHAIN` and show how it is built: blocks and their settings, effects by key, fixed values, controls, and mappings with their conditions, in plain words.
+- [ ] Edit inner parameters that are not derived (version 9), saying they are not on the pedal's display or knobs and are saved with the sound; starting values appear as their defaults.
+- [ ] The page's mode, flags and allowed actions follow the version 6 `STATE`; `SELECT_EFFECT` is no longer offered, as selecting is by sound.
+
+### 6d: settings
+
+- [ ] A settings panel built from the `SETTINGS` records (so amp-only settings appear only when the pedal lists them), set with `SET_SETTING`, following `SETTINGS` notifications. Explain `BAD_STATE` (the pedal's settings menu or tuner is open) and the heel and toe being at least 0.2 apart.
+
+### 6e: configuration
+
+- [ ] Download the running configuration to a file, and show its source (built-in, stored, or a fallback, with a pointer to the log for why).
+- [ ] Upload a configuration file, after a confirmation saying that it replaces the chains, and the sounds if it has any, and that the pedal restarts; then wait for the pedal to come back and report the source it built.
+- [ ] Show `LIMITS` and `COSTS`: free heap, and each chain's CPU against the warning and refusal thresholds.
+- [ ] Decide the configuration file format (see [Open questions](#open-questions)).
+
+### 6f: finish
+
+- [ ] Update `docs/design/` (architecture, the backup format) and the README.
+- [ ] Check the page in demo mode in Chrome.
+- [ ] Hardware check by the owner on DaisyFX v0.5.0: sounds (select, save, back up, edit the list, restore), an inner parameter, settings, and a configuration downloaded and uploaded again.
+
+## Phase 7: chain editor
+
+The protocol side is in place (versions 5 and 7 to 10); this phase is app work. It builds on phase 6's chain record and configuration code.
+
+- [ ] A chain model in the app with validation, following the chain record: series and parallel blocks, nested; effects by type key; fixed values, controls and mappings (linear and reciprocal, scale, offset, conditions); starting values; the record limits from `LIMITS`. An edit that renumbers nodes bumps the chain's schema version or rewrites its sounds' node numbers.
+- [ ] Capacity estimate from `COSTS`: each effect type's pool limit, heap and external RAM for the whole configuration, and CPU for each chain alone, warning at and refusing over the pedal's thresholds before upload.
 - [ ] A drag and drop editor that works with mouse and touch, keyboard operable, with undo and redo.
-- [ ] Upload, validation errors from the pedal shown clearly, and reading back and showing the chains already stored.
-- [ ] Save and load chains as files; keep factory chains readable as examples.
+- [ ] Upload with the configuration (`PUT_CONFIGURATION`), the pedal's refusals and its log shown clearly, and the fallback reported if it cannot build the result.
+- [ ] Save and load chains and configurations as files; the built-in configuration, read from a pedal, as the starting point and as examples.
 - [ ] Decide if a framework or library is needed for the editor; if so, vendor it and record the licence.
 
-## Phase 7: control mapping on the pedal
+## Phase 8: control mapping on the pedal
 
-- [ ] A picture of the pedal's controls (6 knobs, 2 encoders with buttons, 4 footswitches, expression input), driven by the board's control indices.
+A chain's controls already carry their binding (knob, encoder, button), control index, knob curve, macro role and display row in the chain record, so this needs no new messages for those.
+
+- [ ] A picture of the pedal's controls (6 knobs, 2 encoders with buttons, 4 footswitches, expression input), driven by the control indices.
 - [ ] Propose a mapping for a chain from the macro roles (Mix, Depth, Rate, Feedback, Subdivision on knobs 1 to 5), let the user drag parameters onto controls, and show the deeper parameters that only the app reaches.
-- [ ] Upload the mapping with the chain; needs the matching firmware messages.
+- [ ] Footswitches and the expression input are not bindings in the chain record; check in DaisyFX whether a chain should be able to use them before building that part.
 
-## Phase 8: Android tablets and offline use
+## Phase 9: Android tablets and offline use
 
 - [ ] Test wired Web Serial on the target tablet; add a WebUSB transport behind the transport interface if it does not work.
 - [ ] Touch-sized controls and layouts for a tablet.
@@ -145,24 +202,27 @@ Depends on DaisyFX phase 6 (chain description format) and the protocol messages 
 
 ## Protocol document issues
 
-Points in DaisyFX `docs/protocol.md` (read at v0.4.0-1-g8e30c4b; rechecked at 47f5664, which changed only the version header) to resolve there, not here. Until then the app takes the assumption given.
+Points in DaisyFX `docs/protocol.md` to resolve there, not here. Until then the app takes the assumption given.
 
-- The list of replies that carry the request's sequence number omits `PRESET`. Assumed: it carries it.
-- Node and parameter records in `EFFECT_DESCRIPTION` have no length, so a field added to a record later breaks older apps (only the last record of a message could grow). Worth settling before the chain messages of phase 6.
-- Not stated: whether the log level set with `SET_LOG_LEVEL` survives the pedal treating the app as gone. Assumed not: the app sends it again after every `HELLO`.
-- Not stated: how soon after its serial port appears a pedal answers `HELLO`. On the owner's stereo build its start-up log ran to about 2.8 s, and a `HELLO` sent as soon as the port appeared was not answered. The app now retries for up to 10 s.
-- Control indices: the document does not say how a parameter's control index relates to the pedal's labels. The app shows index 0 as "Knob 1", which display names such as `K1 Mix` suggest; unverified.
-- Tempo mode: the document says which enum switches a time parameter to tempo mode (option 1), but not what the time value means or whether it can be set while tempo mode is on. The app shows the switch's setting beside the time and leaves the time editable.
-- The pedal's USB vendor and product IDs are not given, so the app cannot filter the browser's port chooser to show only pedals.
-- DaisyFX's test page (`tools/link-test/dfu-update.js`) compares a file's firmware name with `info.name`, but INFO's field is the firmware name (`firmwareName` in this app); worth checking there. This app compares with the INFO firmware name.
-- Not stated: the reply to an out-of-range preset slot (assumed `BAD_PAYLOAD`); whether the pedal accepts a request before answering the previous one (assumed not); the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply; how long an app should wait for a reply.
+Read at a26baa4 (protocol version 11):
+
+- The header says "Protocol version: **9**", but the document describes versions 10 and 11 and the firmware reports 11.
+- The compatibility table lists the versions out of order (9, 10, 11, 8, 7, 6).
+- The list of replies that carry the request's sequence number still includes `PRESET` and omits `SOUNDS`, `CONFIGURATION`, `LIMITS`, `COSTS` and `SETTINGS` (as a reply to `GET_SETTINGS` and `SET_SETTING`). Assumed: every reply carries it.
+- The configuration record is specified only in DaisyFX `docs/design/configurations.md`, and the JSON form of a configuration only at the top of `tools/chains/chainc.py`. The app reads and writes both, so they belong in the protocol document or a document it names. The app follows `configurations.md` meanwhile.
+- `STATE` does not say whether the sound menu is open, so the app can only learn it from a `BAD_STATE` refusal. Assumed: a `BAD_STATE` while playing a valid sound means the sound menu is open, and the page says it may be.
+- `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before writing and warns if it changed; a version check in `PUT_SOUNDS` would close the gap.
+- Tempo mode: still not stated what a time parameter's value means while its mode toggle selects tempo mode, or whether it can be set then. The app shows the toggle's setting beside the time and leaves the time editable.
+- Not stated: the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply. Assumed 0.
+
+Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence number, record lengths in `EFFECT_DESCRIPTION`, the log level after the pedal treats the app as gone, start-up timing, control indices, USB IDs, one request at a time and the timeout. Not checked again: DaisyFX's test page comparing a firmware file's name with `info.name`.
 
 ## Open questions
 
-- How the amp build's specifics (mono FX loop, cab simulator) appear in the app.
-- Whether user chains must survive firmware updates, or may be cleared like presets (decided in DaisyFX).
+- How the amp build's specifics (mono FX loop, cab simulator) appear in the app; the cab simulator's settings are in phase 6d.
+- The configuration file format: DaisyFX's JSON (as `configs/default.json`, with chains written out), which people can read and the chain editor needs, or the binary record, which needs no converter in the app. The JSON form is needed in phase 7 either way.
 - Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
 ## Next task
 
-Phase 6 starts in DaisyFX: the chain format and its protocol messages are agreed and documented there first. When DaisyFX `docs/protocol.md` has them, read it (say which version) and propose a plan for this app's part of phase 6. Meanwhile, the owner's remaining hardware checks of phase 5 (above) are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6a: move the link layer and fake pedal to protocol version 11. Propose the detailed plan for 6a before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
