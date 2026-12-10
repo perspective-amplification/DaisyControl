@@ -185,9 +185,11 @@ Checked: `npm test` in Node (228 tests), and the page in demo mode in the browse
 
 ### 6f: finish
 
-- [ ] Update `docs/design/` (architecture, the backup format) and the README.
-- [ ] Check the page in demo mode in Chrome.
-- [ ] Hardware check by the owner on DaisyFX v0.5.0: sounds (select, save, back up, edit the list, restore), an inner parameter, settings, and a configuration downloaded and uploaded again.
+- [x] Update `docs/design/` (architecture, the backup format) and the README.
+- [x] Check the page in demo mode in Chrome.
+- [ ] Hardware check by the owner on DaisyFX v0.5.0, following [hardware-check.md](docs/hardware-check.md): sounds (select, save, back up, edit the list, restore), a chain and an inner parameter, settings, and a configuration downloaded and uploaded again; with phase 5's open checks (an update on the amp build, and a recovery).
+
+Checked: `npm test` in Node (229 tests, including one that every element the page's code looks up is in `index.html`, once), and the whole page in demo mode in the browser pane (Chromium, as Chrome and Edge are): every section after connecting, playing a chain sound, a knob edit, the tuner turning off sound, settings and configuration actions, and disconnecting; keyboard only (focus visible, a slider moved with the arrow keys, a dialog opened with Enter with Cancel focused and closed with Escape); every visible control named; nothing wider than a 768 px tablet window outside the scrolling tables; no console errors. Not checked against a pedal.
 
 ## Phase 7: chain editor
 
@@ -230,14 +232,16 @@ Read at a26baa4 (protocol version 11):
 - Tempo mode: still not stated what a time parameter's value means while its mode toggle selects tempo mode, or whether it can be set then. The app shows the toggle's setting beside the time and leaves the time editable.
 - Not stated: the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply. Assumed 0.
 - The chain record's control fields are marked "Time only" and "Enum only", but DaisyFX writes all of them for every control (`core/chain/chain.cpp` at a26baa4). The app reads them for every control, as written, and the document should say so.
+- `PUT_CONFIGURATION` says a configuration's sounds replace the pedal's sound list, but `docs/design/configurations.md` says they are used only when the pedal has no stored sound list. The app follows the protocol document and says in its confirmation that the sounds are replaced.
+- `LIMITS` gives the warning and refusal levels for a chain's processor use, but not whether they apply to its cost at defaults or at maximum (`COSTS`). The app marks a chain when either figure reaches a level, and its estimate for a file before upload uses the maximum, as a warning only.
 
 Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence number, record lengths in `EFFECT_DESCRIPTION`, the log level after the pedal treats the app as gone, start-up timing, control indices, USB IDs, one request at a time and the timeout. Not checked again: DaisyFX's test page comparing a firmware file's name with `info.name`.
 
 ## Open questions
 
-- How the amp build's specifics (mono FX loop, cab simulator) appear in the app; the cab simulator's settings are in phase 6d.
+- How the amp build's specifics (mono FX loop, cab simulator) appear in the app; the cab simulator's settings are shown in the Settings section (phase 6d).
 - Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
 ## Next task
 
-Phase 6f: finish. Propose the detailed plan for 6f before starting. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+The owner's hardware check of phase 6 on DaisyFX v0.5.0, following [hardware-check.md](docs/hardware-check.md), with its results recorded under phase 6f; then phase 7, the chain editor. Propose the detailed plan for phase 7 before writing code. Do not connect to a pedal unless the owner asks.
