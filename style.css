@@ -266,6 +266,21 @@ table.slots td,
   vertical-align: middle;
 }
 
+td.problem {
+  color: firebrick;
+}
+
+td .hint {
+  margin-left: 0.25rem;
+}
+
+.draft {
+  margin-block: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-left: 4px solid Highlight;
+  background: color-mix(in srgb, Highlight 8%, transparent);
+}
+
 tr.playing {
   background: color-mix(in srgb, Highlight 12%, transparent);
 }

@@ -810,14 +810,9 @@ export class FakePedal {
 
       case MsgType.SAVE_SOUND: {
         this.requirePlaying();
-        const inst = this.current();
-        if (!inst) throw refuse(ErrorCode.BAD_STATE);
+        if (!this.current()) throw refuse(ErrorCode.BAD_STATE);
         if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
-        const sound = this.sounds[this.soundIndex];
-        sound.values = inst.capture();
-        sound.schemaVersion = inst.schemaVersion;
-        this.listVersion = (this.listVersion + 1) & 0xffff;
-        this.appliedValues = inst.snapshot();
+        this.storeCurrentSound();
         this.reply(seq, MsgType.ACK, {});
         return;
       }
@@ -1212,6 +1207,27 @@ export class FakePedal {
     const n = this.sounds.length;
     const from = this.soundIndex === NO_EFFECT ? 0 : this.soundIndex;
     this.selectSound((from + step + n) % n);
+  }
+
+  /** Stores the current values in the current sound, as SAVE_SOUND and the sound menu's Save do. */
+  storeCurrentSound() {
+    const inst = this.current();
+    if (!inst) return;
+    const sound = this.sounds[this.soundIndex];
+    sound.values = inst.capture();
+    sound.schemaVersion = inst.schemaVersion;
+    this.listVersion = (this.listVersion + 1) & 0xffff;
+    this.appliedValues = inst.snapshot();
+  }
+
+  /**
+   * Saves the current sound from the pedal's sound menu. As on the pedal, the
+   * count stays the same, so no notification says the list changed.
+   */
+  saveOnPedal() {
+    if (this.mode !== Mode.PLAYING || !this.current()) return false;
+    this.storeCurrentSound();
+    return true;
   }
 
   /** @param {number} mode */

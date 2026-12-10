@@ -47,6 +47,14 @@ export function demoControls(fake) {
     toggleTuner() {
       fake.setMode(fake.mode === Mode.TUNER ? Mode.PLAYING : Mode.TUNER);
     },
+    /**
+     * Saves the current sound from the pedal's sound menu: the list changes
+     * but its length does not, so the page is not told.
+     */
+    saveOnPedal() {
+      if (fake.saveOnPedal()) fake.log(LogLevel.INFO, `Demo pedal: sound ${fake.soundIndex + 1} saved on the pedal.`);
+      else fake.log(LogLevel.INFO, 'Demo pedal: nothing to save (tuner, settings or an invalid sound).');
+    },
     /** Opens or closes the sound menu, in which the pedal refuses most requests. */
     toggleSoundMenu() {
       fake.setSoundMenuOpen(!fake.soundMenuOpen);

@@ -4,9 +4,11 @@
 
 import { Connection } from './model/connection.js';
 import { PedalSession } from './model/session.js';
+import { SoundStore } from './model/sounds.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
+import { SoundsPanel } from './ui/sounds-panel.js';
 import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
@@ -45,10 +47,26 @@ function main() {
     mode: el('pedal-mode'),
     note: el('effect-note'),
     message: el('effect-message'),
-    effectSelect: /** @type {HTMLSelectElement} */ (el('effect-select')),
     bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
     tree: el('effect-tree'),
   }, session);
+  const sounds = new SoundStore(conn, session);
+  new SoundsPanel({
+    section: el('sounds-section'),
+    status: el('sounds-status'),
+    message: el('sounds-message'),
+    draft: el('sounds-draft'),
+    draftText: el('sounds-draft-text'),
+    rows: /** @type {HTMLTableSectionElement} */ (el('sound-rows')),
+    save: /** @type {HTMLButtonElement} */ (el('sounds-save')),
+    add: /** @type {HTMLButtonElement} */ (el('sounds-add')),
+    refresh: /** @type {HTMLButtonElement} */ (el('sounds-refresh')),
+    backup: /** @type {HTMLButtonElement} */ (el('sounds-backup')),
+    restore: /** @type {HTMLButtonElement} */ (el('sounds-restore')),
+    file: /** @type {HTMLInputElement} */ (el('sounds-file')),
+    write: /** @type {HTMLButtonElement} */ (el('sounds-write')),
+    discard: /** @type {HTMLButtonElement} */ (el('sounds-discard')),
+  }, sounds, session, conn);
 
   const updater = new Updater(conn, {
     dfu: webUsbDfu,
@@ -162,6 +180,7 @@ function main() {
   el('demo-next').addEventListener('click', () => demo?.nextSound());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
   el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());
+  el('demo-save').addEventListener('click', () => demo?.saveOnPedal());
   panel.disconnect.addEventListener('click', () => { void conn.disconnect(); });
 
   logLevel.value = String(conn.logLevel);

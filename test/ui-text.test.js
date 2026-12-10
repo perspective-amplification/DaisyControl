@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { droppedText, formatPedalTime, levelName } from '../src/ui/log-panel.js';
 import { buttonStates, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
+import { rowStatus } from '../src/ui/sounds-panel.js';
+import { stateSummary } from '../src/ui/effect-panel.js';
 
 test('pedal time formatting', () => {
   assert.equal(formatPedalTime(0), '0:00.000');
@@ -45,4 +47,28 @@ test('firmware rows', () => {
     ['Bootloader', 'Daisy bootloader v6.1 or later'],
     ['Protocol version', '4'],
   ]);
+});
+
+test('sound rows: playing, edited, invalid, new, changed, refused and tempo, as sentences', () => {
+  const effects = [{ index: 0, key: 'demo_delay', name: 'Demo Delay', flags: 0, schemaVersion: 1, chain: false }];
+  const s = (over = {}) => ({ chain: 'demo_delay', name: 'A', flags: 0, schemaVersion: 1, values: [], ...over });
+  const sounds = [s(), s({ name: 'B' })];
+  const ctx = (over = {}) => ({
+    sounds, effects, state: { mode: 0, soundIndex: 0, edited: false }, live: true, problem: null, moved: new Set(), ...over,
+  });
+  assert.deepEqual(rowStatus({ origin: 0, sound: s() }, ctx()), ['Playing.']);
+  assert.deepEqual(rowStatus({ origin: 0, sound: s() }, ctx({ state: { mode: 0, soundIndex: 0, edited: true } })),
+    ['Playing, edited and not saved.']);
+  assert.deepEqual(rowStatus({ origin: 0, sound: s() }, ctx({ live: false })), []);
+  assert.deepEqual(rowStatus({ origin: 1, sound: s({ name: 'B' }) }, ctx()), []);
+  assert.deepEqual(rowStatus({ origin: 1, sound: s({ name: 'C' }) }, ctx()), ['Changed, not yet on the pedal.']);
+  assert.deepEqual(rowStatus({ origin: 1, sound: s({ name: 'B' }) }, ctx({ moved: new Set([1]) })), ['Changed, not yet on the pedal.']);
+  assert.deepEqual(rowStatus({ origin: null, sound: s({ chain: 'demo_gone', flags: 1 }) }, ctx({ problem: 'X.' })), [
+    'Invalid: This pedal has no chain “demo_gone”.', 'New, not yet on the pedal.', 'The pedal would refuse it: X.', 'Uses its own tempo.',
+  ]);
+});
+
+test('state summary: the sound and its count, or the mode', () => {
+  assert.equal(stateSummary({ mode: 0, soundIndex: 2, soundCount: 6, edited: true, bypassed: true }), 'Sound 3 of 6, edited, not saved, bypassed');
+  assert.equal(stateSummary({ mode: 2, soundIndex: 0, soundCount: 6 }), 'Tuner');
 });

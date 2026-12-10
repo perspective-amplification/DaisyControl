@@ -136,7 +136,7 @@ test('a knob turned while an edit is in flight ends with the pedal truth', async
 
 test('chain: editing a control updates the parameters it maps to', async () => {
   const { session, tick } = await setup();
-  await session.selectEffect(2);
+  await session.selectSound(3); // the first sound on demo_chain
   await until(() => session.effect?.index === 2);
   session.setParameter(1, 0.6); // chain Mix maps to both delays' Mix
   await until(() => !session.isPending('0:1'));
@@ -147,7 +147,7 @@ test('chain: editing a control updates the parameters it maps to', async () => {
 
 test('derived parameters cannot be edited', async () => {
   const { session, made } = await setup();
-  await session.selectEffect(2);
+  await session.selectSound(3); // the first sound on demo_chain
   await until(() => session.effect?.index === 2);
   const before = made.fake.sent.length;
   session.setParameter(99, 1);
@@ -161,12 +161,13 @@ test('actions: select and bypass, with refusals explained', async () => {
   assert.equal(await session.setBypass(true), true);
   assert.equal(session.state.bypassed, true);
 
-  assert.equal(await session.selectEffect(1), true); // the first sound on demo_tremolo
+  assert.equal(await session.selectSound(2), true); // on demo_tremolo
   assert.equal(session.state.soundIndex, 2);
   await until(() => session.effect?.index === 1);
+  assert.equal(await session.selectSound(99), false, 'not sent: past the end');
 
   made.fake.setSoundMenuOpen(true);
-  assert.equal(await session.selectEffect(0), false);
+  assert.equal(await session.selectSound(0), false);
   assert.match(messages.at(-1), /sound menu may be open/);
 
   // Once the pedal moves to another sound, the refusal is cleared.
@@ -180,7 +181,7 @@ test('actions: select and bypass, with refusals explained', async () => {
 
 test('refusal messages name the mode', () => {
   const badState = new PedalError(ErrorCode.BAD_STATE, MsgType.SELECT_EFFECT);
-  assert.equal(explainRefusal(badState, Mode.TUNER, 'change the effect'), 'The pedal is in tuner mode, so it cannot change the effect now.');
+  assert.equal(explainRefusal(badState, Mode.TUNER, 'change the sound'), 'The pedal is in tuner mode, so it cannot change the sound now.');
   assert.match(explainRefusal(badState, Mode.PLAYING, 'change this parameter'), /sound menu may be open/);
 });
 

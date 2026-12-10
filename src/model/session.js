@@ -26,7 +26,7 @@ import { applyValues, buildEffect, paramKey } from './effect.js';
  * - Edits go to node 0 only. Each parameter has at most one SET_PARAMETER in
  *   flight, sent at most every `editIntervalMs`; while one is in flight only the
  *   latest wanted value is kept. The pedal's reply is the value shown.
- * - SELECT_EFFECT and SET_BYPASS are sent only when asked; a refusal is
+ * - SELECT_SOUND and SET_BYPASS are sent only when asked; a refusal is
  *   explained from the pedal's mode.
  *
  * Events: `change` ({ what: 'state' | 'effects' | 'effect' | 'loading' | 'live' }),
@@ -350,9 +350,14 @@ export class PedalSession {
     }
   }
 
-  /** @param {number} index */
-  selectEffect(index) {
-    return this.act((c) => c.selectEffect(index), 'change the effect');
+  /**
+   * Plays a sound (SELECT_SOUND). Unsaved edits to the current sound are lost.
+   * @param {number} index Position in the list, from 0
+   */
+  selectSound(index) {
+    const count = this.state?.soundCount ?? 0;
+    if (!Number.isInteger(index) || index < 0 || index >= count) return Promise.resolve(false);
+    return this.act((c) => c.selectSound(index), 'change the sound');
   }
 
   /** @param {boolean} bypassed */

@@ -107,7 +107,7 @@ Checked: 135 tests pass in Node v26.14.0 (`npm test`). The page was checked in C
 - [x] Show all 16 slots with name, effect and status (empty, valid, invalid), reading with `GET_PRESET` on every connection and on Refresh. The pedal does not announce preset changes made on the pedal, so the page says they show after Refresh.
 - [x] Load a preset, rename it, delete it, and save the current effect's values into a slot, each with a confirmation naming the slot and what will be replaced, and saying the pedal passes the signal dry for about 0.1 s. Rename re-reads the slot and writes it back with the new name (the protocol has no rename). Names are checked as typed. Each write is followed by reading the slot back.
 - [x] Back up all slots to a versioned JSON file, keeping invalid presets as stored; restore from one, checking each preset against the pedal's own description of its effect before sending, with a preview to choose slots, one confirmation listing the changes, and a result for each slot (refusals reported and the rest carried on; a lost connection stops the restore).
-- [x] Define and document the backup file format: [docs/design/preset-backup.md](docs/design/preset-backup.md), version 1.
+- [x] Define and document the backup file format: `docs/design/preset-backup.md`, version 1 (removed in phase 6b; it is in the git history).
 - [x] Tests with the fake pedal, including refusal cases (edit menu open, storage failure, invalid preset) and a restore that is interrupted. A demo-mode button opens and closes the demo pedal's preset edit menu.
 - [x] Hardware check by the owner: back up, change, restore, and compare.
   - Owner, 2026-12-09, stereo build with DaisyFX v0.4.0-1-g8e30c4b: reported that phase 4 works on the pedal.
@@ -131,7 +131,7 @@ Checked: 160 tests pass in Node v26.14.0 (`npm test`), using made-up firmware fi
 
 ## Phase 6: protocol version 11
 
-Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops older versions (see [Decisions so far](#decisions-so-far)). Built in the steps below, each with its tests and working in demo mode before the next starts. Presets went in step 6a; until step 6b the page has no way to manage sounds.
+Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops older versions (see [Decisions so far](#decisions-so-far)). Built in the steps below, each with its tests and working in demo mode before the next starts. Presets went in step 6a, and sounds replaced them in step 6b.
 
 ### 6a: link layer and fake pedal
 
@@ -143,22 +143,25 @@ Moves the app to DaisyFX v0.5.0 (protocol version 11, read at a26baa4) and drops
 - [x] Fake pedal at version 11, its effects still fictional (`demo_` keys): a configuration of single effects and chains, with `demo_chain` rebuilt as a chain record with fixed values, mappings (one conditional), an editable inner parameter and a starting value; a sound list including an invalid sound; the sound menu as a state that refuses requests; settings, with notifications; limits and costs; configuration upload followed by a simulated restart and fallback. Presets removed.
 - [x] Tests: frames and payloads written out by hand from the document's tables for each new message and record, paging, and the fake pedal.
 - [x] The page follows the version 6 `STATE`: the sound being played and its count, edited and not saved, an invalid sound explained, and effect and bypass enabled only while playing. Effect selection stays (`SELECT_EFFECT` plays the first sound on that effect). Inner parameters stay read-only until 6c. Demo controls step sounds and open the sound menu.
-- [x] Presets removed: the presets panel, model, backup code and their tests, and the preset slot control. [preset-backup.md](docs/design/preset-backup.md) is marked withdrawn.
+- [x] Presets removed: the presets panel, model, backup code and their tests, and the preset slot control. `preset-backup.md` was marked withdrawn, and removed in 6b.
 
 Checked: `npm test` in Node (173 tests), and the page in demo mode in the browser pane. Not checked against a pedal.
 
 ### 6b: sounds
 
-- [ ] Show the list: position, name (or the chain's name), chain, valid or invalid; the current sound and the edited `*`. Select with `SELECT_SOUND`. Read the list on connecting, when `STATE`'s sound count changes and on Refresh; the pedal does not announce a move or save on the pedal that keeps the list's length, and the page says so.
-- [ ] Save the current sound (`SAVE_SOUND`), after a confirmation.
-- [ ] Edit the list in the app (rename, reorder, duplicate, delete, add a sound on a chain), then write it whole with `PUT_SOUNDS` after one confirmation listing the changes and saying that audio passes dry while it is written and unsaved edits to the current sound are dropped. Read the list back afterwards.
-- [ ] Back up the list to a versioned JSON file and restore it, checking each sound against the pedal's descriptions as `PUT_SOUNDS` will; sounds on chains the pedal does not have are kept as invalid, as the pedal keeps them. Document the format in `docs/design/` in place of [preset-backup.md](docs/design/preset-backup.md).
+- [x] Show the list: position, name (or the chain's name), chain, valid or invalid; the current sound and the edited `*`. Select with `SELECT_SOUND`. Read the list on connecting, when `STATE`'s sound count changes and on Refresh; the pedal does not announce a move or save on the pedal that keeps the list's length, and the page says so.
+- [x] Save the current sound (`SAVE_SOUND`), after a confirmation.
+- [x] Edit the list in the app (rename, reorder, duplicate, delete, add a sound on a chain), then write it whole with `PUT_SOUNDS` after one confirmation listing the changes and saying that audio passes dry while it is written and unsaved edits to the current sound are dropped. Read the list back afterwards.
+- [x] Back up the list to a versioned JSON file and restore it, checking each sound against the pedal's descriptions as `PUT_SOUNDS` will; sounds on chains the pedal does not have are kept as invalid, as the pedal keeps them. The format is documented in [sound-backup.md](docs/design/sound-backup.md), in place of `preset-backup.md`.
+- [x] The effect selector is gone: sounds are selected instead, and a chain with no sound gets one through Add sound. `SELECT_EFFECT` stays in the link layer but the page does not send it.
+- [x] Playing another sound while the current one has unsaved edits asks first. A restore goes into the draft, so it is checked and confirmed like any other change.
+
+Checked: `npm test` in Node (193 tests), and the page in demo mode in the browser pane: playing, the unsaved-edits question, rename, move, add, delete, writing with the list changed on the pedal meanwhile, restoring a file with a sound the pedal would refuse, the tuner turning actions off, and the save confirmation. The backup download was not clicked in the browser; the file it makes is checked in Node. Not checked against a pedal.
 
 ### 6c: chains and inner parameters
 
 - [ ] For an effect flagged as a chain, read `GET_CHAIN` and show how it is built: blocks and their settings, effects by key, fixed values, controls, and mappings with their conditions, in plain words.
 - [ ] Edit inner parameters that are not derived (version 9), saying they are not on the pedal's display or knobs and are saved with the sound; starting values appear as their defaults.
-- [ ] Decide whether to keep offering `SELECT_EFFECT` once sounds can be selected in 6b. (The page already follows the version 6 `STATE`, since 6a.)
 
 ### 6d: settings
 
@@ -214,7 +217,7 @@ Read at a26baa4 (protocol version 11):
 - The list of replies that carry the request's sequence number still includes `PRESET` and omits `SOUNDS`, `CONFIGURATION`, `LIMITS`, `COSTS` and `SETTINGS` (as a reply to `GET_SETTINGS` and `SET_SETTING`). Assumed: every reply carries it.
 - The configuration record is specified only in DaisyFX `docs/design/configurations.md`, and the JSON form of a configuration only at the top of `tools/chains/chainc.py`. The app reads and writes both, so they belong in the protocol document or a document it names. The app follows `configurations.md` meanwhile.
 - `STATE` does not say whether the sound menu is open, so the app can only learn it from a `BAD_STATE` refusal. Assumed: a `BAD_STATE` while playing a valid sound means the sound menu is open, and the page says it may be.
-- `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before writing and warns if it changed; a version check in `PUT_SOUNDS` would close the gap.
+- `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before asking for confirmation and warns if it changed; a change after that, during the confirmation, is still lost. A version check in `PUT_SOUNDS` would close the gap.
 - Tempo mode: still not stated what a time parameter's value means while its mode toggle selects tempo mode, or whether it can be set then. The app shows the toggle's setting beside the time and leaves the time editable.
 - Not stated: the sequence number of further `VALUES_CHANGED` messages when the values do not fit in one reply. Assumed 0.
 - The chain record's control fields are marked "Time only" and "Enum only", but DaisyFX writes all of them for every control (`core/chain/chain.cpp` at a26baa4). The app reads them for every control, as written, and the document should say so.
@@ -229,4 +232,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 6b: sounds. Propose the detailed plan for 6b before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6c: chains and inner parameters. Propose the detailed plan for 6c before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.

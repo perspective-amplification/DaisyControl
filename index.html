@@ -15,7 +15,7 @@
 <body>
   <header>
     <h1>DaisyControl</h1>
-    <p>Control app for Daisy Seed effects pedals: choose and edit the pedal’s effect, update its firmware, and see its log.</p>
+    <p>Control app for Daisy Seed effects pedals: choose, edit, organise and back up the pedal’s sounds, update its firmware, and see its log.</p>
   </header>
 
   <main>
@@ -38,20 +38,49 @@
           <button type="button" id="demo-next">Next sound</button>
           <button type="button" id="demo-tuner">Tuner on or off</button>
           <button type="button" id="demo-menu">Sound menu open or closed</button>
+          <button type="button" id="demo-save">Save on the pedal</button>
         </div>
       </div>
       <noscript><p>This app needs JavaScript.</p></noscript>
+    </section>
+
+    <section aria-labelledby="sounds-heading" id="sounds-section" hidden>
+      <h2 id="sounds-heading">Sounds</h2>
+      <p class="hint">The pedal does not say when a sound is saved or moved on the pedal itself; use Refresh after doing that.</p>
+      <div class="buttons">
+        <button type="button" id="sounds-save">Save current sound…</button>
+        <button type="button" id="sounds-add">Add sound…</button>
+        <button type="button" id="sounds-refresh">Refresh</button>
+        <button type="button" id="sounds-backup">Back up to file</button>
+        <button type="button" id="sounds-restore">Restore from file…</button>
+        <input type="file" id="sounds-file" accept=".json,application/json" hidden aria-label="Sound backup file">
+      </div>
+      <p id="sounds-status" role="status"></p>
+      <div id="sounds-draft" class="draft" hidden>
+        <p id="sounds-draft-text"></p>
+        <div class="buttons">
+          <button type="button" id="sounds-write">Write changes…</button>
+          <button type="button" id="sounds-discard">Discard changes</button>
+        </div>
+      </div>
+      <p id="sounds-message" class="message problem" role="alert" hidden></p>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption class="visually-hidden">Sounds</caption>
+          <thead>
+            <tr><th scope="col">Position</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody id="sound-rows"></tbody>
+        </table>
+      </div>
     </section>
 
     <section aria-labelledby="effect-heading" id="effect-section" hidden>
       <h2 id="effect-heading">Effect</h2>
       <p id="pedal-mode"></p>
       <div class="effect-controls">
-        <label for="effect-select">Effect</label>
-        <select id="effect-select"></select>
         <button type="button" id="bypass" aria-pressed="false">Bypass</button>
       </div>
-      <p class="hint">Choosing an effect plays the first sound that uses it.</p>
       <p id="effect-note" class="message" hidden></p>
       <p id="effect-message" class="message problem" role="alert" hidden></p>
       <div id="effect-tree"></div>

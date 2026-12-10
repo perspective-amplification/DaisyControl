@@ -10,6 +10,9 @@
  * @property {string} confirmLabel
  * @property {{ label: string, value: string, problem: (value: string) => string | null }} [input]
  *   A text field to fill in; Confirm is disabled while it has a problem
+ * @property {{ label: string, options: { value: string, label: string }[] }} [choice]
+ *   A list to choose from; its value is returned
+ * @property {boolean} [noConfirm] Show only a Close button (for information)
  */
 
 /**
@@ -61,17 +64,33 @@ export function askConfirm(options) {
     label.append(' ', field);
     dialog.append(label, problem);
   }
+  /** @type {HTMLSelectElement | null} */
+  let select = null;
+  if (options.choice) {
+    const label = document.createElement('label');
+    label.textContent = options.choice.label;
+    select = document.createElement('select');
+    for (const o of options.choice.options) {
+      const option = document.createElement('option');
+      option.value = o.value;
+      option.textContent = o.label;
+      select.append(option);
+    }
+    label.append(' ', select);
+    dialog.append(label);
+  }
 
   const buttons = document.createElement('div');
   buttons.className = 'buttons';
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.textContent = 'Cancel';
+  cancel.textContent = options.noConfirm ? 'Close' : 'Cancel';
   const confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.className = 'confirm-action';
   confirm.textContent = options.confirmLabel;
-  buttons.append(cancel, confirm);
+  buttons.append(cancel);
+  if (!options.noConfirm) buttons.append(confirm);
   dialog.append(buttons);
 
   const check = () => {
@@ -99,7 +118,7 @@ export function askConfirm(options) {
     cancel.addEventListener('click', () => finish(null));
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     confirm.addEventListener('click', () => {
-      if (check()) finish({ value: field?.value ?? '' });
+      if (check()) finish({ value: select?.value ?? field?.value ?? '' });
     });
     field?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && check()) {

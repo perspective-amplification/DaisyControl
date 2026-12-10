@@ -17,7 +17,6 @@ import { modeName } from '../model/session.js';
  * @property {HTMLElement} mode
  * @property {HTMLElement} note
  * @property {HTMLElement} message
- * @property {HTMLSelectElement} effectSelect
  * @property {HTMLButtonElement} bypass
  * @property {HTMLElement} tree
  */
@@ -62,7 +61,7 @@ export function stateFlags(st) {
 }
 
 /**
- * The effect section: the pedal's sound and flags, effect choice, bypass, and
+ * The effect section: the pedal's sound and flags, bypass, and
  * the current effect's tree of nodes and parameters. Pedal-supplied text is only
  * ever set with textContent.
  */
@@ -79,15 +78,11 @@ export class EffectPanel {
     /** Time parameters to update when their tempo-mode switch changes. @type {Map<string, string[]>} */
     this.dependents = new Map();
 
-    els.effectSelect.addEventListener('change', () => {
-      void session.selectEffect(Number(els.effectSelect.value));
-    });
     els.bypass.addEventListener('click', () => {
       void session.setBypass(!session.state?.bypassed);
     });
 
     session.on('change', ({ what }) => {
-      if (what === 'effects') this.fillEffects();
       if (what === 'effect') this.buildTree();
       if (what === 'loading') this.showLoading();
       this.updateBar();
@@ -101,34 +96,17 @@ export class EffectPanel {
     this.updateBar();
   }
 
-  fillEffects() {
-    const sel = this.els.effectSelect;
-    sel.replaceChildren();
-    for (const e of this.session.effects ?? []) {
-      const o = document.createElement('option');
-      o.value = String(e.index);
-      o.textContent = `${e.index + 1}. ${e.name}`;
-      sel.append(o);
-    }
-  }
-
   updateBar() {
     const s = this.session;
     const { els } = this;
     els.section.hidden = !s.effects;
     const st = s.state;
     els.mode.textContent = st ? stateSummary(st) : '';
-    if (st) {
-      if (st.effectIndex !== NONE_U8) els.effectSelect.value = String(st.effectIndex);
-      else els.effectSelect.selectedIndex = -1;
-      els.bypass.setAttribute('aria-pressed', st.bypassed ? 'true' : 'false');
-    }
+    if (st) els.bypass.setAttribute('aria-pressed', st.bypassed ? 'true' : 'false');
     const note = effectNote(s);
     els.note.textContent = note ?? '';
     els.note.hidden = !note;
-    const act = s.canAct;
-    els.effectSelect.disabled = !act;
-    els.bypass.disabled = !act;
+    els.bypass.disabled = !s.canAct;
   }
 
   updateEnabled() {
