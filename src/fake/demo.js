@@ -81,6 +81,14 @@ export function demoControls(fake) {
       if (fake.mode === Mode.SETTINGS) pending = { id: 0, value };
       else fake.changeSettingOnPedal(0, value);
     },
+    /**
+     * Makes the pedal's next startup fail to build its newest stored
+     * configuration, so it falls back to the one stored before.
+     */
+    failNextBuild() {
+      fake.faults.nextBuildFails = true;
+      fake.log(LogLevel.INFO, 'Demo pedal: the next startup will not be able to build the newest configuration.');
+    },
     /** Opens or closes the sound menu, in which the pedal refuses most requests. */
     toggleSoundMenu() {
       fake.setSoundMenuOpen(!fake.soundMenuOpen);
@@ -96,34 +104,43 @@ export function demoControls(fake) {
 export const demoFirmware = { version: 'v0.0.0' };
 
 /**
- * Makes a link to a new fake pedal. The pedal checks for changes every 33 ms,
- * as a real one does, and writes a demo log message every few seconds.
- * @param {{ logEveryMs?: number }} [options]
+ * Makes a link to a new fake pedal, or a new link to one that restarted (its
+ * port came back, with what it stored kept). The pedal checks for changes
+ * every 33 ms, as a real one does, and writes a demo log message every few
+ * seconds.
+ * @param {{ logEveryMs?: number, fake?: FakePedal }} [options]
  * @returns {Promise<import('../model/connection.js').Link & { fake: FakePedal }>}
  */
 export async function createDemoLink(options = {}) {
   const { app, pedal } = createMemoryPair();
   await pedal.open();
-  // The built-in configuration's sounds, and one on an effect the demo pedal
-  // does not have, so it shows as invalid.
-  const sounds = [
-    ...structuredClone(DEMO_CONFIGURATION.sounds),
-    { chain: 'demo_retired', name: 'Old favourite', flags: 0, schemaVersion: 1, values: [] },
-  ];
-  const fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, sounds });
-  fake.log(LogLevel.INFO, 'Demo pedal started. Nothing here is real firmware.');
+  let fake = options.fake;
+  if (fake) {
+    fake.attach(pedal);
+    fake.firmwareVersion = demoFirmware.version;
+  } else {
+    // The built-in configuration's sounds, and one on an effect the demo pedal
+    // does not have, so it shows as invalid.
+    const sounds = [
+      ...structuredClone(DEMO_CONFIGURATION.sounds),
+      { chain: 'demo_retired', name: 'Old favourite', flags: 0, schemaVersion: 1, values: [] },
+    ];
+    fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, sounds });
+    fake.log(LogLevel.INFO, 'Demo pedal started. Nothing here is real firmware.');
+  }
+  const pedalFake = fake;
   fake.startTicking(33);
   let n = 0;
   const timer = setInterval(() => {
     const [level, text] = DEMO_LOGS[n++ % DEMO_LOGS.length];
-    fake.log(/** @type {number} */ (level), /** @type {string} */ (text));
+    pedalFake.log(/** @type {number} */ (level), /** @type {string} */ (text));
   }, options.logEveryMs ?? 4000);
   return {
     transport: app,
     fake,
     dispose() {
       clearInterval(timer);
-      fake.stopTicking();
+      pedalFake.stopTicking();
       void pedal.close();
     },
   };

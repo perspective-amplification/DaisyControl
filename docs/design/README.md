@@ -1,11 +1,12 @@
 # DaisyControl design
 
-This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code (protocol version 11), the connection, and the page for connecting, showing and editing the current effect (with a chain's inner parameters and how it is built), playing, saving, organising and backing up sounds, changing settings, updating firmware, and the log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
+This folder records how the app works **now**. Proposals stay in [roadmap.md](../../roadmap.md) and are not described here as implemented. At present the protocol code (protocol version 11), the connection, and the page for connecting, showing and editing the current effect (with a chain's inner parameters and how it is built), playing, saving, organising and backing up sounds, changing settings, downloading and uploading the configuration, updating firmware, and the log are built. This page holds the fixed constraints the design starts from; add a page here when a part of the app is built.
 
 | Page | Contents |
 | --- | --- |
-| [architecture.md](architecture.md) | Folder layout, the transport interface, the request layer, the connection, effects and editing, sounds, firmware update, and the fake pedal |
+| [architecture.md](architecture.md) | Folder layout, the transport interface, the request layer, the connection, effects and editing, settings, configuration, sounds, firmware update, and the fake pedal |
 | [sound-backup.md](sound-backup.md) | The sound backup file format, version 1 |
+| [configuration-file.md](configuration-file.md) | The configuration file: the configuration record, and the checks before upload |
 
 ## Interface contract
 

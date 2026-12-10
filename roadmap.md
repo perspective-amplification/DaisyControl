@@ -46,6 +46,7 @@ The app requires protocol version 11 from phase 6 (see [Decisions so far](#decis
 - The fake pedal's effects are fictional, with keys starting `demo_`, designed to cover every parameter kind and flag in the protocol. They are not copied from DaisyFX, and demo mode says they are not real firmware effects.
 - The request layer keeps one request in flight at a time and times out after 500 ms by default, because the protocol document of version 4 specified neither. Version 5 and later say one request at a time, about 1 s, and 5 s for requests that write flash; phase 6 adopts those.
 - No legacy support before DaisyFX 1.0.0 (decided by the owner on 2026-12-10). Until the firmware reaches v1.0.0, its first public release, no one is using the pedal or the app outside development, so the app supports exactly one protocol version, the latest, and drops older ones rather than switching features by version. The same goes for the app's own file formats (backups, configurations): no migration from earlier formats. From phase 6 the protocol version is 11, and the preset code of phase 4 (version 4 only) is removed. A pedal on another version can still be connected to and updated, since that needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`, whose layouts the protocol keeps fixed. When DaisyFX v1.0.0 is released, record its protocol version (and the app's file format versions at that point) as the oldest the app supports; from then on, compatibility is decided by protocol version, never by the firmware version string, with features turned on by version and older file formats still read.
+- Configuration files are the configuration record as it is, as DaisyFX's `chainc.py --out` writes it (decided in phase 6e; [configuration-file.md](docs/design/configuration-file.md)). The JSON form, which the chain editor needs, comes in phase 7.
 
 ## Phase 0: repository and tooling
 
@@ -174,10 +175,13 @@ Checked: `npm test` in Node (216 tests), and the page in demo mode in the browse
 
 ### 6e: configuration
 
-- [ ] Download the running configuration to a file, and show its source (built-in, stored, or a fallback, with a pointer to the log for why).
-- [ ] Upload a configuration file, after a confirmation saying that it replaces the chains, and the sounds if it has any, and that the pedal restarts; then wait for the pedal to come back and report the source it built.
-- [ ] Show `LIMITS` and `COSTS`: free heap, and each chain's CPU against the warning and refusal thresholds.
-- [ ] Decide the configuration file format (see [Open questions](#open-questions)).
+- [x] Download the running configuration to a file, and show its source (built-in, stored, or a fallback, with a pointer to the log for why).
+- [x] Upload a configuration file, after a confirmation saying that it replaces the chains, and the sounds if it has any, and that the pedal restarts; then wait for the pedal to come back and report the source it built.
+- [x] Show `LIMITS` and `COSTS`: free heap, and each chain's CPU against the warning and refusal thresholds.
+- [x] Decide the configuration file format: the configuration record as it is, as `chainc.py --out` writes it ([configuration-file.md](docs/design/configuration-file.md)); DaisyFX's JSON form comes with the chain editor in phase 7.
+- [x] Check a file before sending it, against `LIMITS` and the effect types in `COSTS` (unknown effects, pool limits, counts and size), with processor estimates as warnings in the confirmation.
+
+Checked: `npm test` in Node (228 tests), and the page in demo mode in the browser pane: the source, limits and costs; a download (558 bytes) uploaded back through the file input and the confirmation, the demo pedal restarting and the page reporting the stored configuration; a fallback to the previous configuration reported; files with no chains and with an unknown effect not sent. The download was captured in the page, not saved to disk. Not checked against a pedal.
 
 ### 6f: finish
 
@@ -232,9 +236,8 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 ## Open questions
 
 - How the amp build's specifics (mono FX loop, cab simulator) appear in the app; the cab simulator's settings are in phase 6d.
-- The configuration file format: DaisyFX's JSON (as `configs/default.json`, with chains written out), which people can read and the chain editor needs, or the binary record, which needs no converter in the app. The JSON form is needed in phase 7 either way.
 - Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
 ## Next task
 
-Phase 6e: configuration. Propose the detailed plan for 6e before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6f: finish. Propose the detailed plan for 6f before starting. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.

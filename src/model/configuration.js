@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+// @ts-check
+
+import { PedalError, TimeoutError } from '../link/client.js';
+import { getConfiguration, getCosts, putConfiguration } from '../link/paging.js';
+import { ChainNodeKind, ConfigSource, CostTable, ErrorCode, Mode, NONE_U8 } from '../link/protocol.js';
+import { DecodeError } from '../link/bytes.js';
+import { decodeConfiguration } from '../link/records.js';
+
+/** @typedef {import('../link/messages.js').Message} Message */
+/** @typedef {import('../link/records.js').Configuration} Configuration */
+/** @typedef {import('./connection.js').Connection} Connection */
+/** @typedef {import('./session.js').PedalSession} PedalSession */
+
+/** How many times the configuration is read again when the sound list changes while it is read. */
+export const CONFIGURATION_ATTEMPTS = 3;
+
+/** Per mille figure meaning "not measured" in COSTS. */
+export const NOT_MEASURED = 0xffff;
+
+/**
+ * Where the running configuration came from (CONFIGURATION's source), in
+ * plain words.
+ * @param {number} source
+ */
+export function sourceText(source) {
+  switch (source) {
+    case ConfigSource.BUILT_IN: return 'The built-in configuration: none is stored.';
+    case ConfigSource.STORED: return 'The stored configuration.';
+    case ConfigSource.BUILT_IN_FALLBACK:
+      return 'The built-in configuration, because no stored configuration could be built. The log at startup says why.';
+    case ConfigSource.PREVIOUS:
+      return 'The configuration stored before the newest, because the newest could not be built. The log at startup says why.';
+    default: return `Unknown (source ${source}).`;
+  }
+}
+
+/** Whether a source means the pedal fell back from what was stored. @param {number} source */
+export const isFallback = (source) => source === ConfigSource.BUILT_IN_FALLBACK || source === ConfigSource.PREVIOUS;
+
+/**
+ * The effect type keys a configuration entry uses: its own key for a single
+ * effect, or each effect node's key for a chain.
+ * @param {import('../link/records.js').ConfigEntry} e
+ */
+export function entryTypes(e) {
+  if (e.kind === 'effect') return [e.key];
+  return e.chain.nodes.filter((n) => n.kind === ChainNodeKind.EFFECT).map((n) => n.key ?? '');
+}
+
+/**
+ * @typedef {object} TypeCost
+ * @property {string} key
+ * @property {number} limit Instances the pool holds; 255 none
+ * @property {number} used
+ * @property {number} heap
+ * @property {number} external
+ * @property {number} defaultCost Per mille
+ * @property {number} maxCost Per mille
+ */
+
+/**
+ * @typedef {object} FileCheck
+ * @property {Configuration | null} configuration
+ * @property {string[]} problems The file is not sent while there are any
+ * @property {string[]} warnings Estimates; the pedal decides
+ */
+
+/**
+ * Checks a configuration file before it is sent, against what the pedal
+ * reports (LIMITS and the effect type costs). These are advice: the pedal
+ * checks again when it stores the configuration, and heap and CPU are known
+ * only once it is built.
+ * @param {Uint8Array} bytes
+ * @param {{ limits: Message | null, types: TypeCost[] | null }} pedal
+ * @returns {FileCheck}
+ */
+export function checkConfigurationFile(bytes, pedal) {
+  /** @type {Configuration} */
+  let cfg;
+  try {
+    cfg = decodeConfiguration(bytes);
+  } catch (err) {
+    if (!(err instanceof DecodeError) && !(err instanceof RangeError)) throw err;
+    return { configuration: null, problems: [`This is not a configuration file this app can read: ${err.message}.`], warnings: [] };
+  }
+  const problems = [];
+  const warnings = [];
+  const { limits, types } = pedal;
+  if (cfg.chains.length === 0) problems.push('It has no chains.');
+  if (limits) {
+    if (bytes.length > limits.maxConfigurationBytes) {
+      problems.push(`It is ${bytes.length} bytes; the pedal stores at most ${limits.maxConfigurationBytes}.`);
+    }
+    if (cfg.chains.length > limits.maxChains) problems.push(`It has ${cfg.chains.length} chains; the pedal takes at most ${limits.maxChains}.`);
+    if (cfg.sounds.length > limits.maxSounds) problems.push(`It has ${cfg.sounds.length} sounds; the pedal takes at most ${limits.maxSounds}.`);
+    for (const e of cfg.chains) {
+      if (e.kind !== 'chain') continue;
+      if (e.chain.nodes.length > limits.maxNodes) {
+        problems.push(`Chain ${e.key} has ${e.chain.nodes.length} nodes; the pedal takes at most ${limits.maxNodes}.`);
+      }
+      if (e.chain.mappings.length > limits.maxMappings) {
+        problems.push(`Chain ${e.key} has ${e.chain.mappings.length} mappings; the pedal takes at most ${limits.maxMappings}.`);
+      }
+    }
+    cfg.sounds.forEach((s, i) => {
+      if (s.values.length > limits.maxValues) {
+        problems.push(`Sound ${i + 1} (${s.name}) has ${s.values.length} values; the pedal takes at most ${limits.maxValues}.`);
+      }
+    });
+  }
+  if (types) {
+    const byKey = new Map(types.map((t) => [t.key, t]));
+    /** @type {Map<string, number>} */
+    const uses = new Map();
+    const unknown = new Set();
+    for (const e of cfg.chains) {
+      for (const k of entryTypes(e)) {
+        if (!byKey.has(k)) unknown.add(k);
+        uses.set(k, (uses.get(k) ?? 0) + 1);
+      }
+    }
+    for (const k of unknown) problems.push(`This firmware has no effect ${k}.`);
+    for (const [k, n] of uses) {
+      const t = byKey.get(k);
+      if (t && t.limit !== NONE_U8 && n > t.limit) problems.push(`It uses ${k} ${n} times; the pedal has room for ${t.limit}.`);
+    }
+    if (limits && !unknown.size) {
+      for (const e of cfg.chains) {
+        const costs = entryTypes(e).map((k) => /** @type {TypeCost} */ (byKey.get(k)).maxCost);
+        if (costs.some((c) => c === NOT_MEASURED)) continue;
+        const total = costs.reduce((a, b) => a + b, 0);
+        if (total >= limits.refuse) {
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor with every parameter at its maximum; the pedal leaves out a chain at ${perMille(limits.refuse)}. This is an estimate; the pedal measures it when it builds it.`);
+        } else if (total >= limits.warn) {
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor with every parameter at its maximum; the pedal warns at ${perMille(limits.warn)}. This is an estimate.`);
+        }
+      }
+    }
+  }
+  return { configuration: cfg, problems, warnings };
+}
+
+/** A per mille figure as a percentage. @param {number} v */
+export function perMille(v) {
+  if (v === NOT_MEASURED) return 'not measured';
+  return `${Number((v / 10).toFixed(1))}%`;
+}
+
+/** Bytes in plain words. @param {number} n */
+export function bytesText(n) {
+  if (n < 10 * 1024) return `${n} bytes`;
+  return `${Number((n / 1024).toFixed(n < 100 * 1024 ? 1 : 0))} KB`;
+}
+
+/**
+ * Plain-language reason an upload failed.
+ * @param {unknown} err
+ */
+export function explainUploadError(err) {
+  if (err instanceof PedalError) {
+    if (err.code === ErrorCode.BAD_PAYLOAD) return 'The pedal refused the configuration. Its log says why. Nothing has changed.';
+    if (err.code === ErrorCode.BAD_STATE) {
+      return 'The pedal cannot take a configuration now: its tuner, settings or sound menu is open, or it is about to restart. Nothing has changed.';
+    }
+    if (err.code === ErrorCode.STORAGE_FAILED) return 'The pedal could not store the configuration. Nothing has changed.';
+    return `The pedal refused the configuration (${err.codeName}).`;
+  }
+  if (err instanceof TimeoutError) {
+    return 'The pedal did not answer while the configuration was sent. Check its log, and read the configuration again to see what it is running.';
+  }
+  return `Could not send the configuration: ${/** @type {Error} */ (err)?.message ?? err}`;
+}
+
+/** A file name for a configuration read from the pedal. @param {string} name @param {Date} [now] */
+export function configurationFileName(name, now = new Date()) {
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  const safe = name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'configuration';
+  return `${safe}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.bin`;
+}
+
+/**
+ * The pedal's configuration (protocol version 11): where the running one came
+ * from, its limits and costs, reading it to a file and replacing it. No DOM
+ * code.
+ *
+ * - On each connection it reads the first page of the configuration (for its
+ *   source and size), LIMITS and both COSTS tables.
+ * - `read()` reads the whole record, again if the sound list changed meanwhile.
+ * - `upload()` replaces the configuration (PUT_CONFIGURATION). It changes the
+ *   pedal: call it only after the user confirms. The pedal then restarts;
+ *   this waits for the connection to come back and reports the source.
+ *
+ * Events: `change`, `message` ({ text, kind: 'problem' | 'notice' } | null).
+ */
+export class ConfigurationStore {
+  /**
+   * @param {Connection} conn
+   * @param {PedalSession} session
+   * @param {{ simulated?: (conn: Connection) => boolean, restartWaitMs?: number }} [options]
+   *   simulated: whether to reconnect after the restart here (the demo pedal);
+   *   a real pedal's port coming back is reconnected by the page
+   */
+  constructor(conn, session, options = {}) {
+    this.conn = conn;
+    this.session = session;
+    this.simulated = options.simulated ?? (() => false);
+    this.restartWaitMs = options.restartWaitMs ?? 30000;
+    /** @type {{ source: number, total: number } | null} */
+    this.running = null;
+    /** @type {Message | null} */
+    this.limits = null;
+    /** @type {TypeCost[] | null} */
+    this.types = null;
+    /** @type {Message[] | null} Chain costs, in effect index order */
+    this.chainCosts = null;
+    /** @type {'idle' | 'reading' | 'uploading' | 'restarting'} */
+    this.phase = 'idle';
+    /** @type {string | null} */
+    this.progress = null;
+    /** Name of the configuration sent, while waiting for the pedal to build it. @type {string | null} */
+    this.awaiting = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this.restartTimer = null;
+    this.token = 0;
+    /** @type {Map<string, Set<(arg: any) => void>>} */
+    this.listeners = new Map();
+
+    session.on('change', ({ what }) => {
+      if (what === 'effects') {
+        if (session.effects) void this.load();
+        else this.clearPedal();
+      } else if (what === 'state' || what === 'live') {
+        // Disconnected (not just lost): nothing to show.
+        if (!session.live && !session.effects && !session.state) this.clearPedal();
+        else this.emit('change');
+      }
+    });
+    conn.on('state', ({ state }) => {
+      if (state === 'lost' && this.phase === 'restarting' && this.simulated(conn)) {
+        void conn.reconnect().catch(() => { /* reported by the connection */ });
+      }
+    });
+  }
+
+  /** @param {string} event @param {(arg: any) => void} fn */
+  on(event, fn) {
+    let set = this.listeners.get(event);
+    if (!set) this.listeners.set(event, (set = new Set()));
+    set.add(fn);
+    return () => set.delete(fn);
+  }
+
+  /** @param {string} event @param {any} [arg] */
+  emit(event, arg) {
+    for (const fn of this.listeners.get(event) ?? []) {
+      try {
+        fn(arg);
+      } catch (err) {
+        console.error(`DaisyControl: ${event} listener failed`, err);
+      }
+    }
+  }
+
+  /** @param {string | null} text @param {'problem' | 'notice'} [kind] */
+  message(text, kind = 'problem') {
+    this.emit('message', text ? { text, kind } : null);
+  }
+
+  /** Whether the configuration can be read now. */
+  get canRead() {
+    return this.session.live && !!this.session.features?.supported && this.phase === 'idle';
+  }
+
+  /** Whether a configuration can be sent now: connected and playing. */
+  get canUpload() {
+    return this.session.canAct && this.phase === 'idle';
+  }
+
+  /** Forgets what was read from the pedal (on disconnecting), unless waiting for it to restart. */
+  clearPedal() {
+    if (this.phase === 'restarting') return;
+    this.token++;
+    this.running = null;
+    this.limits = null;
+    this.types = null;
+    this.chainCosts = null;
+    this.phase = 'idle';
+    this.progress = null;
+    this.emit('change');
+  }
+
+  /** Reads the source, limits and costs, and reports an upload's outcome. */
+  async load() {
+    const client = this.conn.client;
+    if (!client || !this.session.features?.supported) return;
+    const token = ++this.token;
+    try {
+      const first = await client.getConfigurationPage(0);
+      if (token !== this.token) return;
+      this.running = { source: first.source, total: first.total };
+      this.reportRestart();
+      this.emit('change');
+      await this.loadCosts(token);
+    } catch (err) {
+      if (token !== this.token) return;
+      this.reportRestart();
+      this.message(`Could not read the pedal’s configuration: ${/** @type {Error} */ (err).message}`);
+      this.emit('change');
+    }
+  }
+
+  /** Reads LIMITS and both COSTS tables. @param {number} [token] */
+  async loadCosts(token = this.token) {
+    const client = this.conn.client;
+    if (!client) return;
+    const limits = await client.getLimits();
+    const types = /** @type {TypeCost[]} */ (/** @type {unknown} */ (await getCosts(client, CostTable.EFFECT_TYPES)));
+    const chains = await getCosts(client, CostTable.CHAINS);
+    if (token !== this.token) return;
+    this.limits = limits;
+    this.types = types;
+    this.chainCosts = chains;
+    this.emit('change');
+  }
+
+  /** Reads LIMITS and the costs again (the Refresh button). */
+  async refreshCosts() {
+    if (!this.canRead) return;
+    try {
+      await this.loadCosts();
+    } catch (err) {
+      this.message(`Could not read the pedal’s limits: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+
+  /** After an upload, says what the pedal built once it is back. */
+  reportRestart() {
+    if (this.phase !== 'restarting') return;
+    const name = this.awaiting;
+    this.phase = 'idle';
+    this.progress = null;
+    this.awaiting = null;
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    const source = this.running?.source;
+    if (source === ConfigSource.STORED) {
+      this.message(`The pedal restarted and is running the configuration “${name}”.`, 'notice');
+    } else if (source === undefined) {
+      this.message('The pedal restarted, but this app could not read which configuration it is running.');
+    } else {
+      const running = source === ConfigSource.PREVIOUS ? 'the configuration stored before it'
+        : source === ConfigSource.BUILT_IN_FALLBACK || source === ConfigSource.BUILT_IN ? 'the built-in configuration'
+          : `a configuration this app does not know (source ${source})`;
+      this.message(`The pedal restarted, but could not build “${name}”, so it is running ${running}. Its log at startup says why.`);
+    }
+  }
+
+  /**
+   * Reads the whole running configuration. The record holds the current sound
+   * list, so if the list changes while it is read (its list version moves),
+   * it is read again, up to CONFIGURATION_ATTEMPTS times.
+   * @returns {Promise<{ bytes: Uint8Array, configuration: Configuration, source: number } | null>}
+   */
+  async read() {
+    const client = this.conn.client;
+    if (!client || !this.canRead) return null;
+    const token = this.token;
+    this.phase = 'reading';
+    this.message(null);
+    this.emit('change');
+    try {
+      for (let attempt = 1; ; attempt++) {
+        const before = (await client.getSoundsPage(0)).listVersion;
+        const got = await getConfiguration(client);
+        const after = (await client.getSoundsPage(0)).listVersion;
+        if (before === after) {
+          if (token === this.token) this.running = { source: got.source, total: got.bytes.length };
+          return got;
+        }
+        if (attempt >= CONFIGURATION_ATTEMPTS) throw new Error('the sound list kept changing while it was read');
+      }
+    } catch (err) {
+      if (token === this.token) this.message(`Could not read the pedal’s configuration: ${/** @type {Error} */ (err).message}`);
+      return null;
+    } finally {
+      if (token === this.token && this.phase === 'reading') this.phase = 'idle';
+      this.emit('change');
+    }
+  }
+
+  /**
+   * Replaces the pedal's configuration. Changes the pedal: call only after
+   * the user confirms. Resolves once the record is stored (the pedal then
+   * restarts); the outcome of the restart arrives as a message.
+   * @param {Uint8Array} bytes
+   * @param {string} name The configuration's name, to report
+   * @returns {Promise<boolean>} Whether the pedal stored it
+   */
+  async upload(bytes, name) {
+    const client = this.conn.client;
+    if (!client || !this.canUpload) return false;
+    this.phase = 'uploading';
+    this.progress = 'Sending the configuration: 0%';
+    this.message(null);
+    this.emit('change');
+    this.conn.expectRestart('The pedal is restarting to build the new configuration.');
+    try {
+      await putConfiguration(client, bytes, (sent, total) => {
+        this.progress = `Sending the configuration: ${Math.round((sent / total) * 100)}%`;
+        this.emit('change');
+      });
+    } catch (err) {
+      this.conn.expectRestart(null);
+      this.phase = 'idle';
+      this.progress = null;
+      this.message(explainUploadError(err));
+      this.emit('change');
+      return false;
+    }
+    this.phase = 'restarting';
+    this.awaiting = name;
+    this.progress = 'Stored. Waiting for the pedal to restart and build it…';
+    this.restartTimer = setTimeout(() => {
+      if (this.phase !== 'restarting') return;
+      this.phase = 'idle';
+      this.progress = null;
+      this.awaiting = null;
+      this.restartTimer = null;
+      this.message('The pedal stored the configuration but has not reconnected. Connect to it to see what it is running.');
+      this.emit('change');
+    }, this.restartWaitMs);
+    this.emit('change');
+    return true;
+  }
+}
+
+/**
+ * Where a CPU figure stands against the pedal's thresholds.
+ * @param {number} v Per mille
+ * @param {Message} limits
+ * @returns {'ok' | 'warn' | 'refuse' | 'unmeasured'}
+ */
+export function cpuLevel(v, limits) {
+  if (v === NOT_MEASURED) return 'unmeasured';
+  if (v >= limits.refuse) return 'refuse';
+  if (v >= limits.warn) return 'warn';
+  return 'ok';
+}
+
+/**
+ * Lines summarising LIMITS.
+ * @param {Message} limits
+ * @returns {string[]}
+ */
+export function limitsLines(limits) {
+  const spare = limits.heapFree - limits.heapReserve;
+  return [
+    `Heap free: ${bytesText(limits.heapFree)}, of which ${spare > 0 ? bytesText(spare) : 'none'} is above the ${bytesText(limits.heapReserve)} the pedal keeps in reserve.`,
+    `Processor: each chain runs on its own. The pedal warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}.`,
+    `A configuration holds at most ${limits.maxChains} chains and ${limits.maxSounds} sounds, in at most ${bytesText(limits.maxConfigurationBytes)}; a chain at most ${limits.maxNodes} nodes and ${limits.maxMappings} mappings; a sound at most ${limits.maxValues} values.`,
+  ];
+}
+
+/**
+ * Rows for the chains' costs, named from the effect list.
+ * @param {Message[]} costs Table 1, in effect index order
+ * @param {{ index: number, name: string, key: string }[]} effects
+ * @param {Message} limits
+ */
+export function chainCostRows(costs, effects, limits) {
+  return costs.map((c, i) => {
+    const e = effects.find((x) => x.index === i);
+    const level = cpuLevel(c.maxCost, limits) === 'refuse' || cpuLevel(c.defaultCost, limits) === 'refuse' ? 'refuse'
+      : cpuLevel(c.maxCost, limits) === 'warn' || cpuLevel(c.defaultCost, limits) === 'warn' ? 'warn' : 'ok';
+    return {
+      name: e ? (e.name || e.key) : `Effect ${i + 1}`,
+      defaultCost: perMille(c.defaultCost),
+      maxCost: perMille(c.maxCost),
+      heap: bytesText(c.heap),
+      external: bytesText(c.external),
+      level,
+      note: level === 'refuse' ? 'At or over the level at which the pedal leaves a chain out'
+        : level === 'warn' ? 'At or over the level at which the pedal warns' : '',
+    };
+  });
+}
+
+/**
+ * Rows for the effect types: how many the running configuration uses
+ * against what their pools hold, and what one costs.
+ * @param {TypeCost[]} types
+ */
+export function typeCostRows(types) {
+  return types.map((t) => ({
+    key: t.key,
+    use: t.limit === NONE_U8 ? `${t.used}` : `${t.used} of ${t.limit}`,
+    defaultCost: perMille(t.defaultCost),
+    maxCost: perMille(t.maxCost),
+    heap: bytesText(t.heap),
+    external: bytesText(t.external),
+    full: t.limit !== NONE_U8 && t.used >= t.limit,
+  }));
+}

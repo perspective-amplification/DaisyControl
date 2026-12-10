@@ -19,8 +19,8 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
 | `src/fake/` | Fake pedal, its demo effects, `demo.js` for demo mode, and `fake-dfu.js`, a fake update-mode device | **Built** |
 | `src/firmware/` | Firmware checks (`checks.js`: identity record, release index, write range; no device code) and the WebUSB DFU writer (`dfu.js`, using webdfu) | **Built** (phase 5); the writer not yet used with a real device |
-| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `settings.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a, sounds in 6b, chains in 6c, settings in 6d) |
-| `src/ui/` | Panels: `connect-panel.js`, `sounds-panel.js`, `effect-panel.js`, `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `dialog.js` for confirmations | **Built** (phases 2 to 5, 6b) |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `settings.js`, `configuration.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a, sounds in 6b, chains in 6c, settings in 6d, configuration in 6e) |
+| `src/ui/` | Panels: `connect-panel.js`, `sounds-panel.js`, `effect-panel.js`, `settings-panel.js`, `configuration-panel.js`, `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `param-row.js` for a parameter's or setting's control; `dialog.js` for confirmations | **Built** (phases 2 to 6e) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md): webdfu, loaded by `index.html` as plain scripts | **Built** (phase 5) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
@@ -132,6 +132,17 @@ The page (`src/app.js`) sends nothing on load. Connect needs a click; the one au
 `src/model/sound-backup.js` makes and reads the backup file ([sound-backup.md](sound-backup.md)). Restoring reads the file whole and puts its sounds in the draft, so they are checked and written like any other change.
 
 `SoundsPanel` in `src/ui/sounds-panel.js` shows the list (or the draft) as a table with a status per row (playing, edited, invalid, new, changed, would be refused), per-row buttons (Play, Rename, Up, Down, Duplicate, Delete, each labelled with the sound), and Save current sound, Add sound, Refresh, Back up, Restore, Write changes and Discard changes. Rebuilding the table keeps the focus on the same button, or on the moved or next row. Confirmations use `askConfirm` in `src/ui/dialog.js` (modal, Cancel focused first, Escape cancels, text set with `textContent`, with an optional text field or choice list).
+
+## Configuration
+
+`ConfigurationStore` in `src/model/configuration.js` covers the configuration the pedal runs (protocol version 11):
+
+- On each connection it reads the first page of the configuration, for where it came from (built-in, stored, or a fallback to the built-in one or the one stored before, with a pointer to the log) and its size, then `LIMITS` and both `COSTS` tables. Refresh reads the limits and costs again.
+- `read()` reads the whole record for **Download to file**. The record holds the current sound list, so the sound list's version is read before and after, and the record read again (up to three times) if it moved.
+- **Upload from file** reads the file, checks it ([configuration-file.md](configuration-file.md)) and, if it passes, asks for a confirmation that says the chains are replaced, the sounds are replaced if the file has any (and how many) or kept if not, that the pedal restarts with audio dry and unsaved edits lost, and that the running configuration stays stored as the previous one. Processor estimates at or over the pedal's levels are listed there.
+- `upload()` sends the pages with progress, telling the connection a restart is expected first. After the last `ACK` it waits up to 30 s for the pedal to come back: a real pedal's port returning is reconnected by the page, as after any restart; the demo pedal is reconnected by the store. Once the session has read the pedal again, it reports what the pedal built: the new configuration, or that it fell back and to what. Refusals are explained (`BAD_PAYLOAD`: the pedal's log says why; `BAD_STATE`: tuner, settings or sound menu, or a restart pending; `STORAGE_FAILED`: nothing changed).
+
+`ConfigurationPanel` in `src/ui/configuration-panel.js` shows the source, the buttons, progress and outcome, the limits in plain words, each chain's processor use at defaults and at maximum, heap and external RAM (marked when at or over the warning or refusal level), and each effect type's use against its pool with its figures.
 
 ## Firmware update
 

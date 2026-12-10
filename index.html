@@ -41,6 +41,7 @@
           <button type="button" id="demo-save">Save on the pedal</button>
           <button type="button" id="demo-settings">Settings menu open or closed</button>
           <button type="button" id="demo-setting">Change a setting on the pedal</button>
+          <button type="button" id="demo-build-fails">Next startup cannot build the newest configuration</button>
         </div>
       </div>
       <noscript><p>This app needs JavaScript.</p></noscript>
@@ -95,6 +96,41 @@
       <p id="settings-note" class="message" hidden></p>
       <p id="settings-message" class="message problem" role="alert" hidden></p>
       <div id="settings-list" class="params"></div>
+    </section>
+
+    <section aria-labelledby="configuration-heading" id="configuration-section" hidden>
+      <h2 id="configuration-heading">Configuration</h2>
+      <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them.</p>
+      <p>Running: <span id="configuration-source"></span></p>
+      <div class="buttons">
+        <button type="button" id="configuration-download">Download to file</button>
+        <button type="button" id="configuration-upload">Upload from file…</button>
+        <input type="file" id="configuration-file" accept=".bin,application/octet-stream" hidden aria-label="Configuration file">
+      </div>
+      <p id="configuration-status" role="status"></p>
+      <p id="configuration-message" class="message" role="alert" hidden></p>
+      <h3>Limits and costs</h3>
+      <p class="hint">Measured by the pedal. Only the chain being played runs, so each chain is compared with the processor on its own; heap is needed for every chain at once.</p>
+      <div id="configuration-limits"></div>
+      <div class="buttons"><button type="button" id="configuration-refresh">Refresh</button></div>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption>Chains</caption>
+          <thead>
+            <tr><th scope="col">Chain</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th><th scope="col">Note</th></tr>
+          </thead>
+          <tbody id="configuration-chains"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption>Effect types (one instance each)</caption>
+          <thead>
+            <tr><th scope="col">Effect type</th><th scope="col">In use</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th></tr>
+          </thead>
+          <tbody id="configuration-types"></tbody>
+        </table>
+      </div>
     </section>
 
     <section aria-labelledby="firmware-heading">
