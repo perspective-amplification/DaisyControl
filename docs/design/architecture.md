@@ -19,7 +19,7 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 | `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
 | `src/fake/` | Fake pedal, its demo effects, `demo.js` for demo mode, and `fake-dfu.js`, a fake update-mode device | **Built** |
 | `src/firmware/` | Firmware checks (`checks.js`: identity record, release index, write range; no device code) and the WebUSB DFU writer (`dfu.js`, using webdfu) | **Built** (phase 5); the writer not yet used with a real device |
-| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a, sounds in 6b, chains in 6c) |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `settings.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a, sounds in 6b, chains in 6c, settings in 6d) |
 | `src/ui/` | Panels: `connect-panel.js`, `sounds-panel.js`, `effect-panel.js`, `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `dialog.js` for confirmations | **Built** (phases 2 to 5, 6b) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md): webdfu, loaded by `index.html` as plain scripts | **Built** (phase 5) |
@@ -102,7 +102,20 @@ The page (`src/app.js`) sends nothing on load. Connect needs a click; the one au
 
 `src/model/chain-text.js` describes a chain in plain words from its record and the description, matched node by node, so it uses the pedal's own names; inner effects that share a name are numbered in pre-order. It gives the blocks and effects as a tree, with each block's settings (fixed values with IDs from 128: dry level, branch gains, wet only), the other fixed values, starting values, controls (range, default, knob or encoder with its curve, macro role, display row, display scale, tempo mode and tempo link), mappings as formulas ("Demo Delay 2 › Time = 1.5 × Time, while Spread is Narrow", reciprocal ones as "1000 ÷ Time"), the tempo control and what the LED shows. `setByNotes` says what sets each derived parameter: its fixed value, or each mapping that targets it.
 
+`paramRow` in `src/ui/param-row.js` builds one parameter or setting: its label, its control (slider and number, list, or read-only value), its default and a Reset button. The effect and settings panels share it.
+
 `EffectPanel` in `src/ui/effect-panel.js` shows the sound being played (or the tuner or settings) and the flags, including edited and not saved, a note when the sound is invalid, bypass, a closed "How this chain is built" section for a chain, and the tree: one block per node, with each parameter's control (slider and number, list, or read-only value for derived parameters), its default and a Reset button, and how it is reached on the pedal (node 0) or what sets it (derived inner parameters). Inner nodes show all their parameters, with one note that they are not on the pedal's display or knobs and that those that can be changed are saved with the sound. The chain record arrives after the description; it fills in the notes without rebuilding the rows, so focus stays. Values arriving from the pedal update the rows in place; a slider being dragged is not moved under the pointer and shows the pedal's value when released.
+
+## Settings
+
+`SettingsStore` in `src/model/settings.js` holds the pedal's settings (protocol version 11) as its `SETTINGS` records describe them, so the cab settings appear only on an amp build and a setting added by later firmware is shown from its record. It reads them each time the session reads the effect list on connecting, follows `SETTINGS` notifications (reading further pages if there are more) and takes the reply to each `SET_SETTING` as the new values. Settings are ordered as in the pedal's settings menu.
+
+- `set(id, value)` is called only when the user changes a setting control or presses its Reset, and sends `SET_SETTING` without a confirmation (AGENTS.md). Rapid changes are merged as parameter edits are: one request in flight per setting, at least 40 ms apart, latest value wins. The page then shows the pedal's value.
+- An expression pedal heel and toe that would be less than 0.2 apart are refused before sending, with a message saying why.
+- Settings cannot be changed while the pedal is not playing (its settings menu or tuner is open), and a note says so; a `BAD_STATE` refusal is explained as the settings menu or tuner being open, or a restart pending.
+- Units are shown only where the protocol document gives them (Hz and dB); the records carry none.
+
+`SettingsPanel` in `src/ui/settings-panel.js` shows each setting with its short name on the pedal and its settings menu row, a note on when the pedal stores changes, and any refusal.
 
 ## Sounds
 

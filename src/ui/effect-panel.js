@@ -6,6 +6,7 @@ import { Mode, NONE_U8, ParamKind } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
 import { modeName } from '../model/session.js';
 import { describeChain, setByNotes } from '../model/chain-text.js';
+import { paramRow } from './param-row.js';
 
 /** @typedef {import('../model/session.js').PedalSession} PedalSession */
 /** @typedef {import('../model/effect.js').Effect} Effect */
@@ -282,19 +283,30 @@ export class EffectPanel {
    */
   paramRow(effect, p) {
     const session = this.session;
-    const row = document.createElement('div');
-    row.className = 'param';
-    const id = `param-${effect.index}-${p.node}-${p.id}`;
+    // Tempo mode, for a time parameter linked to an enum switch.
+    const toggle = p.kind === ParamKind.TIME && p.modeToggle !== undefined && p.modeToggle !== NONE_U8
+      ? effect.params.get(paramKey(p.node, p.modeToggle)) : undefined;
+    /** @type {HTMLElement | undefined} */
+    let tempo;
+    if (toggle) {
+      tempo = document.createElement('span');
+      tempo.className = 'tempo-note';
+      const deps = this.dependents.get(toggle.key) ?? [];
+      deps.push(p.key);
+      this.dependents.set(toggle.key, deps);
+    }
+    const { row, head, update, setEnabled } = paramRow(p, {
+      id: `param-${effect.index}-${p.node}-${p.id}`,
+      set: (value) => session.setParameter(p.node, p.id, value),
+      isPending: (key) => session.isPending(key),
+      extra: tempo,
+      onUpdate: () => {
+        if (tempo && toggle) tempo.textContent = `${toggle.name}: ${formatValue(toggle, toggle.value)}`;
+      },
+    });
 
-    const label = document.createElement('label');
-    label.htmlFor = id;
-    label.className = 'param-name';
-    label.textContent = p.name || `Parameter ${p.id}`;
     const meta = document.createElement('span');
     meta.className = 'param-meta';
-    const head = document.createElement('div');
-    head.className = 'param-head';
-    head.append(label);
     if (p.node === 0) {
       const phrases = bindingPhrases(p);
       if (p.displayName && p.displayName !== p.name) phrases.unshift(`“${p.displayName}”`);
@@ -306,135 +318,6 @@ export class EffectPanel {
       this.setBy.set(p.key, meta);
       head.append(meta);
     }
-    row.append(head);
-
-    const control = document.createElement('div');
-    control.className = 'param-control';
-    row.append(control);
-
-    /** @type {HTMLInputElement[] | HTMLSelectElement[] | HTMLButtonElement[]} */
-    let inputs = [];
-    /** @type {() => void} */
-    let showValue;
-
-    // Tempo mode, for a time parameter linked to an enum switch.
-    const toggle = p.kind === ParamKind.TIME && p.modeToggle !== undefined && p.modeToggle !== NONE_U8
-      ? effect.params.get(paramKey(p.node, p.modeToggle)) : undefined;
-    /** @type {HTMLElement | null} */
-    let tempo = null;
-    if (toggle) {
-      tempo = document.createElement('span');
-      tempo.className = 'tempo-note';
-      const deps = this.dependents.get(toggle.key) ?? [];
-      deps.push(p.key);
-      this.dependents.set(toggle.key, deps);
-    }
-
-    if (!p.editable) {
-      const out = document.createElement('output');
-      out.id = id;
-      control.append(out);
-      showValue = () => { out.textContent = formatValue(p, p.value); };
-    } else if (p.kind === ParamKind.ENUM) {
-      const sel = document.createElement('select');
-      sel.id = id;
-      (p.options ?? []).forEach((text, i) => {
-        const o = document.createElement('option');
-        o.value = String(i);
-        o.textContent = text;
-        sel.append(o);
-      });
-      sel.addEventListener('change', () => session.setParameter(p.node, p.id, Number(sel.value)));
-      control.append(sel);
-      if (p.enumWraps) {
-        const wrap = document.createElement('span');
-        wrap.className = 'param-hint';
-        wrap.textContent = 'Wraps round on the pedal';
-        control.append(wrap);
-      }
-      inputs = [sel];
-      showValue = () => { sel.value = String(Math.round(p.value)); };
-    } else {
-      // Range and step arrive as 32-bit floats (0.95 is 0.949999988); tidy
-      // them so the slider's grid and value read as the pedal means them.
-      const tidy = (/** @type {number} */ v) => String(Number(v.toPrecision(6)));
-      const step = p.step > 0 ? tidy(p.step) : (p.kind === ParamKind.VALUE ? 'any' : '1');
-      const range = document.createElement('input');
-      range.type = 'range';
-      range.id = id;
-      range.min = tidy(p.min);
-      range.max = tidy(p.max);
-      range.step = step;
-      const num = document.createElement('input');
-      num.type = 'number';
-      num.min = tidy(p.min);
-      num.max = tidy(p.max);
-      num.step = step;
-      num.setAttribute('aria-label', `${p.name || `Parameter ${p.id}`}, exact value`);
-      num.className = 'param-number';
-      let dragging = false;
-      range.addEventListener('input', () => {
-        dragging = true;
-        num.value = range.value;
-        session.setParameter(p.node, p.id, Number(range.value));
-      });
-      const endDrag = () => {
-        dragging = false;
-        // Show the pedal's value, which may differ from where the slider was let go.
-        if (!session.isPending(p.key)) showValue();
-      };
-      range.addEventListener('change', endDrag);
-      range.addEventListener('pointerup', endDrag);
-      range.addEventListener('blur', endDrag);
-      num.addEventListener('change', () => {
-        const v = Number(num.value);
-        if (num.value !== '' && Number.isFinite(v)) session.setParameter(p.node, p.id, v);
-        else showValue();
-      });
-      control.append(range, num);
-      if (p.kind === ParamKind.TIME) {
-        const unit = document.createElement('span');
-        unit.className = 'param-unit';
-        unit.textContent = 'ms';
-        control.append(unit);
-      }
-      inputs = [range, num];
-      showValue = () => {
-        const text = formatValue(p, p.value).replace(/ ms$/, '');
-        range.setAttribute('aria-valuetext', formatValue(p, p.value));
-        if (!dragging) range.value = p.kind === ParamKind.VALUE ? text : String(Math.round(p.value));
-        if (document.activeElement !== num) num.value = text;
-      };
-    }
-    if (tempo) control.append(tempo);
-
-    const def = document.createElement('div');
-    def.className = 'param-default';
-    def.textContent = `Default ${formatValue(p, p.defaultValue)}`;
-    row.append(def);
-    /** @type {HTMLButtonElement | null} */
-    let reset = null;
-    if (p.editable) {
-      reset = document.createElement('button');
-      reset.type = 'button';
-      reset.textContent = 'Reset';
-      reset.setAttribute('aria-label', `Reset ${p.name || `parameter ${p.id}`} to its default`);
-      reset.addEventListener('click', () => session.setParameter(p.node, p.id, p.defaultValue));
-      def.append(' ', reset);
-    }
-
-    const update = () => {
-      showValue();
-      if (tempo && toggle) {
-        tempo.textContent = `${toggle.name}: ${formatValue(toggle, toggle.value)}`;
-      }
-      row.classList.toggle('pending', session.isPending(p.key));
-    };
-    const setEnabled = (/** @type {boolean} */ on) => {
-      for (const i of inputs) i.disabled = !on;
-      if (reset) reset.disabled = !on;
-    };
-    update();
     this.rows.set(p.key, { update, setEnabled });
     return row;
   }

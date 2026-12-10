@@ -8,6 +8,8 @@ import { buttonStates, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
 import { rowStatus } from '../src/ui/sounds-panel.js';
 import { numberedName, stateSummary } from '../src/ui/effect-panel.js';
+import { settingMeta } from '../src/ui/settings-panel.js';
+import { valueText } from '../src/ui/param-row.js';
 
 test('pedal time formatting', () => {
   assert.equal(formatPedalTime(0), '0:00.000');
@@ -78,4 +80,16 @@ test('inner nodes that share a name are numbered, as in the chain view', () => {
   const nodes = [n(0, 'Chain'), n(1, 'Delay'), n(2, 'Tremolo'), n(3, 'Delay')];
   const effect = { nodes };
   assert.deepEqual(nodes.map((x) => numberedName(effect, x)), ['Chain', 'Delay 1', 'Tremolo', 'Delay 2']);
+});
+
+test('settings: short name and settings menu row; units only where given', () => {
+  const s = (over) => ({ name: 'Tuner reference', displayName: 'Tuner ref', displayRow: 0, ...over });
+  assert.equal(settingMeta(s()), '“Tuner ref” · Settings menu row 1');
+  assert.equal(settingMeta(s({ displayName: 'Tuner reference', displayRow: 255 })), 'Not in the settings menu');
+  assert.equal(settingMeta(s({ displayName: '', displayRow: 254 })), '');
+  const value = { kind: 0, step: 1, options: [] };
+  assert.equal(valueText(value, 440, 'Hz'), '440 Hz');
+  assert.equal(valueText(value, 440), '440');
+  assert.equal(valueText({ kind: 1, options: ['Pass', 'True'] }, 1, 'Hz'), 'True', 'no unit on a list');
+  assert.equal(valueText({ kind: 2 }, 300, 'Hz'), '300 ms', 'a time keeps ms');
 });

@@ -24,6 +24,8 @@ const DEMO_LOGS = [
  * @param {FakePedal} fake
  */
 export function demoControls(fake) {
+  /** A setting changed in the settings menu, sent when it is left. @type {{ id: number, value: number } | null} */
+  let pending = null;
   return {
     /**
      * Turns a knob to a random position, if the current effect uses it.
@@ -54,6 +56,30 @@ export function demoControls(fake) {
     saveOnPedal() {
       if (fake.saveOnPedal()) fake.log(LogLevel.INFO, `Demo pedal: sound ${fake.soundIndex + 1} saved on the pedal.`);
       else fake.log(LogLevel.INFO, 'Demo pedal: nothing to save (tuner, settings or an invalid sound).');
+    },
+    /**
+     * Enters or leaves the pedal's settings menu. Leaving it after a change
+     * on the pedal sends the new settings.
+     */
+    toggleSettingsMenu() {
+      fake.setMode(fake.mode === Mode.SETTINGS ? Mode.PLAYING : Mode.SETTINGS);
+      fake.log(LogLevel.INFO, `Demo pedal: settings menu ${fake.mode === Mode.SETTINGS ? 'open' : 'closed'}.`);
+      if (fake.mode === Mode.PLAYING && pending) {
+        fake.changeSettingOnPedal(pending.id, pending.value);
+        pending = null;
+      }
+    },
+    /**
+     * Changes the tuner reference, as if in the pedal's settings menu. The
+     * page hears of it when the menu is left; outside the menu it is sent at
+     * once, as leaving would.
+     */
+    changeSetting() {
+      const current = pending?.value ?? fake.settingValues.get(0) ?? 440;
+      const value = current >= 445 ? 435 : current + 1;
+      fake.log(LogLevel.INFO, `Demo pedal: tuner reference set to ${value} Hz on the pedal.`);
+      if (fake.mode === Mode.SETTINGS) pending = { id: 0, value };
+      else fake.changeSettingOnPedal(0, value);
     },
     /** Opens or closes the sound menu, in which the pedal refuses most requests. */
     toggleSoundMenu() {

@@ -5,10 +5,12 @@
 import { Connection } from './model/connection.js';
 import { PedalSession } from './model/session.js';
 import { SoundStore } from './model/sounds.js';
+import { SettingsStore } from './model/settings.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
+import { SettingsPanel } from './ui/settings-panel.js';
 import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
@@ -68,6 +70,12 @@ function main() {
     write: /** @type {HTMLButtonElement} */ (el('sounds-write')),
     discard: /** @type {HTMLButtonElement} */ (el('sounds-discard')),
   }, sounds, session, conn);
+  new SettingsPanel({
+    section: el('settings-section'),
+    note: el('settings-note'),
+    message: el('settings-message'),
+    list: el('settings-list'),
+  }, new SettingsStore(conn, session));
 
   const updater = new Updater(conn, {
     dfu: webUsbDfu,
@@ -182,6 +190,8 @@ function main() {
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
   el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());
   el('demo-save').addEventListener('click', () => demo?.saveOnPedal());
+  el('demo-settings').addEventListener('click', () => demo?.toggleSettingsMenu());
+  el('demo-setting').addEventListener('click', () => demo?.changeSetting());
   panel.disconnect.addEventListener('click', () => { void conn.disconnect(); });
 
   logLevel.value = String(conn.logLevel);

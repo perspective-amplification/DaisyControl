@@ -168,7 +168,9 @@ Checked: `npm test` in Node (206 tests), and the page in demo mode in the browse
 
 ### 6d: settings
 
-- [ ] A settings panel built from the `SETTINGS` records (so amp-only settings appear only when the pedal lists them), set with `SET_SETTING`, following `SETTINGS` notifications. Explain `BAD_STATE` (the pedal's settings menu or tuner is open) and the heel and toe being at least 0.2 apart.
+- [x] A settings panel built from the `SETTINGS` records (so amp-only settings appear only when the pedal lists them), set with `SET_SETTING`, following `SETTINGS` notifications. Explain `BAD_STATE` (the pedal's settings menu or tuner is open) and the heel and toe being at least 0.2 apart.
+
+Checked: `npm test` in Node (216 tests), and the page in demo mode in the browser pane: the settings listed in menu order with units and defaults, a change showing the pedal's clamped value, the heel refused before sending when too near the toe, controls turned off while the settings menu is open, and a change made in the settings menu arriving when it is left. Not checked against a pedal.
 
 ### 6e: configuration
 
@@ -235,4 +237,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 6d: settings. Propose the detailed plan for 6d before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
+Phase 6e: configuration. Propose the detailed plan for 6e before writing code. Meanwhile, the owner's remaining hardware checks of phase 5 are open: an update on the amp build, and a recovery. Do not connect to a pedal unless the owner asks.
