@@ -405,3 +405,34 @@ details > summary {
 .chain-view ul {
   margin-block: 0.25rem;
 }
+
+/* The configuration editor replaces the other sections while it is open. */
+body.editing main > section:not(#editor-section) {
+  display: none;
+}
+
+.entries {
+  padding-left: 1.5rem;
+}
+
+.entries .entry {
+  margin-block: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-top: 1px solid color-mix(in srgb, GrayText 25%, transparent);
+}
+
+.entries .entry p {
+  margin-block: 0.25rem;
+}
+
+.entry-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-block: 0.25rem;
+}
+
+#editor-problems li.problem,
+#editor-heap.problem {
+  color: firebrick;
+}

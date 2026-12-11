@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+// @ts-check
+
+import {
+  DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
+  draftProblems, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
+  renameEntry, setName,
+} from '../model/config-draft.js';
+import { bytesText, checkConfigurationFile, configurationFileName, perMille } from '../model/configuration.js';
+import { isValidKey } from '../link/records.js';
+import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
+import { uploadConfirmLines } from './configuration-panel.js';
+import { askConfirm } from './dialog.js';
+
+/** @typedef {import('../model/config-draft.js').Draft} Draft */
+/** @typedef {import('../model/config-draft.js').PedalFacts} PedalFacts */
+/** @typedef {import('../model/configuration.js').ConfigurationStore} ConfigurationStore */
+/** @typedef {import('../model/session.js').PedalSession} PedalSession */
+/** @typedef {import('../model/connection.js').Connection} Connection */
+/** @typedef {import('../model/type-catalogue.js').TypeCatalogue} TypeCatalogue */
+
+/**
+ * @typedef {object} ConfigEditorElements
+ * @property {HTMLElement} section
+ * @property {HTMLElement} source
+ * @property {HTMLElement} status
+ * @property {HTMLInputElement} name
+ * @property {HTMLElement} entries
+ * @property {HTMLSelectElement} type
+ * @property {HTMLButtonElement} addEffect
+ * @property {HTMLButtonElement} addChain
+ * @property {HTMLButtonElement} undo
+ * @property {HTMLButtonElement} redo
+ * @property {HTMLButtonElement} saveJson
+ * @property {HTMLButtonElement} saveBin
+ * @property {HTMLButtonElement} upload
+ * @property {HTMLButtonElement} close
+ * @property {HTMLElement} problems
+ * @property {HTMLElement} heap
+ * @property {HTMLElement} chains
+ * @property {HTMLElement} types
+ * @property {HTMLElement} sounds
+ * @property {HTMLButtonElement} openRunning
+ * @property {HTMLButtonElement} openNew
+ * @property {HTMLButtonElement} openFile
+ * @property {HTMLInputElement} file
+ */
+
+/** @param {string} tag @param {string} [text] @param {string} [cls] */
+function make(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+/** @param {string} text @param {string} label @param {() => void} action */
+function button(text, label, action) {
+  const b = /** @type {HTMLButtonElement} */ (make('button', text));
+  b.type = 'button';
+  b.setAttribute('aria-label', label);
+  b.addEventListener('click', action);
+  return b;
+}
+
+/** @param {string[]} cells @param {boolean} [problem] */
+function row(cells, problem) {
+  const tr = document.createElement('tr');
+  cells.forEach((text, i) => {
+    const td = make(i === 0 ? 'th' : 'td', text);
+    if (i === 0) td.setAttribute('scope', 'row');
+    tr.append(td);
+  });
+  if (problem) tr.lastElementChild?.classList.add('problem');
+  return tr;
+}
+
+/** @param {Blob} blob @param {string} name */
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = /** @type {HTMLAnchorElement} */ (make('a'));
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * The configuration editor (phase 7c): a view in the page that holds a draft
+ * configuration, opened from the running one, a file or empty, and changed
+ * entry by entry with undo and redo. It sends nothing to the pedal except
+ * effect type descriptions (DESCRIBE_TYPE, read-only) and, after the user
+ * confirms, the upload through the Configuration section's store. Text from
+ * the pedal or a file is set with textContent.
+ */
+export class ConfigEditor {
+  /**
+   * @param {ConfigEditorElements} els
+   * @param {{ store: ConfigurationStore, session: PedalSession, conn: Connection, catalogue: TypeCatalogue }} deps
+   */
+  constructor(els, deps) {
+    this.els = els;
+    this.store = deps.store;
+    this.session = deps.session;
+    this.conn = deps.conn;
+    this.catalogue = deps.catalogue;
+    /** @type {DraftHistory | null} */
+    this.history = null;
+    /** Where the draft came from, for the status line. */
+    this.origin = '';
+    /** What to focus after the list is drawn again. @type {{ index: number, role: string } | null} */
+    this.focusAfter = null;
+    /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
+    this.asked = new Set();
+
+    els.openRunning.addEventListener('click', () => void this.openRunning());
+    els.openNew.addEventListener('click', () => void this.open(newDraft(), 'A new configuration.'));
+    els.openFile.addEventListener('click', () => els.file.click());
+    els.file.addEventListener('change', () => void this.openChosenFile());
+    els.undo.addEventListener('click', () => this.undo());
+    els.redo.addEventListener('click', () => this.redo());
+    els.saveJson.addEventListener('click', () => this.saveJson());
+    els.saveBin.addEventListener('click', () => this.saveBin());
+    els.upload.addEventListener('click', () => void this.upload());
+    els.close.addEventListener('click', () => void this.close());
+    els.name.addEventListener('change', () => this.rename());
+    els.addEffect.addEventListener('click', () => this.add('effect'));
+    els.addChain.addEventListener('click', () => this.add('chain'));
+    els.section.addEventListener('keydown', (e) => this.onKey(e));
+    this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
+    this.session.on('change', () => this.renderOpeners());
+    this.conn.on('state', () => { this.renderOpeners(); if (this.history) this.render(); });
+    window.addEventListener('beforeunload', (e) => {
+      if (this.history?.dirty) e.preventDefault();
+    });
+    this.renderOpeners();
+  }
+
+  get draft() {
+    return /** @type {DraftHistory} */ (this.history).current;
+  }
+
+  /** @param {string | null} text */
+  say(text) {
+    this.els.status.textContent = text ?? '';
+  }
+
+  renderOpeners() {
+    this.els.openRunning.disabled = !this.store.canRead;
+  }
+
+  /** @param {Draft} draft @param {string} origin */
+  async open(draft, origin) {
+    if (this.history?.dirty && !(await this.confirmDiscard())) return;
+    this.history = new DraftHistory(draft);
+    this.origin = origin;
+    this.asked.clear();
+    document.body.classList.add('editing');
+    this.els.section.hidden = false;
+    this.say(null);
+    this.render();
+    this.els.section.querySelector('h2')?.focus();
+  }
+
+  async openRunning() {
+    const got = await this.store.read();
+    if (!got) return;
+    await this.open(draftFromConfiguration(got.configuration, { fromPedal: true }), `The pedal’s running configuration, read ${new Date().toLocaleTimeString()}.`);
+  }
+
+  async openChosenFile() {
+    const file = this.els.file.files?.[0];
+    this.els.file.value = '';
+    if (!file) return;
+    let bytes;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch (err) {
+      this.store.message(`Could not read ${file.name}: ${/** @type {Error} */ (err).message}`);
+      return;
+    }
+    let result = openFile(file.name, bytes);
+    // A JSON file may name chains only by key: fill them in from the pedal.
+    if (!result.draft && result.problems.some((p) => /named only by its key/.test(p)) && this.store.canRead) {
+      const got = await this.store.read();
+      if (got) result = openFile(file.name, bytes, { chains: chainsByKey(got.configuration) });
+    }
+    if (!result.draft) {
+      await askConfirm({ title: 'This file cannot be opened', lines: [`${file.name} cannot be edited:`], list: result.problems, confirmLabel: 'Close', noConfirm: true });
+      return;
+    }
+    await this.open(result.draft, `From ${file.name}.`);
+  }
+
+  async confirmDiscard() {
+    const answer = await askConfirm({
+      title: 'Discard the changes?',
+      lines: ['The configuration in the editor has changes that are not saved to a file or uploaded. They are lost if you go on.'],
+      confirmLabel: 'Discard changes',
+    });
+    return !!answer;
+  }
+
+  async close() {
+    if (this.history?.dirty && !(await this.confirmDiscard())) return;
+    this.history = null;
+    document.body.classList.remove('editing');
+    this.els.section.hidden = true;
+    this.els.openRunning.focus();
+  }
+
+  /** @param {Draft} next @param {string} [said] */
+  apply(next, said) {
+    const h = /** @type {DraftHistory} */ (this.history);
+    h.push(next);
+    this.say(said ?? null);
+    this.render();
+  }
+
+  undo() {
+    if (!this.history?.canUndo) return;
+    this.history.undo();
+    this.say('Undone.');
+    this.render();
+  }
+
+  redo() {
+    if (!this.history?.canRedo) return;
+    this.history.redo();
+    this.say('Redone.');
+    this.render();
+  }
+
+  /** @param {KeyboardEvent} e */
+  onKey(e) {
+    if (!this.history || !(e.ctrlKey || e.metaKey)) return;
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); this.redo(); }
+  }
+
+  rename() {
+    const name = this.els.name.value;
+    if (name === this.draft.name) return;
+    if (!/^[\x20-\x7e]{1,23}$/.test(name)) {
+      this.say(`A name is 1 to ${MAX_NAME_LENGTH} printable ASCII characters; the name is unchanged.`);
+      this.els.name.value = this.draft.name;
+      return;
+    }
+    this.apply(setName(this.draft, name), `Named “${name}”.`);
+  }
+
+  /** @param {'effect' | 'chain'} what */
+  add(what) {
+    const key = this.els.type.value;
+    if (!key) return;
+    try {
+      if (what === 'effect') this.apply(addEffect(this.draft, key), `Added ${key} as a single effect, at the end.`);
+      else {
+        const typeName = this.catalogue.types.get(key)?.name ?? key;
+        const next = addChain(this.draft, key, `New ${typeName}`, this.typeKeys());
+        this.apply(next, `Added the chain “${entryName(next.entries[next.entries.length - 1])}”, holding ${key}, at the end.`);
+      }
+    } catch (err) {
+      this.say(`Not added: ${/** @type {Error} */ (err).message}.`);
+    }
+  }
+
+  /** @param {number} index @param {number} to */
+  move(index, to) {
+    if (to < 0 || to >= this.draft.entries.length) return;
+    const name = entryName(this.draft.entries[index], this.catalogue.types);
+    this.focusAfter = { index: to, role: to < index ? 'up' : 'down' };
+    this.apply(moveEntry(this.draft, index, to), `Moved “${name}” to place ${to + 1} of ${this.draft.entries.length}.`);
+  }
+
+  /** @param {number} index */
+  duplicate(index) {
+    const next = duplicateEntry(this.draft, index, this.typeKeys());
+    this.focusAfter = { index: index + 1, role: 'name' };
+    this.apply(next, `Copied as “${entryName(next.entries[index + 1])}” (${entryKey(next.entries[index + 1])}). Sounds stay with the original.`);
+  }
+
+  /** @param {number} index */
+  remove(index) {
+    const name = entryName(this.draft.entries[index], this.catalogue.types);
+    const { draft, removedSounds } = removeEntry(this.draft, index);
+    const n = draft.entries.length;
+    this.focusAfter = n ? { index: Math.min(index, n - 1), role: 'delete' } : null;
+    const sounds = removedSounds ? ` and its ${removedSounds} sound${removedSounds === 1 ? '' : 's'}` : '';
+    this.apply(draft, `Deleted “${name}”${sounds}. Undo brings ${removedSounds ? 'them' : 'it'} back.`);
+  }
+
+  /**
+   * @param {number} index @param {'key' | 'name'} field @param {HTMLInputElement} input
+   */
+  changeEntry(index, field, input) {
+    const e = this.draft.entries[index];
+    const value = input.value;
+    const was = field === 'key' ? entryKey(e) : entryName(e);
+    if (value === was) return;
+    const bad = field === 'key'
+      ? (!isValidKey(value) ? `A key is 1 to ${MAX_KEY_LENGTH} characters a-z, 0-9 or _.` : null)
+      : (!/^[\x20-\x7e]{1,23}$/.test(value) ? `A name is 1 to ${MAX_NAME_LENGTH} printable ASCII characters.` : null);
+    if (bad) {
+      this.say(`${bad} “${was}” is unchanged.`);
+      input.value = was;
+      return;
+    }
+    try {
+      const moved = field === 'key' ? this.draft.sounds.filter((s) => s.chain === was).length : 0;
+      this.apply(renameEntry(this.draft, index, { [field]: value }),
+        field === 'key' ? `Key changed to ${value}${moved ? `; its ${moved} sound${moved === 1 ? '' : 's'} follow it` : ''}.` : `Renamed “${value}”.`);
+    } catch (err) {
+      this.say(`${/** @type {Error} */ (err).message}; “${was}” is unchanged.`);
+      input.value = was;
+    }
+  }
+
+  /** The pedal's effect type keys, which a chain's key should not take. */
+  typeKeys() {
+    return (this.store.types ?? []).map((t) => t.key);
+  }
+
+  /** What the pedal reported, if connected. @returns {PedalFacts | null} */
+  pedalFacts() {
+    const { store, session } = this;
+    if (!store.limits && !store.types) return null;
+    const effects = session.effects ?? [];
+    return {
+      limits: store.limits,
+      types: store.types,
+      chains: store.chainCosts && effects.length === store.chainCosts.length
+        ? store.chainCosts.map((c, i) => ({ ...c, key: effects[i].key }))
+        : null,
+      described: this.catalogue.types,
+    };
+  }
+
+  /** Reads descriptions of the types the chains use, then draws again. */
+  describeTypes() {
+    if (!this.conn.client || !this.conn.isConnected || !this.session.live) return;
+    const keys = new Set();
+    for (const e of this.draft.entries) {
+      if (e.kind !== 'chain') continue;
+      for (const x of JSON.stringify(e.json.tree).matchAll(/"effect":"([a-z0-9_]{1,15})"/g)) keys.add(x[1]);
+    }
+    const knownKeys = new Set((this.store.types ?? []).map((t) => t.key));
+    const wanted = [...keys].filter((k) => !this.catalogue.types.has(k) && !this.asked.has(k) && (!knownKeys.size || knownKeys.has(k)));
+    if (!wanted.length) return;
+    for (const k of wanted) this.asked.add(k);
+    void this.catalogue.getAll(wanted).then(() => { if (this.history) this.render(); });
+  }
+
+  render() {
+    const { els } = this;
+    const h = /** @type {DraftHistory} */ (this.history);
+    const d = h.current;
+    els.source.textContent = `${this.origin}${h.dirty ? ' Changed since opened or saved.' : ''}`;
+    if (document.activeElement !== els.name) els.name.value = d.name;
+    els.undo.disabled = !h.canUndo;
+    els.redo.disabled = !h.canRedo;
+    els.upload.disabled = !this.store.canUpload || !this.store.types;
+
+    const types = (this.store.types ?? []).map((t) => t.key);
+    const chosen = els.type.value;
+    els.type.replaceChildren(...types.map((k) => {
+      const o = /** @type {HTMLOptionElement} */ (make('option', this.catalogue.types.get(k)?.name ? `${this.catalogue.types.get(k)?.name} (${k})` : k));
+      o.value = k;
+      return o;
+    }));
+    if (types.includes(chosen)) els.type.value = chosen;
+    els.type.disabled = !types.length;
+    els.addEffect.disabled = !types.length;
+    els.addChain.disabled = !types.length;
+
+    this.renderEntries(d);
+    const pedal = this.pedalFacts();
+    const { problems, warnings } = draftProblems(d, pedal);
+    els.problems.replaceChildren(...(problems.length || warnings.length
+      ? [...problems.map((p) => make('li', p.text, 'problem')), ...warnings.map((w) => make('li', w))]
+      : [make('li', pedal ? 'No problems found. The pedal checks again when it stores and builds it.' : 'No problems found in the file itself. Connect to a pedal to check it against that pedal’s limits and effects.')]));
+    const bytes = draftBytes(d).bytes;
+    els.saveBin.disabled = !bytes;
+    els.saveJson.disabled = !draftJson(d).json;
+    this.renderEstimate(d, pedal, bytes);
+    this.renderSounds(d);
+    this.describeTypes();
+  }
+
+  /** @param {Draft} d */
+  renderEntries(d) {
+    const { els } = this;
+    // Keep the focus on the same control of the same entry when drawn again.
+    const active = /** @type {HTMLElement | null} */ (document.activeElement);
+    const li = active && els.entries.contains(active) ? active.closest('li') : null;
+    const kept = li && active?.dataset.role ? { index: [...els.entries.children].indexOf(li), role: active.dataset.role } : null;
+    const n = d.entries.length;
+    const items = d.entries.map((e, i) => {
+      const li = make('li', undefined, 'entry');
+      const name = entryName(e, this.catalogue.types);
+      const head = make('p');
+      head.append(make('strong', name), ` (${entryKey(e)})`);
+      li.append(head, make('p', entrySummary(e), 'hint'));
+      if (e.kind !== 'effect') {
+        const fields = make('div', undefined, 'entry-fields');
+        for (const field of /** @type {const} */ (['name', 'key'])) {
+          const label = make('label', field === 'name' ? 'Name ' : 'Key ');
+          const input = /** @type {HTMLInputElement} */ (make('input'));
+          input.type = 'text';
+          input.value = field === 'name' ? entryName(e) : entryKey(e);
+          input.maxLength = field === 'name' ? MAX_NAME_LENGTH : MAX_KEY_LENGTH;
+          input.dataset.role = field;
+          input.spellcheck = false;
+          input.setAttribute('aria-label', `${field === 'name' ? 'Name' : 'Key'} of ${name}`);
+          // Applied once focus has moved on (Tab), so it stays where it went.
+          input.addEventListener('change', () => setTimeout(() => this.changeEntry(i, field, input), 0));
+          label.append(input);
+          fields.append(label);
+        }
+        li.append(fields);
+      }
+      const actions = make('div', undefined, 'slot-actions');
+      const up = button('Move up', `Move ${name} up`, () => this.move(i, i - 1));
+      up.dataset.role = 'up';
+      up.disabled = i === 0;
+      const down = button('Move down', `Move ${name} down`, () => this.move(i, i + 1));
+      down.dataset.role = 'down';
+      down.disabled = i === n - 1;
+      actions.append(up, down);
+      if (e.kind !== 'effect') {
+        const dup = button('Duplicate', `Duplicate ${name}`, () => this.duplicate(i));
+        dup.dataset.role = 'duplicate';
+        actions.append(dup);
+      }
+      const del = button('Delete', `Delete ${name}`, () => this.remove(i));
+      del.dataset.role = 'delete';
+      actions.append(del);
+      li.append(actions);
+      return li;
+    });
+    els.entries.replaceChildren(...(items.length ? items : [make('li', 'No chains yet. Add one below.', 'hint')]));
+    const f = this.focusAfter ?? kept;
+    this.focusAfter = null;
+    if (f) {
+      const target = /** @type {HTMLElement | null} */ (els.entries.children[f.index]?.querySelector(`[data-role="${f.role}"]:not(:disabled)`)
+        ?? els.entries.children[f.index]?.querySelector('button:not(:disabled)'));
+      target?.focus();
+    }
+  }
+
+  /** @param {Draft} d @param {PedalFacts | null} pedal @param {Uint8Array | null} bytes */
+  renderEstimate(d, pedal, bytes) {
+    const { els } = this;
+    const size = bytes ? `The record is ${bytesText(bytes.length)}${pedal?.limits ? ` of the ${bytesText(pedal.limits.maxConfigurationBytes)} the pedal stores` : ''}.` : '';
+    if (!pedal) {
+      els.heap.textContent = `${size} Connect to a pedal for an estimate of what it needs.`.trim();
+      els.chains.replaceChildren();
+      els.types.replaceChildren();
+      return;
+    }
+    const cap = capacity(d, pedal);
+    const heap = cap.heapNeeded === null ? 'Heap: not known for every chain.'
+      : `Heap: about ${bytesText(cap.heapNeeded)} for every chain at once${cap.heapAvailable === null ? '' : `; the app estimates about ${bytesText(Math.max(0, cap.heapAvailable))} is available (the heap free now, plus what the running chains take, less the pedal’s reserve)`}.`;
+    els.heap.textContent = `${size} ${heap}`.trim();
+    const over = cap.heapNeeded !== null && cap.heapAvailable !== null && cap.heapNeeded > cap.heapAvailable;
+    els.heap.classList.toggle('problem', over);
+    els.chains.replaceChildren(...cap.chains.map((c) => {
+      const cpu = c.cpu === 0xffff ? 'not measured' : `${perMille(c.cpu)}${c.measured ? ' (measured)' : ' (estimate)'}`;
+      const note = { ok: '', warn: 'Over the pedal’s warning level', refuse: 'The pedal leaves it out at this level', unmeasured: '' }[c.level];
+      return row([c.name, cpu, c.heap === null ? '—' : bytesText(c.heap), note], c.level === 'warn' || c.level === 'refuse');
+    }));
+    els.types.replaceChildren(...cap.types.map((t) => row([t.key, String(t.uses), t.limit === 255 ? 'No pool (heap only)' : String(t.limit), t.over ? 'More than its pool holds' : ''], t.over)));
+  }
+
+  /** @param {Draft} d */
+  renderSounds(d) {
+    const keys = new Set(d.entries.map(entryKey));
+    const rows = d.sounds.map((s, i) => row([String(i + 1), s.name || '(the chain’s name)', s.chain, String(s.values.length), keys.has(s.chain) ? '' : 'Its chain is not in this configuration'], !keys.has(s.chain)));
+    this.els.sounds.replaceChildren(...rows);
+  }
+
+  saveJson() {
+    const { json, problems } = draftJson(this.draft);
+    if (!json) { this.say(`Not saved: ${problems.map((p) => p.text).join(' ')}`); return; }
+    const name = configurationFileName(this.draft.name).replace(/\.bin$/, '.json');
+    saveBlob(new Blob([`${JSON.stringify(json, null, 2)}\n`], { type: 'application/json' }), name);
+    this.history?.markSaved();
+    this.say(`Saved as ${name}.`);
+    this.render();
+  }
+
+  saveBin() {
+    const { bytes, problems } = draftBytes(this.draft);
+    if (!bytes) { this.say(`Not saved: ${problems.map((p) => p.text).join(' ')}`); return; }
+    const name = configurationFileName(this.draft.name);
+    saveBlob(new Blob([/** @type {BlobPart} */ (bytes)], { type: 'application/octet-stream' }), name);
+    this.history?.markSaved();
+    this.say(`Saved as ${name} (${bytesText(bytes.length)}).`);
+    this.render();
+  }
+
+  async upload() {
+    const d = this.draft;
+    const { problems } = draftProblems(d, this.pedalFacts());
+    const { bytes } = draftBytes(d);
+    const check = bytes ? checkConfigurationFile(bytes, { limits: this.store.limits, types: this.store.types }) : null;
+    if (!bytes || !check?.configuration || problems.length) {
+      await askConfirm({
+        title: 'This configuration cannot be sent',
+        lines: ['Put these right first:'],
+        list: problems.map((p) => p.text),
+        confirmLabel: 'Close',
+        noConfirm: true,
+      });
+      return;
+    }
+    const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null);
+    if (d.removedSounds) {
+      lines.push(`Your edits removed ${d.removedSounds} sound${d.removedSounds === 1 ? '' : 's'}, with the chains you deleted.`);
+    }
+    if (check.warnings.length) lines.push('Estimates to be aware of:');
+    const answer = await askConfirm({
+      title: `Replace the pedal’s configuration with “${d.name}”?`,
+      lines,
+      list: check.warnings,
+      confirmLabel: 'Replace and restart',
+    });
+    if (!answer) return;
+    if (await this.store.upload(bytes, d.name)) {
+      this.history?.markSaved();
+      this.say('Sent. The pedal is restarting to build it; the Configuration section reports what it built.');
+      this.render();
+    }
+  }
+}

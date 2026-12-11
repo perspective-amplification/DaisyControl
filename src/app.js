@@ -13,6 +13,9 @@ import { EffectPanel } from './ui/effect-panel.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { ConfigurationPanel } from './ui/configuration-panel.js';
+import { ConfigEditor } from './ui/config-editor.js';
+import { TypeCatalogue } from './model/type-catalogue.js';
+import { describeType } from './link/paging.js';
 import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
@@ -78,6 +81,7 @@ function main() {
     message: el('settings-message'),
     list: el('settings-list'),
   }, new SettingsStore(conn, session));
+  const configurationStore = new ConfigurationStore(conn, session, { simulated: (c) => c.kind === 'demo' });
   new ConfigurationPanel({
     section: el('configuration-section'),
     source: el('configuration-source'),
@@ -90,7 +94,37 @@ function main() {
     limits: el('configuration-limits'),
     chains: el('configuration-chains'),
     types: el('configuration-types'),
-  }, new ConfigurationStore(conn, session, { simulated: (c) => c.kind === 'demo' }), session);
+  }, configurationStore, session);
+  const catalogue = new TypeCatalogue((key) => {
+    if (!conn.client) return Promise.reject(new Error('not connected'));
+    return describeType(conn.client, key);
+  });
+  conn.on('info', (info) => catalogue.setFirmware(info));
+  new ConfigEditor({
+    section: el('editor-section'),
+    source: el('editor-source'),
+    status: el('editor-status'),
+    name: /** @type {HTMLInputElement} */ (el('editor-name')),
+    entries: el('editor-entries'),
+    type: /** @type {HTMLSelectElement} */ (el('editor-type')),
+    addEffect: /** @type {HTMLButtonElement} */ (el('editor-add-effect')),
+    addChain: /** @type {HTMLButtonElement} */ (el('editor-add-chain')),
+    undo: /** @type {HTMLButtonElement} */ (el('editor-undo')),
+    redo: /** @type {HTMLButtonElement} */ (el('editor-redo')),
+    saveJson: /** @type {HTMLButtonElement} */ (el('editor-save-json')),
+    saveBin: /** @type {HTMLButtonElement} */ (el('editor-save-bin')),
+    upload: /** @type {HTMLButtonElement} */ (el('editor-upload')),
+    close: /** @type {HTMLButtonElement} */ (el('editor-close')),
+    problems: el('editor-problems'),
+    heap: el('editor-heap'),
+    chains: el('editor-chains'),
+    types: el('editor-types'),
+    sounds: el('editor-sounds'),
+    openRunning: /** @type {HTMLButtonElement} */ (el('editor-open-running')),
+    openNew: /** @type {HTMLButtonElement} */ (el('editor-open-new')),
+    openFile: /** @type {HTMLButtonElement} */ (el('editor-open-file')),
+    file: /** @type {HTMLInputElement} */ (el('editor-file')),
+  }, { store: configurationStore, session, conn, catalogue });
 
   const updater = new Updater(conn, {
     dfu: webUsbDfu,

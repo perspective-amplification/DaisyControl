@@ -1,6 +1,6 @@
 # Configuration file
 
-DaisyControl's **Download to file** saves the configuration the pedal is running, and **Upload from file** replaces it. The code is `src/model/configuration.js` and `src/ui/configuration-panel.js`.
+DaisyControl's **Download to file** saves the configuration the pedal is running, and **Upload from file** replaces it. The code is `src/model/configuration.js` and `src/ui/configuration-panel.js`. The configuration editor (roadmap phase 7c) also saves and opens both kinds of file.
 
 ## Format
 
@@ -14,9 +14,9 @@ Downloaded files are named after the configuration and the date, for example `De
 
 The record carries its own format number (1); a file in a format this app does not know is not sent.
 
-## Why the record, not JSON
+## JSON
 
-DaisyFX also writes configurations as JSON (`configs/default.json`, with chains written out), which people can read and the chain editor will need. Converting between JSON and the record in the app means matching `chainc.py` exactly, which belongs with the chain editor (roadmap phase 7). Until then the app reads and writes only the record, and `chainc.py` turns JSON into a file the app can upload.
+DaisyFX also writes configurations as JSON ([chain-json.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chain-json.md)). From phase 7c, Upload from file also takes a `.json` file (or one starting with `{`): the app converts it to the record exactly as `chainc.py` would (`src/model/chain-json.js`, tested against `chainc.py`'s output), filling in chains named only by key from the pedal's own, and then checks and confirms it as below. Download still saves the record; the configuration editor saves either.
 
 ## Checks before upload
 

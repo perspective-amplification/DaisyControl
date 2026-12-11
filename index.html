@@ -100,12 +100,18 @@
 
     <section aria-labelledby="configuration-heading" id="configuration-section" hidden>
       <h2 id="configuration-heading">Configuration</h2>
-      <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them.</p>
+      <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them, or the JSON they are made from.</p>
       <p>Running: <span id="configuration-source"></span></p>
       <div class="buttons">
         <button type="button" id="configuration-download">Download to file</button>
         <button type="button" id="configuration-upload">Upload from file…</button>
-        <input type="file" id="configuration-file" accept=".bin,application/octet-stream" hidden aria-label="Configuration file">
+        <input type="file" id="configuration-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file">
+      </div>
+      <div class="buttons">
+        <button type="button" id="editor-open-running">Edit running configuration</button>
+        <button type="button" id="editor-open-new">New configuration</button>
+        <button type="button" id="editor-open-file">Open file in editor…</button>
+        <input type="file" id="editor-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file to edit">
       </div>
       <p id="configuration-status" role="status"></p>
       <p id="configuration-message" class="message" role="alert" hidden></p>
@@ -129,6 +135,55 @@
             <tr><th scope="col">Effect type</th><th scope="col">In use</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th></tr>
           </thead>
           <tbody id="configuration-types"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="editor-heading" id="editor-section" hidden>
+      <h2 id="editor-heading" tabindex="-1">Configuration editor</h2>
+      <p id="editor-source" class="hint"></p>
+      <p class="hint">Changes stay here until you save them to a file or upload them. Nothing is sent to the pedal except, after you confirm, an upload.</p>
+      <div class="buttons">
+        <button type="button" id="editor-undo">Undo</button>
+        <button type="button" id="editor-redo">Redo</button>
+        <button type="button" id="editor-save-json">Save as JSON</button>
+        <button type="button" id="editor-save-bin">Save as .bin</button>
+        <button type="button" id="editor-upload">Upload to pedal…</button>
+        <button type="button" id="editor-close">Close editor</button>
+      </div>
+      <p id="editor-status" role="status"></p>
+      <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
+      <h3>Chains, in the pedal’s effect list order</h3>
+      <ol id="editor-entries" class="entries"></ol>
+      <div class="buttons">
+        <label for="editor-type">Effect type</label>
+        <select id="editor-type"></select>
+        <button type="button" id="editor-add-effect">Add as a single effect</button>
+        <button type="button" id="editor-add-chain">Add a new chain with it</button>
+      </div>
+      <h3>Checks</h3>
+      <ul id="editor-problems"></ul>
+      <h3>Estimate</h3>
+      <p id="editor-heap"></p>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption>Processor and heap for each chain</caption>
+          <thead><tr><th scope="col">Chain</th><th scope="col">Processor, larger of defaults and maximum</th><th scope="col">Heap</th><th scope="col">Note</th></tr></thead>
+          <tbody id="editor-chains"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption>Effect types</caption>
+          <thead><tr><th scope="col">Effect type</th><th scope="col">Instances</th><th scope="col">Pool holds</th><th scope="col">Note</th></tr></thead>
+          <tbody id="editor-types"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table class="slots">
+          <caption>Sounds it holds</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Values</th><th scope="col">Note</th></tr></thead>
+          <tbody id="editor-sounds"></tbody>
         </table>
       </div>
     </section>

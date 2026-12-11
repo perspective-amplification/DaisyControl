@@ -213,15 +213,17 @@ Checked: `npm test` in Node (261 tests). They include a chain written out byte b
 
 ### 7c: configuration editor
 
-- [ ] A view, opened from the Configuration section, holding the running configuration (read from the pedal) or a file (JSON or `.bin`): add a single effect or a new chain, duplicate, rename, reorder, delete; its sounds carried along.
-- [ ] Capacity estimate from `COSTS`: each effect type's pool limit, heap and external RAM for the whole configuration, and processor use for each chain alone, warning at the pedal's levels.
-- [ ] Save as JSON or `.bin`; upload through phase 6e's confirmation, with the pedal's refusals and log, and the fallback reported.
-- [ ] An edit that renumbers a chain's nodes rewrites its sounds' node numbers; values on a deleted node or control are dropped, and the confirmation says how many. Bumping the schema version instead is an explicit choice.
+- [x] A view, opened from the Configuration section, holding the running configuration (read from the pedal), a file (JSON or `.bin`) or a new one: add a single effect or a new chain, duplicate, rename (key and name), reorder, delete, with undo and redo; its sounds carried along (a deleted chain's sounds go with it and are counted). A chain the JSON form cannot hold is kept as its record: moved, renamed and uploaded, not edited.
+- [x] Capacity estimate: each effect type's instances against its pool, processor use for each chain alone (the pedal's own measurement for a chain it runs unchanged, otherwise the sum of its types) at the pedal's levels, and heap for the whole configuration against the app's estimate of what is available (heap free now, plus the running chains' heap, less the reserve: not a figure the protocol gives). External RAM has no total to compare with, so it is not estimated.
+- [x] Save as JSON or `.bin`; upload through phase 6e's checks, confirmation and restart handling, the confirmation adding how many sounds the edits removed. The Configuration section's Upload from file also takes JSON.
+
+Checked: `npm test` in Node (271 tests: opening JSON, `.bin` and the fake pedal's configuration; each edit; undo, redo and the saved state; problems and the pedal's limits; the estimate; DaisyFX's examples saved as JSON and `.bin` unchanged). In the browser against the demo pedal: opened the running configuration; duplicated, renamed (focus moving on with Tab), moved with the keyboard, deleted and undone with Ctrl+Z; an upload refused for a full pool, then a confirmed upload after which the demo pedal ran the new configuration and its sounds; a new configuration with chains added; the prompt before discarding changes; 768 px wide; no console errors. Not checked in a browser: saving files (a download) and the Configuration section's JSON upload (it needs the file chooser; its conversion is tested in Node). Not checked on a pedal.
 
 ### 7d: chain structure editor
 
 - [ ] The tree of series and parallel blocks and effects, with block settings (dry level, branch gain, wet only), and a palette of the pedal's effect types.
-- [ ] Drag and drop with pointer events (mouse and touch), the same moves from the keyboard, and undo and redo.
+- [ ] Drag and drop with pointer events (mouse and touch), the same moves from the keyboard, and undo and redo (the configuration editor's history, from 7c).
+- [ ] An edit that renumbers a chain's nodes rewrites its sounds' node numbers (`renumberSound()`, from 7b); values on a deleted node or control are dropped, and the confirmation says how many. Bumping the schema version instead is an explicit choice. Moved here from 7c, where no edit changes a chain's nodes.
 - [ ] Decide whether a framework or library is needed for the editor (none so far); if so, vendor it and record the licence.
 
 ### 7e: controls and mappings
@@ -269,4 +271,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 7c: the configuration editor's view. Propose the detailed plan for 7c before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
+Phase 7d: the chain structure editor. Propose the detailed plan for 7d before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
