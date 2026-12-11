@@ -3,7 +3,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockSetting, describeChain, formula, nodeNames, setByNotes } from '../src/model/chain-text.js';
+import { blockSetting, describeChain, effectFromTypes, formula, nodeNames, setByNotes } from '../src/model/chain-text.js';
+import { TypeCatalogue } from '../src/model/type-catalogue.js';
+import { describeType } from '../src/link/paging.js';
+import { connect } from './helpers.js';
 import { buildEffect } from '../src/model/effect.js';
 import { EffectInstance } from '../src/fake/fake-pedal.js';
 import { DEMO_CHAIN, DEMO_CONFIGURATION, DEMO_TYPES } from '../src/fake/fake-effects.js';
@@ -110,4 +113,22 @@ test('a record that names unknown nodes or parameters still reads', () => {
     'The LED shows the envelope of Demo Tremolo.',
     'The LED shows the tempo pulse of Demo Delay 2.',
   ]);
+});
+
+test('a chain described from its effect types reads as the pedal’s own description of it', async () => {
+  const { client } = await connect();
+  const catalogue = new TypeCatalogue((key) => describeType(client, key));
+  catalogue.setFirmware(await client.hello());
+  await catalogue.getAll(['demo_delay', 'demo_tremolo']);
+  const fromTypes = describeChain(DEMO_CHAIN, effectFromTypes(DEMO_CHAIN, DEMO_CHAIN.name, catalogue.types));
+  const fromPedal = describeChain(DEMO_CHAIN, demoChainEffect());
+  assert.deepEqual(fromTypes.structure, fromPedal.structure);
+  assert.deepEqual(fromTypes.fixed, fromPedal.fixed);
+  assert.deepEqual(fromTypes.starts, fromPedal.starts);
+  assert.deepEqual(fromTypes.mappings, fromPedal.mappings);
+  assert.deepEqual(fromTypes.other, fromPedal.other);
+  // Controls are named from the record here, and from the pedal's description there.
+  assert.deepEqual(fromTypes.controls, fromPedal.controls);
+  const bare = describeChain(DEMO_CHAIN, effectFromTypes(DEMO_CHAIN, DEMO_CHAIN.name, new Map()));
+  assert.equal(bare.structure.children[0].text, 'demo_tremolo', 'a type not described yet is named by its key');
 });

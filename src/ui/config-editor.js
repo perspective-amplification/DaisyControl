@@ -4,7 +4,7 @@
 
 import {
   DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
-  draftProblems, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
+  draftProblems, soundFitWarnings, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
   renameEntry, setName,
 } from '../model/config-draft.js';
 import { bytesText, checkConfigurationFile, configurationFileName, perMille } from '../model/configuration.js';
@@ -558,11 +558,12 @@ export class ConfigEditor {
     if (d.removedValues) {
       lines.push(`Your edits dropped ${d.removedValues} value${d.removedValues === 1 ? '' : 's'} from sounds, on nodes or controls that went. Other values moved with their nodes.`);
     }
-    if (check.warnings.length) lines.push('Estimates to be aware of:');
+    const fit = soundFitWarnings(d);
+    if (check.warnings.length || fit.length) lines.push('To be aware of:');
     const answer = await askConfirm({
       title: `Replace the pedal’s configuration with “${d.name}”?`,
       lines,
-      list: check.warnings,
+      list: [...fit, ...check.warnings],
       confirmLabel: 'Replace and restart',
     });
     if (!answer) return;

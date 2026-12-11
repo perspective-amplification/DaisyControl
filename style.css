@@ -513,3 +513,24 @@ body.editing main > section:not(#editor-section) {
 .palette-item {
   touch-action: none;
 }
+
+/* The chain editor's controls and values. */
+.chain-part {
+  margin-top: 1.5rem;
+}
+
+.control-form {
+  border-left: 3px solid Highlight;
+  padding: 0.5rem 0 0.5rem 1rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.control-form h5,
+.chain-part h5 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.control-form ul.problem:empty {
+  display: none;
+}

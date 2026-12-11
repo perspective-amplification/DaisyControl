@@ -169,6 +169,12 @@ Phase 7d. `chain-model.js` adds the structure edits the editor needs: `wrapNode(
 
 `ChainEditor` in `src/ui/chain-editor.js` takes the configuration editor's place in its section while a chain is open (Edit chain on a chain's entry; Back to the configuration). The tree is an ARIA tree of nested lists: one selected node holds the focus; arrows, Home and End select; Alt+Up and Alt+Down move; Delete and F2. A toolbar acts on the selected node and a palette adds the pedal's effect types. Dragging uses pointer events from a handle (`touch-action: none`), so mouse, pen and touch work alike; the drop place is worked out again where the pointer is released. Edits go through `ConfigEditor.apply()`, so they share its undo, redo, status line and checks.
 
+## Controls, mappings and values in the chain editor
+
+Phase 7e. `chain-model.js` adds `controlProblems()` (one control's problems, found by compiling the chain with it in place, so chain-json.md's rules are written once, in `chain-json.js`), `newControl()`, `changeControlKind()`, `setMapping()`, `removeMapping()`, `moveMapping()` and `mappingRange()` (what a mapping writes across its control's range; the pedal clamps it to the target's range). `editChain()` takes `controlIds` so sounds' values on a control follow a change of its ID, and `soundFitWarnings()` in `config-draft.js` lists sounds whose control values no longer fit. `effectFromTypes()` in `chain-text.js` stands in for the pedal's description of a chain that is not running, from the effect types' descriptions, so `describeChain()` can describe the chain being edited.
+
+`ControlsPart` (`src/ui/chain-controls.js`) lists the controls and opens one at a time in a form. Each field is applied when the focus leaves it; a control with problems is held in the form, its problems listed and linked to its fields (`aria-describedby`), and only a control without problems goes into the draft. `ValuesPart` and `DescriptionPart` (`src/ui/chain-values.js`) show fixed and starting values on effects and the description. Elements carry a `data-focus` key, so after each drawing the focus returns to the same field or button (`dom.js`).
+
 ## Firmware update
 
 Follows DaisyFX `docs/firmware-update.md`, ported from its `tools/link-test/dfu-update.js`.

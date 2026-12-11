@@ -7,6 +7,7 @@ import {
   addControl, blockNode, blockSettings, chainProblems, dropPlace, effectNode, insertNode, moveControl, moveNode,
   nextControlId, nodeAt, nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl,
   setBlockKind, setBlockSetting, setValue, removeValue, typeKeys, unwrapNode, walk, withNames, wrapNode,
+  changeControlKind, controlProblems, mappingRange, moveMapping, newControl, removeMapping, setMapping,
 } from '../src/model/chain-model.js';
 import { TypeCatalogue, TypeUnavailableError, effectTypeFrom, valueFits } from '../src/model/type-catalogue.js';
 import { describeType } from '../src/link/paging.js';
@@ -279,4 +280,59 @@ test('where a dragged node lands', () => {
   assert.deepEqual(dropPlace(rows, 145, [0]), { parent: [1], index: 2, row: 4, where: 'after' });
   assert.deepEqual(dropPlace(rows, 500, null), { parent: [1], index: 2, row: 4, where: 'after' }, 'below the tree is after the last row');
   assert.equal(dropPlace([], 5, null), null);
+});
+
+test('one control’s problems, in plain words, checked in its place in the chain', () => {
+  const c = chain();
+  assert.deepEqual(controlProblems(c, c.controls[0]), []);
+  assert.deepEqual(controlProblems(c, { id: 0, name: '', min: 2, max: 1, default: 0.5 }), ['needs min ≤ default ≤ max', 'its name is empty']);
+  assert.deepEqual(controlProblems(c, { ...c.controls[0], id: 1 }, 0), ['its ID is used twice']);
+  assert.deepEqual(controlProblems(c, { ...c.controls[0], tempoName: 'x' }), ['tempoName, modeToggle and tempoLink are for time controls only']);
+  assert.deepEqual(controlProblems(c, { ...c.controls[0], map: [{ to: 'nowhere', id: 1 }] }), ['mapping 1: no node named “nowhere”']);
+  assert.deepEqual(controlProblems(c, { ...c.controls[2], modeToggle: 0 }), ['its mode toggle must be an enum control with two options']);
+  assert.deepEqual(controlProblems(c, { id: 9, name: 'New', min: 0, max: 1, default: 0, knob: { index: 255 } }), ['255 is not a usable control index']);
+});
+
+test('new controls, and changing a control’s kind clears what the new kind may not have', () => {
+  const c = chain();
+  for (const kind of ['value', 'enum', 'time', 'integer']) {
+    const n = newControl(c, kind);
+    assert.equal(n.id, 3);
+    assert.deepEqual(controlProblems(c, n), [], kind);
+  }
+  const toValue = changeControlKind(c.controls[2], 'value');
+  assert.deepEqual(toValue.cleared, ['its mode toggle']);
+  assert.equal('modeToggle' in toValue.control || 'kind' in toValue.control, false);
+  const toEnum = changeControlKind(c.controls[0], 'enum');
+  assert.deepEqual([toEnum.control.options.length, toEnum.control.default, 'min' in toEnum.control, toEnum.cleared], [2, 0, false, ['its range']]);
+  assert.deepEqual(controlProblems(c, toEnum.control), []);
+  const fromEnum = changeControlKind({ id: 1, name: 'Mode', kind: 'enum', options: ['a', 'b', 'c'], default: 2, wrap: false }, 'integer');
+  assert.deepEqual(fromEnum.control, { id: 1, name: 'Mode', kind: 'integer', default: 2, min: 0, max: 2 });
+  assert.deepEqual(changeControlKind({ id: 0, name: 'X', min: 0.5, max: 9.5, default: 3.7 }, 'integer').control, { id: 0, name: 'X', kind: 'integer', min: 1, max: 9, default: 4 });
+});
+
+test('mappings: set, add, move and remove in order, and what each writes', () => {
+  const mix = chain().controls[0];
+  let m = setMapping(mix, 2, { to: 'trem', id: 2, kind: 'reciprocal', scale: 60000 });
+  m = moveMapping(m, 2, 0);
+  assert.deepEqual(m.map.map((x) => x.to), ['trem', 'left', 'right']);
+  m = setMapping(m, 1, { to: 'left', id: 4 });
+  assert.equal(m.map[1].id, 4);
+  m = removeMapping(removeMapping(removeMapping(m, 0), 0), 0);
+  assert.equal('map' in m, false);
+  assert.throws(() => removeMapping(m, 0), /no mapping 1/);
+  assert.deepEqual(mix.map.length, 2, 'the control given is left alone');
+  assert.deepEqual(mappingRange({ scale: -2, offset: 1 }, { min: 0, max: 1 }), { low: -1, high: 1 });
+  assert.deepEqual(mappingRange({ kind: 'reciprocal', scale: 60000 }, { min: 100, max: 1000 }), { low: 60, high: 600 });
+  assert.equal(mappingRange({ kind: 'reciprocal', scale: 1 }, { min: 0, max: 10 }), null);
+  assert.deepEqual(mappingRange({ scale: 10 }, { kind: 'enum', options: ['a', 'b', 'c'] }), { low: 0, high: 20 });
+});
+
+test('deleting a mode toggle takes the tempo link that needs it', () => {
+  const c = chain();
+  c.controls[2].tempoLink = 0;
+  const r = removeControl(c, 1);
+  assert.equal('modeToggle' in r.chain.controls[1] || 'tempoLink' in r.chain.controls[1], false);
+  assert.ok(r.dropped.some((t) => /tempo link/.test(t)), r.dropped.join('; '));
+  assert.deepEqual(chainProblems(r.chain), []);
 });

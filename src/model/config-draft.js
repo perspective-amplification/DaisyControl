@@ -363,10 +363,12 @@ export function removeEntry(d, index) {
  * controls that went are dropped and counted. Nodes are named first (which
  * does not change the record), so each can be followed. Pass `renumber:
  * false` for an edit that keeps node numbers, such as a rename, which
- * matching by name would otherwise mistake for a removal.
+ * matching by name would otherwise mistake for a removal. Pass
+ * `controlIds` (old ID to new) when a control's ID changes, so values on it
+ * (node 0) follow it.
  * @param {Draft} d @param {number} index
  * @param {(chain: Record<string, any>) => Record<string, any>} edit
- * @param {{ renumber?: boolean }} [opts]
+ * @param {{ renumber?: boolean, controlIds?: Map<number, number> }} [opts]
  * @returns {{ draft: Draft, droppedValues: number }}
  */
 export function editChain(d, index, edit, opts = {}) {
@@ -378,14 +380,23 @@ export function editChain(d, index, edit, opts = {}) {
   const out = copy(d);
   out.entries[index] = { kind: 'chain', json: after };
   let dropped = 0;
-  if (opts.renumber !== false) {
+  const moved = opts.controlIds;
+  if (opts.renumber !== false || moved?.size) {
     const changes = nodeNumberChanges(before, after);
     const ids = new Set((after.controls ?? []).map((/** @type {any} */ c) => c.id));
     out.sounds = d.sounds.map((s) => {
       if (s.chain !== after.key) return s;
-      const r = renumberSound(s, changes, ids);
-      dropped += r.dropped;
-      return r.dropped || r.sound.values.some((v, i) => v.node !== s.values[i].node) ? r.sound : s;
+      let sound = s;
+      if (moved?.size) {
+        sound = { ...s, values: s.values.map((v) => (v.node === 0 && moved.has(v.id) ? { ...v, id: /** @type {number} */ (moved.get(v.id)) } : v)) };
+      }
+      if (opts.renumber !== false) {
+        const r = renumberSound(sound, changes, ids);
+        dropped += r.dropped;
+        sound = r.sound;
+      }
+      const same = sound.values.length === s.values.length && sound.values.every((v, i) => v.node === s.values[i].node && v.id === s.values[i].id);
+      return same ? s : sound;
     });
   }
   out.removedValues = (d.removedValues ?? 0) + dropped;
@@ -422,6 +433,7 @@ export function draftProblems(d, pedal) {
   } else if (!d.entries.length) {
     problems.push({ text: 'It has no chains; the pedal refuses a configuration without any.' });
   }
+  warnings.push(...soundFitWarnings(d));
   if (pedal) {
     /** @type {CheckContext} */
     const ctx = {
@@ -437,6 +449,44 @@ export function draftProblems(d, pedal) {
     }
   }
   return { problems, warnings };
+}
+
+/**
+ * Sounds whose values on a chain's controls (node 0) no longer fit them, for a
+ * chain held as JSON with the sound's schema version: an unknown control, or
+ * a value outside its range or not whole where it must be. The protocol says
+ * `PUT_SOUNDS` refuses such a sound; it does not say what a configuration
+ * upload does with one, so this is a warning. Values on effects inside the
+ * chain are not checked here.
+ * @param {Draft} d
+ * @returns {string[]}
+ */
+export function soundFitWarnings(d) {
+  /** @type {string[]} */
+  const out = [];
+  const chains = new Map(d.entries.filter((e) => e.kind === 'chain').map((e) => [entryKey(e), /** @type {Record<string, any>} */ (e.json)]));
+  for (const s of d.sounds) {
+    const chain = chains.get(s.chain);
+    if (!chain || !s.values.length || s.schemaVersion !== (chain.schema ?? 1)) continue;
+    const controls = new Map((chain.controls ?? []).map((/** @type {any} */ c) => [c.id, c]));
+    const bad = [];
+    for (const v of s.values) {
+      if (v.node !== 0) continue;
+      const c = controls.get(v.id);
+      if (!c) { bad.push(`control ${v.id}, which it no longer has`); continue; }
+      const kind = c.kind ?? 'value';
+      const lo = kind === 'enum' ? 0 : c.min;
+      const hi = kind === 'enum' ? (c.options ?? []).length - 1 : c.max;
+      const whole = kind === 'enum' || kind === 'integer';
+      if (!(v.value >= lo && v.value <= hi) || (whole && !Number.isInteger(v.value))) {
+        bad.push(`${c.name} (${shortestFloat(v.value)}, now ${shortestFloat(lo)} to ${shortestFloat(hi)}${whole ? ', whole numbers' : ''})`);
+      }
+    }
+    if (bad.length) {
+      out.push(`Sound “${s.name || chain.name}” has values that no longer fit ${chain.name}: ${bad.join('; ')}. Change the control back, or raise the chain’s schema version so the pedal keeps the sound as Invalid.`);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- estimate

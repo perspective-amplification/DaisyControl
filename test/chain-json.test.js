@@ -293,3 +293,44 @@ test('DaisyFX’s example configurations compile to the bytes chainc.py writes',
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('a chain built with the editor’s edits compiles to the bytes chainc.py writes', { skip: skipNoFx }, async (t) => {
+  const m = await import('../src/model/chain-model.js');
+  let c = { key: 'built', name: 'Built', tree: { series: [{ effect: 'delay', as: 'delay' }] } };
+  c = m.insertNode(c, [], 0, m.effectNode('tremolo'));
+  c = m.wrapNode(c, [1], 'parallel');
+  c = m.insertNode(c, [1], 1, m.effectNode('chorus'));
+  const block = m.nodeAt(c, [1]).as;
+  c = m.setBlockSetting(c, [1], 128, 0.6);
+  c = m.setBlockSetting(c, [1], 177, 1);
+  const mode = { ...m.newControl(c, 'enum'), name: 'Mode', options: ['Free', { display: 'Sync', label: 'Tempo sync' }] };
+  c = m.addControl(c, mode);
+  let time = m.newControl(c, 'time');
+  time = { ...time, name: 'Time', encoder: { index: 0, step: 5 }, modeToggle: mode.id, tempoName: 'Note', row: 2 };
+  time = m.setMapping(time, 0, { to: 'delay', id: 2 });
+  time = m.setMapping(time, 1, { to: block, id: 128, scale: 0.001, when: { control: mode.id, option: 1 } });
+  c = m.addControl(c, time);
+  let mix = { ...m.newControl(c, 'value'), name: 'Mix', knob: { index: 0, curve: 'log' }, macro: 'mix', scale: 100 };
+  mix = m.setMapping(mix, 0, { to: 'chorus', id: 0, kind: 'reciprocal', scale: 2, offset: 0.1 });
+  c = m.addControl(c, mix);
+  c = m.replaceControl(c, time.id, { ...m.changeControlKind(m.changeControlKind(time, 'value').control, 'time').control, map: time.map });
+  c = m.setValue(c, 'start', 'tremolo', 1, 3);
+  c = m.setValue(c, 'fixed', 'chorus', 2, 0.25);
+  c = { ...c, tempo: mix.id };
+  for (const ctl of c.controls) assert.deepEqual(m.controlProblems(c, ctl), [], ctl.name);
+  const r = compileChain(c);
+  assert.deepEqual(texts(r), []);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'daisycontrol-chainc-'));
+  try {
+    const json = path.join(out, 'built.json');
+    const bin = path.join(out, 'built.bin');
+    fs.writeFileSync(json, JSON.stringify({ name: 'Built', chains: [{ chain: c }] }));
+    const run = spawnSync('python', [path.join(daisyFx, 'tools', 'chains', 'chainc.py'), '--config', json, '--out', bin], { encoding: 'utf8' });
+    if (run.error || run.status !== 0) { t.skip(`python could not run chainc.py: ${run.error?.message ?? run.stderr}`); return; }
+    const mine = compileConfiguration({ name: 'Built', chains: [{ chain: c }] });
+    assert.deepEqual(texts(mine), []);
+    assert.equal(hex(encodeConfiguration(mine.configuration)), hex(fs.readFileSync(bin)));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

@@ -8,10 +8,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
-  draftProblems, duplicateEntry, editChain, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
+  draftProblems, duplicateEntry, editChain, soundFitWarnings, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
 } from '../src/model/config-draft.js';
 import { compileChain } from '../src/model/chain-json.js';
-import { removeNode, renameNode, wrapNode } from '../src/model/chain-model.js';
+import { removeControl, removeNode, renameNode, replaceControl, wrapNode } from '../src/model/chain-model.js';
 import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
 import { getConfiguration } from '../src/link/paging.js';
 import { connect } from './helpers.js';
@@ -142,6 +142,20 @@ test('editing a chain moves its sounds’ values to the nodes’ new numbers', (
   assert.deepEqual(h.current.sounds[1].values.map((v) => v.node), [0, 1, 2]);
   assert.equal(h.dirty, false);
   assert.throws(() => editChain(open(), 0, (c) => c), /only a chain/);
+});
+
+test('sounds’ values on controls follow a new ID, go with a deleted control, and are checked against its range', () => {
+  const d0 = open();
+  const soft = (d) => d.sounds[1].values.map((v) => `${v.node}:${v.id}=${v.value}`);
+  let r = editChain(d0, 1, (c) => replaceControl(c, 0, { ...c.controls[0], id: 5 }), { controlIds: new Map([[0, 5]]) });
+  assert.deepEqual([soft(r.draft), r.droppedValues], [['0:5=0.25'], 0]);
+  assert.deepEqual(soundFitWarnings(r.draft), []);
+  const narrow = editChain(r.draft, 1, (c) => replaceControl(c, 5, { ...c.controls[0], min: 0.5, default: 0.5 })).draft;
+  assert.deepEqual(soundFitWarnings(narrow), ['Sound “Soft” has values that no longer fit Pair: Mix (0.25, now 0.5 to 1). Change the control back, or raise the chain’s schema version so the pedal keeps the sound as Invalid.']);
+  const raised = editChain(narrow, 1, (c) => ({ ...c, schema: 2 }), { renumber: false }).draft;
+  assert.deepEqual(soundFitWarnings(raised), [], 'a sound on another schema version is the pedal’s to mark Invalid');
+  r = editChain(narrow, 1, (c) => removeControl(c, 5).chain);
+  assert.deepEqual([soft(r.draft), r.droppedValues, r.draft.removedValues], [[], 1, 1]);
 });
 
 test('problems: what the record cannot hold, sounds without a chain, and the pedal’s limits', () => {

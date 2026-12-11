@@ -568,7 +568,12 @@ export function removeControl(chain, id) {
   const dropped = (gone.map ?? []).map((/** @type {any} */ m) => `its mapping to ${m.to} #${m.id}`);
   if (out.tempo === id) { delete out.tempo; dropped.push('the chain’s tempo control'); }
   for (const c of controls) {
-    if (c.modeToggle === id) { delete c.modeToggle; dropped.push(`control “${c.name}”'s mode toggle`); }
+    if (c.modeToggle === id) {
+      delete c.modeToggle;
+      dropped.push(`control “${c.name}”'s mode toggle`);
+      // A tempo link needs a mode toggle (chain-json.md).
+      if (c.tempoLink !== undefined) { delete c.tempoLink; dropped.push(`control “${c.name}”'s tempo link, which needs a mode toggle`); }
+    }
     if (c.tempoLink === id) { delete c.tempoLink; dropped.push(`control “${c.name}”'s tempo link`); }
     if (c.map) {
       const keep = c.map.filter((/** @type {any} */ m) => m.when?.control !== id);
@@ -593,6 +598,149 @@ export function moveControl(chain, id, index) {
   const [c] = controls.splice(i, 1);
   controls.splice(Math.max(0, Math.min(index, controls.length)), 0, c);
   return out;
+}
+
+/** A control's kinds, as chain-json.md names them. */
+export const ControlKinds = Object.freeze(['value', 'enum', 'time', 'integer']);
+
+/**
+ * Everything wrong with one control as part of a chain, in plain words, with
+ * the chain's name and the control's ID taken off the front. It is checked in
+ * place of the control with ID `replacing` (added at the end if there is
+ * none), with chain-json.md's rules (`compileChain`), so the rules are written
+ * once.
+ * @param {ChainJson} chain @param {Record<string, any>} control @param {number} [replacing]
+ * @returns {string[]}
+ */
+export function controlProblems(chain, control, replacing = control.id) {
+  const controls = [...(chain.controls ?? [])];
+  const i = controls.findIndex((c) => c.id === replacing);
+  if (i >= 0) controls[i] = control;
+  else controls.push(control);
+  const { problems } = compileChain({ ...chain, controls });
+  const own = problems.filter((p) => p.control === control.id || (p.control === undefined && p.text.includes(`control ${control.id}`)));
+  return own.map((p) => p.text.replace(/^Chain(?: “[^”]*”)?: /, '').replace(/^control -?\d+[^:,]*(?:: |, )/, ''));
+}
+
+/**
+ * A new control of a kind, with the next free ID and the least it needs.
+ * Its range is only a start for the user to change.
+ * @param {ChainJson} chain @param {string} kind One of ControlKinds
+ */
+export function newControl(chain, kind) {
+  const id = nextControlId(chain);
+  if (id < 0) throw new RangeError('a chain has at most 128 control IDs');
+  const name = `Control ${id + 1}`;
+  if (kind === 'enum') return { id, name, kind, options: ['Option 1', 'Option 2'], default: 0 };
+  if (kind === 'integer') return { id, name, kind, min: 0, max: 10, default: 0 };
+  if (kind === 'time') return { id, name, kind, min: 1, max: 1000, default: 500 };
+  return { id, name, min: 0, max: 1, default: 0.5 };
+}
+
+/**
+ * A control changed to another kind, with the fields that kind may not have
+ * taken away and its numbers made to fit.
+ * @param {Record<string, any>} control @param {string} kind One of ControlKinds
+ * @returns {{ control: Record<string, any>, cleared: string[] }}
+ */
+export function changeControlKind(control, kind) {
+  const out = structuredClone(control);
+  /** @type {string[]} */
+  const cleared = [];
+  const was = out.kind ?? 'value';
+  if (kind === 'value') delete out.kind;
+  else out.kind = kind;
+  if (kind !== 'time') {
+    for (const [f, what] of [['tempoName', 'its tempo-mode name'], ['modeToggle', 'its mode toggle'], ['tempoLink', 'its tempo link']]) {
+      if (f in out) { delete out[f]; cleared.push(what); }
+    }
+  }
+  if (kind === 'enum') {
+    if (was !== 'enum') {
+      out.options = ['Option 1', 'Option 2'];
+      out.default = 0;
+      delete out.min;
+      delete out.max;
+      cleared.push('its range');
+    }
+  } else {
+    if (was === 'enum') {
+      const n = (out.options ?? []).length;
+      out.min = 0;
+      out.max = Math.max(1, n - 1);
+      if ((out.options ?? []).length) cleared.push('its options');
+      delete out.options;
+      if ('wrap' in out) delete out.wrap;
+    }
+    if (kind === 'integer') {
+      out.min = Math.ceil(out.min);
+      out.max = Math.max(out.min, Math.floor(out.max));
+      out.default = Math.min(out.max, Math.max(out.min, Math.round(out.default)));
+    }
+  }
+  return { control: out, cleared };
+}
+
+/**
+ * A control with one of its mappings set: replaced at `index`, or added at
+ * the end when `index` is the number of mappings.
+ * @param {Record<string, any>} control @param {number} index @param {Record<string, any>} mapping
+ */
+export function setMapping(control, index, mapping) {
+  const out = structuredClone(control);
+  const map = out.map ?? [];
+  if (index < 0 || index > map.length) throw new RangeError(`no mapping ${index + 1}`);
+  map[index] = structuredClone(mapping);
+  out.map = map;
+  return out;
+}
+
+/** @param {Record<string, any>} control @param {number} index */
+export function removeMapping(control, index) {
+  const out = structuredClone(control);
+  const map = out.map ?? [];
+  if (index < 0 || index >= map.length) throw new RangeError(`no mapping ${index + 1}`);
+  map.splice(index, 1);
+  if (map.length) out.map = map;
+  else delete out.map;
+  return out;
+}
+
+/**
+ * Moves a mapping; the order matters, as a later mapping to the same
+ * parameter wins.
+ * @param {Record<string, any>} control @param {number} from @param {number} to
+ */
+export function moveMapping(control, from, to) {
+  const out = structuredClone(control);
+  const map = out.map ?? [];
+  if (from < 0 || from >= map.length) throw new RangeError(`no mapping ${from + 1}`);
+  const [m] = map.splice(from, 1);
+  map.splice(Math.max(0, Math.min(to, map.length)), 0, m);
+  return out;
+}
+
+/**
+ * What a mapping writes across its control's range, before the pedal clamps
+ * it to the target's range (protocol, "Chain record"). Null when there is no
+ * bound: a reciprocal mapping whose control can be 0 or cross it (the pedal
+ * skips it at 0, and it grows without limit near 0).
+ * @param {Record<string, any>} mapping @param {Record<string, any>} control
+ * @returns {{ low: number, high: number } | null}
+ */
+export function mappingRange(mapping, control) {
+  const enumerated = (control.kind ?? 'value') === 'enum';
+  const lo = enumerated ? 0 : control.min;
+  const hi = enumerated ? (control.options ?? []).length - 1 : control.max;
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  const scale = mapping.scale ?? 1;
+  const offset = mapping.offset ?? 0;
+  /** @param {number} x */
+  const at = (mapping.kind ?? 'linear') === 'reciprocal' ? (x) => offset + scale / x : (x) => offset + scale * x;
+  if ((mapping.kind ?? 'linear') === 'reciprocal' && lo <= 0 && hi >= 0) return null;
+  const a = at(lo);
+  const b = at(hi);
+  return { low: Math.min(a, b), high: Math.max(a, b) };
 }
 
 // ---------------------------------------------------------------- values

@@ -10,28 +10,14 @@ import { editChain, entryKey, entryName, renameEntry } from '../model/config-dra
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
+import { button, make } from './dom.js';
+import { ControlsPart } from './chain-controls.js';
+import { DescriptionPart, ValuesPart } from './chain-values.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
 /** @typedef {import('../model/chain-model.js').NodePath} NodePath */
 /** @typedef {import('../model/chain-model.js').TreeRow} TreeRow */
 /** @typedef {import('./config-editor.js').ConfigEditor} ConfigEditor */
-
-/** @param {string} tag @param {string} [text] @param {string} [cls] */
-function make(tag, text, cls) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-}
-
-/** @param {string} text @param {() => void} action @param {string} [label] */
-function button(text, action, label) {
-  const b = /** @type {HTMLButtonElement} */ (make('button', text));
-  b.type = 'button';
-  if (label) b.setAttribute('aria-label', label);
-  b.addEventListener('click', action);
-  return b;
-}
 
 /** @param {NodePath} a @param {NodePath} b */
 const samePath = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -137,8 +123,11 @@ export class ChainEditor {
 
     const checksHead = make('h4', 'Checks for this chain');
     this.checks = make('ul');
+    this.controls = new ControlsPart(this);
+    this.values = new ValuesPart(this);
+    this.description = new DescriptionPart(this);
     c.append(this.heading, top, this.fields, schemaHint, treeHead, this.selectedText, this.toolbar, this.treeBox, dragHint,
-      paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, checksHead, this.checks);
+      paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
@@ -173,6 +162,7 @@ export class ChainEditor {
   open(index) {
     this.index = index;
     this.selected = 'root';
+    Object.assign(this.controls, { openId: null, pending: null, problems: [] });
     this.container.hidden = false;
     this.render();
     this.heading.focus();
@@ -189,21 +179,22 @@ export class ChainEditor {
    * Applies an edit to this chain through the draft's history.
    * @param {(chain: Record<string, any>) => Record<string, any>} edit
    * @param {string} said What it did
-   * @param {{ renumber?: boolean, select?: string, dropped?: () => string[] }} [opts]
+   * @param {{ renumber?: boolean, select?: string, dropped?: () => string[], controlIds?: Map<number, number> }} [opts]
+   * @returns {boolean} Whether it was done
    */
   edit(edit, said, opts = {}) {
     let result;
     try {
-      result = editChain(this.host.draft, this.index, edit, { renumber: opts.renumber });
+      result = editChain(this.host.draft, this.index, edit, { renumber: opts.renumber, controlIds: opts.controlIds });
     } catch (err) {
       this.host.say(`Not done: ${/** @type {Error} */ (err).message}.`);
-      return;
+      return false;
     }
     if (opts.select) this.selected = opts.select;
     const dropped = opts.dropped?.() ?? [];
     const parts = [said];
     if (dropped.length) parts.push(`It also took away ${dropped.join('; ')}.`);
-    if (result.droppedValues) parts.push(`${result.droppedValues} sound value${result.droppedValues === 1 ? '' : 's'} on nodes that went ${result.droppedValues === 1 ? 'was' : 'were'} dropped.`);
+    if (result.droppedValues) parts.push(`${result.droppedValues} sound value${result.droppedValues === 1 ? '' : 's'} on nodes or controls that went ${result.droppedValues === 1 ? 'was' : 'were'} dropped.`);
     const active = /** @type {HTMLElement | null} */ (document.activeElement);
     this.focusTree ||= !!active && this.tree.contains(active);
     this.host.apply(result.draft, parts.join(' '));
@@ -211,6 +202,7 @@ export class ChainEditor {
     if (active && this.toolbar.contains(active) && /** @type {HTMLButtonElement} */ (active).disabled) {
       /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'))?.focus();
     }
+    return true;
   }
 
   /** The selected node's place, falling back to the root. */
@@ -564,6 +556,9 @@ export class ChainEditor {
       limits: pedal?.limits ?? undefined,
       knownKeys: pedal?.types ? new Set(pedal.types.map((x) => x.key)) : undefined,
     });
+    this.controls.render();
+    this.values.render();
+    this.description.render();
     this.checks.replaceChildren(...(problems.length
       ? problems.map((p) => make('li', p.text, 'problem'))
       : [make('li', 'No problems found in this chain.')]));

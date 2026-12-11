@@ -131,6 +131,27 @@ export function formula(m, control) {
 }
 
 /**
+ * A stand-in for the pedal's description of a chain that is not running,
+ * such as one being edited: each effect node named and its parameters
+ * described from its type's description (DESCRIBE_TYPE), where it has been
+ * read. Controls are named from the record itself.
+ * @param {ChainRecord} record
+ * @param {string} name The chain's name
+ * @param {Map<string, import('./type-catalogue.js').EffectType>} types
+ * @returns {Effect}
+ */
+export function effectFromTypes(record, name, types) {
+  /** @type {Map<string, any>} */
+  const params = new Map();
+  const nodes = record.nodes.map((n, i) => {
+    const type = n.kind === ChainNodeKind.EFFECT ? types.get(n.key ?? '') : undefined;
+    if (type) for (const p of type.params.values()) params.set(paramKey(i, p.id), { ...p, node: i });
+    return { name: type?.name ?? '' };
+  });
+  return /** @type {any} */ ({ index: -1, root: { name }, nodes, params });
+}
+
+/**
  * The text describing a chain.
  * @param {ChainRecord} record
  * @param {Effect} effect Its description, as read from the pedal

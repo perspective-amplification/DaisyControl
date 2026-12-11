@@ -328,7 +328,7 @@ export class EffectPanel {
  * @param {import('../model/chain-text.js').StructureItem} item
  * @returns {HTMLUListElement}
  */
-function structureList(item) {
+export function structureList(item) {
   const ul = document.createElement('ul');
   const li = document.createElement('li');
   li.textContent = item.text;
