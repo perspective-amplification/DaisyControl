@@ -1,6 +1,6 @@
 # DaisyControl roadmap
 
-Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node, in demo mode and by the owner on the stereo build; the amp build and recovery are still to be checked on hardware. Phases 0 to 5 were built for protocol version 4; phase 6 moved the app to protocol version 11, which replaces presets with sounds, and phase 7a to version 12. Nothing else is implemented yet. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
+Proposed work, in the order it is intended to be built. Phases 0 to 4 are done, including the owner's hardware checks. Phase 5 is built and checked in Node, in demo mode and by the owner on the stereo build; the amp build and recovery are still to be checked on hardware. Phases 6 (sounds, chains, settings, configuration) and 7 (the configuration and chain editor) are built and checked in Node and in demo mode; the owner's checks on a pedal are still to come. Phases 0 to 5 were built for protocol version 4; phase 6 moved the app to protocol version 11, which replaces presets with sounds, and phase 7a to version 12. Phases 8 and 9 are not started. When a phase is done, tick its items, say what was checked and how (Node tests, browser against the fake pedal, or real hardware), and move the description of how it works into `docs/design/`.
 
 ## Goal
 
@@ -239,7 +239,14 @@ Checked: `npm test` in Node (284 tests, adding one control's problems; new contr
 
 ### 7f: finish
 
-- [ ] Docs, the page in demo mode, and the owner's hardware check: an edited chain uploaded and played, and sounds kept.
+- [x] Docs brought up to date: the README's description and status, `docs/design/README.md`, the architecture's layout and its editor sections joined under one heading, and stale notes on hardware already checked.
+- [x] "How the editor works" notes in the configuration editor and the chain editor.
+- [x] The page in demo mode, start to finish (below), with what it found put right.
+- [ ] The owner's hardware check: section 7 of [hardware-check.md](docs/hardware-check.md), an edited chain uploaded and played, and sounds kept.
+
+Checked: `npm test` in Node (285 tests, adding a chain's fields saved in one order however it was edited), and `node --check` on every source file. In the browser against the demo pedal: a new configuration with a chain built from scratch (an effect added and moved, a parallel block made and filled, its dry level, three controls with mappings and a mode toggle, a fixed and a starting value) and a single effect; saved as JSON and `.bin` (the files handed to the browser as downloads and kept for comparison); each opened again through the editor's file input (given the saved file by script, as the file chooser cannot be clicked here) and saved again unchanged; the JSON written from the `.bin` the same as the JSON saved; the JSON uploaded from the Configuration section, after which the demo pedal ran it, with the old chains' sounds shown as Invalid; a sound added on the new chain, written, played, changed and saved; that sound kept, with its values, through a structure edit; every control in both editors labelled; the keyboard order through the chain editor; 768 px wide; no console errors. Not checked on a pedal.
+
+Found and put right: a value added at a parameter's default was stored with the description's 32-bit float in full (0.4000000059604645), not in its shortest form; a chain edited in the editor saved its fields, controls' fields and mappings' fields in the order they were added, so the same chain could be saved two ways; the upload confirmation said only that sounds not backed up are lost, and now also says how many sounds the pedal has that the configuration does not (reading the running configuration leaves out sounds on chains it does not have, so uploading it from the editor drops them); two controls in the chain editor shared the label "Kind".
 
 ## Phase 8: control mapping on the pedal
 
@@ -280,4 +287,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 7f: finish phase 7. Propose the detailed plan for 7f before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
+Phase 7 is built. Next, the owner's checks on a pedal: sections 1 to 7 of [hardware-check.md](docs/hardware-check.md), on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11); record the results under 6f and 7f. DaisyFX is to be released as v0.6.0 now that phase 7 is done; record that release's protocol version (expected to be 12) here when it is tagged, and update hardware-check.md's "Before starting". Then propose the plan for phase 8, which needs the protocol to say how many knobs, encoders, buttons and display rows a pedal has (see [Protocol document issues](#protocol-document-issues)). Do not connect to a pedal unless the owner asks.

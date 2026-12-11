@@ -7,20 +7,20 @@ How the app's files are arranged and how the parts depend on each other. Only wh
 - Plain JavaScript ES modules loaded directly by the browser: no build step, no bundler, no framework. Imports use explicit relative paths with the `.js` extension.
 - Code that frames, encodes and decodes messages has no DOM or browser device APIs, so Node tests it directly.
 - The transport (Web Serial now, WebUSB later if Android needs it) is a small module behind one interface. Tests and the demo mode use an in-memory transport connected to a fake pedal.
-- Files start with `// @ts-check` so editors check types from the JSDoc comments ([jsconfig.json](../../jsconfig.json)). Nothing runs the checker in CI yet.
+- Files start with `// @ts-check` so editors check types from the JSDoc comments ([jsconfig.json](../../jsconfig.json)). Nothing runs the checker in CI.
 
 ## Layout
 
 | Path | Contents | Status |
 | --- | --- | --- |
-| `index.html`, `style.css` | The page: pedal connection, sounds, effect, settings, configuration, firmware details and update, log, browser support | **Built** (phases 2 to 6) |
+| `index.html`, `style.css` | The page: pedal connection, sounds, effect, settings, configuration and its editor, firmware details and update, log, browser support | **Built** (phases 2 to 7) |
 | `src/app.js` | Entry point: wires the page to the connection | **Built** (phase 2) |
 | `src/link/` | Protocol code, free of DOM and device APIs | **Built** (phase 1) |
-| `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial checked only against a stand-in port, not a real device |
+| `src/transport/` | Transport interface, Web Serial transport and the in-memory transport | **Built** (phase 1); Web Serial used with a pedal since phase 2 |
 | `src/fake/` | Fake pedal, its demo effects, `demo.js` for demo mode, and `fake-dfu.js`, a fake update-mode device | **Built** |
-| `src/firmware/` | Firmware checks (`checks.js`: identity record, release index, write range; no device code) and the WebUSB DFU writer (`dfu.js`, using webdfu) | **Built** (phase 5); the writer not yet used with a real device |
-| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `settings.js`, `configuration.js`, `chain-json.js`, `chain-model.js`, `type-catalogue.js`, `config-draft.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a and 12 in 7a, sounds in 6b, chains in 6c, settings in 6d, configuration in 6e, chain JSON and model in 7b, the configuration draft in 7c) |
-| `src/ui/` | Panels: `connect-panel.js`, `sounds-panel.js`, `effect-panel.js`, `settings-panel.js`, `configuration-panel.js`, `config-editor.js`, `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `param-row.js` for a parameter's or setting's control; `dialog.js` for confirmations | **Built** (phases 2 to 6e, the configuration editor in 7c) |
+| `src/firmware/` | Firmware checks (`checks.js`: identity record, release index, write range; no device code) and the WebUSB DFU writer (`dfu.js`, using webdfu) | **Built** (phase 5); the writer used by the owner on the stereo build, not yet the amp build |
+| `src/model/` | State the page shows, without DOM code: `connection.js`, `effect.js`, `chain-text.js`, `session.js`, `sounds.js`, `sound-backup.js`, `settings.js`, `configuration.js`, `chain-json.js`, `chain-model.js`, `type-catalogue.js`, `config-draft.js`, `updater.js` | **Built** (phases 2 to 5, protocol version 11 in phase 6a and 12 in 7a, sounds in 6b, chains in 6c, settings in 6d, configuration in 6e, chain JSON and model in 7b, the configuration draft in 7c, chain edits in 7d and 7e) |
+| `src/ui/` | Panels: `connect-panel.js`, `sounds-panel.js`, `effect-panel.js`, `settings-panel.js`, `configuration-panel.js`, `config-editor.js`, `chain-editor.js` (with `chain-controls.js` and `chain-values.js`), `firmware-panel.js`, `info-panel.js`, `log-panel.js`, `support.js`; `param-row.js` for a parameter's or setting's control; `dialog.js` for confirmations; `dom.js` for small page-building helpers | **Built** (phases 2 to 6e, the configuration editor in 7c, the chain editor in 7d and 7e) |
 | `test/` | Node tests (`*.test.js`), run with `npm test`; `helpers.js` connects a client to the fake pedal | **Built** |
 | `vendor/` | Vendored third-party code, listed in [third-party.md](../third-party.md): webdfu, loaded by `index.html` as plain scripts | **Built** (phase 5) |
 | `.github/workflows/` | `test.yml` runs `npm test`; `pages.yml` publishes the site | **Built** |
@@ -153,7 +153,11 @@ Phase 7b, for the chain editor; the configuration editor (below) uses them.
 - `src/model/chain-model.js` edits a chain in its JSON form, where nodes have names and node numbers exist only in the record. Every edit is a pure function returning a new chain: insert, remove, move and rename nodes, change a block between series and parallel, add, change, reorder and remove controls, and set fixed and starting values. Edits keep references in step (a renamed node, a renumbered control, a parallel block's branch settings when branches move) and list, in plain words, what they had to drop. `nodeNumberChanges()` and `renumberSound()` carry sounds' values across an edit, dropping and counting values on nodes or controls that are gone. `chainProblems()` adds to the JSON checks the pedal's `LIMITS`, unknown effect type keys (from `COSTS`) and, for types described, that fixed values, starting values and mappings name real parameters, that starting values are in range and not on a parameter the chain sets, and that a block's settings exist on that block. Not checked, as the protocol does not say: a block setting's range (other than wet only, 0 or 1) and which parameter is a tempo effect's tempo.
 - `src/model/type-catalogue.js` describes effect types by key with `DESCRIBE_TYPE` the first time each is needed, and keeps them in memory while `INFO` reports the same firmware name and version. A type the pedal could not build at startup (`NOT_SUPPORTED`) is reported as such; a failed read is tried again next time.
 
-## Configuration editor
+## Configuration and chain editor
+
+One view, opened from the Configuration section, edits a draft configuration and, within it, one chain at a time. Nothing is sent to the pedal while editing except effect type descriptions (`DESCRIBE_TYPE`), until the user uploads and confirms.
+
+### The draft and the configuration view
 
 Phase 7c. `src/model/config-draft.js` holds a draft configuration: its name, its entries in effect list order (a single effect, a chain in its JSON form, or a chain kept as its record when the JSON form cannot hold it) and its sounds.
 
@@ -163,13 +167,13 @@ Phase 7c. `src/model/config-draft.js` holds a draft configuration: its name, its
 
 `ConfigEditor` in `src/ui/config-editor.js` is a view in the same page, opened from the Configuration section (Edit running configuration, New configuration, Open file in editor), that hides the other sections while open. It lists the entries with labelled buttons (Move up, Move down, Duplicate, Delete) and Name and Key fields for chains, keeps the focus on the same control when the list is drawn again, has Undo and Redo (also Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z outside text fields), a status line, the checks, the estimate and the sounds. It reads effect type descriptions (`DESCRIBE_TYPE`) for the chains' effects while connected; otherwise it sends nothing until Upload, which goes through the same checks, confirmation (adding the sounds the edits removed) and `ConfigurationStore.upload()` as a file. Closing it, or leaving the page, with changes not saved or uploaded asks first.
 
-## Chain structure editor
+### The chain's structure
 
 Phase 7d. `chain-model.js` adds the structure edits the editor needs: `wrapNode()` (wrapping the root makes a new root, and what named the root follows the old one), `unwrapNode()` (a block's own settings and its branch settings go; the root only when it holds one block), `removeNode()` taking away a block left empty, and `blockSettings()` and `setBlockSetting()` for a parallel block's dry level, branch gain and wet only, held as fixed values (IDs 128, 144 + branch, 176 + branch) and removed at their defaults. The ranges come from DaisyFX `docs/design/chains.md`, as the protocol gives only the IDs. `dropPlace()` works out where a dragged node lands from the rows' positions, with no DOM code. `editChain()` in `config-draft.js` applies an edit to one chain of a draft and moves its sounds' values to their nodes' new numbers (matched by name), counting dropped values in the draft for the upload confirmation; a rename passes `renumber: false`, since the node numbers stay the same.
 
 `ChainEditor` in `src/ui/chain-editor.js` takes the configuration editor's place in its section while a chain is open (Edit chain on a chain's entry; Back to the configuration). The tree is an ARIA tree of nested lists: one selected node holds the focus; arrows, Home and End select; Alt+Up and Alt+Down move; Delete and F2. A toolbar acts on the selected node and a palette adds the pedal's effect types. Dragging uses pointer events from a handle (`touch-action: none`), so mouse, pen and touch work alike; the drop place is worked out again where the pointer is released. Edits go through `ConfigEditor.apply()`, so they share its undo, redo, status line and checks.
 
-## Controls, mappings and values in the chain editor
+### Controls, mappings and values
 
 Phase 7e. `chain-model.js` adds `controlProblems()` (one control's problems, found by compiling the chain with it in place, so chain-json.md's rules are written once, in `chain-json.js`), `newControl()`, `changeControlKind()`, `setMapping()`, `removeMapping()`, `moveMapping()` and `mappingRange()` (what a mapping writes across its control's range; the pedal clamps it to the target's range). `editChain()` takes `controlIds` so sounds' values on a control follow a change of its ID, and `soundFitWarnings()` in `config-draft.js` lists sounds whose control values no longer fit. `effectFromTypes()` in `chain-text.js` stands in for the pedal's description of a chain that is not running, from the effect types' descriptions, so `describeChain()` can describe the chain being edited.
 

@@ -11,7 +11,7 @@ import {
   draftProblems, duplicateEntry, editChain, soundFitWarnings, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
 } from '../src/model/config-draft.js';
 import { compileChain } from '../src/model/chain-json.js';
-import { removeControl, removeNode, renameNode, replaceControl, wrapNode } from '../src/model/chain-model.js';
+import { removeControl, removeNode, renameNode, replaceControl, setValue, wrapNode } from '../src/model/chain-model.js';
 import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
 import { getConfiguration } from '../src/link/paging.js';
 import { connect } from './helpers.js';
@@ -156,6 +156,15 @@ test('sounds’ values on controls follow a new ID, go with a deleted control, a
   assert.deepEqual(soundFitWarnings(raised), [], 'a sound on another schema version is the pedal’s to mark Invalid');
   r = editChain(narrow, 1, (c) => removeControl(c, 5).chain);
   assert.deepEqual([soft(r.draft), r.droppedValues, r.draft.removedValues], [[], 1, 1]);
+});
+
+test('a chain is saved with its fields in chain-json.md’s order, however it was edited', () => {
+  const d = editChain(open(), 1, (c) => setValue(c, 'start', 't', 1, 2), { renumber: false }).draft;
+  assert.deepEqual(Object.keys(d.entries[1].json), ['key', 'name', 'tree', 'controls', 'start'], 'edited: start added last');
+  assert.deepEqual(Object.keys(draftJson(d).json.chains[1].chain), ['key', 'name', 'tree', 'start', 'controls']);
+  const c = editChain(d, 1, (ch) => replaceControl(ch, 0, { map: [{ id: 3, to: 'd' }], default: 0, kind: 'enum', options: ['a', 'b'], name: 'M', id: 0 })).draft;
+  const control = draftJson(c).json.chains[1].chain.controls[0];
+  assert.deepEqual([Object.keys(control), Object.keys(control.map[0])], [['id', 'name', 'kind', 'default', 'options', 'map'], ['to', 'id']]);
 });
 
 test('problems: what the record cannot hold, sounds without a chain, and the pedal’s limits', () => {

@@ -4,7 +4,7 @@
 
 import { PedalError, TimeoutError } from '../link/client.js';
 import { getConfiguration, getCosts, putConfiguration } from '../link/paging.js';
-import { ChainNodeKind, ConfigSource, CostTable, ErrorCode, Mode, NONE_U8 } from '../link/protocol.js';
+import { ChainNodeKind, ConfigSource, CostTable, ErrorCode, NONE_U8 } from '../link/protocol.js';
 import { DecodeError } from '../link/bytes.js';
 import { decodeConfiguration } from '../link/records.js';
 

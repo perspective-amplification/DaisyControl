@@ -154,6 +154,16 @@
       <p id="editor-status" role="status"></p>
       <div id="editor-chain" hidden></div>
       <div id="editor-config">
+      <details class="help">
+        <summary>How the editor works</summary>
+        <ul>
+          <li>Nothing is sent to the pedal while you edit, except requests to describe its effect types. The pedal changes only when you press Upload to pedal and confirm.</li>
+          <li>Undo and Redo cover every change, also with Ctrl+Z and Ctrl+Y outside text fields. Close editor asks before discarding changes that are not saved or uploaded.</li>
+          <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
+          <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
+          <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
+        </ul>
+      </details>
       <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
       <h3>Chains, in the pedal’s effect list order</h3>
       <ol id="editor-entries" class="entries"></ol>

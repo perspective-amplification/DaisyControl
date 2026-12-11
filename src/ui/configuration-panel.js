@@ -45,12 +45,17 @@ function row(cells, lastClass) {
  * @param {NonNullable<FileCheck['configuration']>} cfg
  * @param {string} fileName
  * @param {number | null} chainsNow Chains in the pedal's effect list now
+ * @param {number | null} [soundsNow] Sounds in the pedal's list now
  */
-export function uploadConfirmLines(cfg, fileName, chainsNow) {
+export function uploadConfirmLines(cfg, fileName, chainsNow, soundsNow = null) {
   const now = chainsNow === null ? 'the pedal’s chains' : `the pedal’s ${chainsNow} chains`;
   const lines = [`This replaces ${now} with the ${cfg.chains.length} in ${fileName}.`];
   if (cfg.sounds.length) {
     lines.push(`It also replaces the pedal’s sound list with its ${cfg.sounds.length} sounds. Sounds on the pedal that are not backed up are lost.`);
+    if (soundsNow !== null && soundsNow > cfg.sounds.length) {
+      const n = soundsNow - cfg.sounds.length;
+      lines.push(`The pedal has ${soundsNow} sounds now, so at least ${n} ${n === 1 ? 'is' : 'are'} not in it: back them up first (Sounds, Back up to file) if you want them. Sounds on chains the running configuration does not have are left out when it is read.`);
+    }
   } else {
     lines.push('It has no sounds, so the pedal’s sound list stays as it is. Sounds on chains it does not have will show as invalid.');
   }
@@ -179,7 +184,7 @@ export class ConfigurationPanel {
       return;
     }
     const cfg = check.configuration;
-    const lines = uploadConfirmLines(cfg, file.name, session.effects?.length ?? null);
+    const lines = uploadConfirmLines(cfg, file.name, session.effects?.length ?? null, session.state?.soundCount ?? null);
     if (check.warnings.length) lines.push('Estimates to be aware of:');
     const answer = await askConfirm({
       title: `Replace the pedal’s configuration with “${cfg.name}”?`,

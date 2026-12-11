@@ -58,7 +58,7 @@ export class ControlsPart {
     this.tempo.addEventListener('change', () => this.changeTempo(this.tempo.value));
     tempoLabel.append(this.tempo);
     this.list = make('ol', undefined, 'entries');
-    const addLabel = make('label', 'Kind ');
+    const addLabel = make('label', 'Kind of the new control ');
     this.addKind = selectOf(ControlKinds.map((k) => [k, KIND_TEXT[/** @type {keyof KIND_TEXT} */ (k)]]), 'value');
     addLabel.append(this.addKind);
     const add = button('Add control', () => this.add());

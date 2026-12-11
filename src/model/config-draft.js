@@ -204,6 +204,36 @@ export function draftBytes(d) {
   }
 }
 
+/** A chain's fields, and its controls' and mappings', in the order the app writes them from a record (chainToJson); others after. */
+const CHAIN_FIELDS = ['key', 'name', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls'];
+const CONTROL_FIELDS = ['id', 'name', 'kind', 'min', 'max', 'default', 'options', 'wrap', 'knob', 'encoder', 'button', 'macro', 'primary',
+  'row', 'scale', 'tempoName', 'modeToggle', 'tempoLink', 'map'];
+const MAPPING_FIELDS = ['to', 'id', 'kind', 'scale', 'offset', 'when'];
+
+/** @param {Record<string, any>} obj @param {string[]} order */
+function ordered(obj, order) {
+  const keys = [...order.filter((k) => k in obj), ...Object.keys(obj).filter((k) => !order.includes(k))];
+  return Object.fromEntries(keys.map((k) => [k, structuredClone(obj[k])]));
+}
+
+/**
+ * A chain as a file has it, however it was edited: its fields, its
+ * controls' and its mappings' in one order, so the same chain is always
+ * saved the same way.
+ * @param {Record<string, any>} json
+ */
+function inFieldOrder(json) {
+  const out = ordered(json, CHAIN_FIELDS);
+  if (Array.isArray(out.controls)) {
+    out.controls = out.controls.map((/** @type {any} */ c) => {
+      const oc = ordered(c, CONTROL_FIELDS);
+      if (Array.isArray(oc.map)) oc.map = oc.map.map((/** @type {any} */ m) => ordered(m, MAPPING_FIELDS));
+      return oc;
+    });
+  }
+  return out;
+}
+
 /**
  * The draft in DaisyFX's JSON form, each chain written out. A chain kept as a
  * record cannot be written as JSON, so the draft is then saved as `.bin` only.
@@ -222,7 +252,7 @@ export function draftJson(d) {
     if (e.kind === 'effect') { schemas.set(e.key, null); return { effect: e.key }; }
     const json = /** @type {{ json: Record<string, any> }} */ (e).json;
     schemas.set(json.key, json.schema ?? 1);
-    return { chain: structuredClone(json) };
+    return { chain: inFieldOrder(json) };
   });
   const sounds = d.sounds.map((s) => {
     /** @type {Record<string, any>} */

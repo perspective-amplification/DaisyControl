@@ -13,6 +13,7 @@ import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
 import { askConfirm } from './dialog.js';
 import { ChainEditor } from './chain-editor.js';
+import { button, make } from './dom.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
 /** @typedef {import('../model/config-draft.js').PedalFacts} PedalFacts */
@@ -49,23 +50,6 @@ import { ChainEditor } from './chain-editor.js';
  * @property {HTMLButtonElement} openFile
  * @property {HTMLInputElement} file
  */
-
-/** @param {string} tag @param {string} [text] @param {string} [cls] */
-function make(tag, text, cls) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-}
-
-/** @param {string} text @param {string} label @param {() => void} action */
-function button(text, label, action) {
-  const b = /** @type {HTMLButtonElement} */ (make('button', text));
-  b.type = 'button';
-  b.setAttribute('aria-label', label);
-  b.addEventListener('click', action);
-  return b;
-}
 
 /** @param {string[]} cells @param {boolean} [problem] */
 function row(cells, problem) {
@@ -452,24 +436,24 @@ export class ConfigEditor {
         li.append(fields);
       }
       const actions = make('div', undefined, 'slot-actions');
-      const up = button('Move up', `Move ${name} up`, () => this.move(i, i - 1));
+      const up = button('Move up', () => this.move(i, i - 1), `Move ${name} up`);
       up.dataset.role = 'up';
       up.disabled = i === 0;
-      const down = button('Move down', `Move ${name} down`, () => this.move(i, i + 1));
+      const down = button('Move down', () => this.move(i, i + 1), `Move ${name} down`);
       down.dataset.role = 'down';
       down.disabled = i === n - 1;
       actions.append(up, down);
       if (e.kind === 'chain') {
-        const edit = button('Edit chain', `Edit chain ${name}`, () => this.editChain(i));
+        const edit = button('Edit chain', () => this.editChain(i), `Edit chain ${name}`);
         edit.dataset.role = 'edit';
         actions.append(edit);
       }
       if (e.kind !== 'effect') {
-        const dup = button('Duplicate', `Duplicate ${name}`, () => this.duplicate(i));
+        const dup = button('Duplicate', () => this.duplicate(i), `Duplicate ${name}`);
         dup.dataset.role = 'duplicate';
         actions.append(dup);
       }
-      const del = button('Delete', `Delete ${name}`, () => this.remove(i));
+      const del = button('Delete', () => this.remove(i), `Delete ${name}`);
       del.dataset.role = 'delete';
       actions.append(del);
       li.append(actions);
@@ -551,7 +535,7 @@ export class ConfigEditor {
       });
       return;
     }
-    const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null);
+    const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null, this.session.state?.soundCount ?? null);
     if (d.removedSounds) {
       lines.push(`Your edits removed ${d.removedSounds} sound${d.removedSounds === 1 ? '' : 's'}, with the chains you deleted.`);
     }

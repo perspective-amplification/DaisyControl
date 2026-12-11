@@ -74,6 +74,16 @@ export class ChainEditor {
     this.back = button('Back to the configuration', () => this.close());
     const top = make('div', undefined, 'buttons');
     top.append(this.back);
+    const help = make('details', undefined, 'help');
+    const helpList = make('ul');
+    for (const line of [
+      'In the tree, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. The buttons above the tree do the same, and more.',
+      'Drag a node by its handle (⠿), with a mouse, pen or touch, to move it, or an effect type from the list to add it. Esc cancels a drag.',
+      'A change in a form is applied when you leave the field. A control with a problem is held in its form, with the problem shown, until it is put right.',
+      'Sounds keep their values as nodes move; values on a node or control you delete are dropped, and the status line and the upload confirmation say how many.',
+      'Raise the schema version only when saved sounds should no longer apply: sounds with values on this chain then show as Invalid on the pedal.',
+    ]) helpList.append(make('li', line));
+    help.append(make('summary', 'How the chain editor works'), helpList);
 
     this.fields = make('div', undefined, 'entry-fields');
     this.nameInput = this.field('Chain name', MAX_NAME_LENGTH, () => this.changeEntry('name'));
@@ -126,7 +136,7 @@ export class ChainEditor {
     this.controls = new ControlsPart(this);
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
-    c.append(this.heading, top, this.fields, schemaHint, treeHead, this.selectedText, this.toolbar, this.treeBox, dragHint,
+    c.append(this.heading, top, help, this.fields, schemaHint, treeHead, this.selectedText, this.toolbar, this.treeBox, dragHint,
       paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));

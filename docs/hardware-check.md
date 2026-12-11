@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- DaisyFX at fb1d6d0 or later (protocol version 12) on the pedal, stereo build first; repeat the marked steps on an amp build. DaisyFX v0.5.0 is protocol version 11, which this app no longer supports: it connects, but offers only the firmware details, the log and firmware update. There is no release with version 12 yet, so build and flash it from DaisyFX's `main`; DaisyFX v0.6.0 is planned once phase 7 is done.
+- DaisyFX at fb1d6d0 or later (protocol version 12) on the pedal, stereo build first; repeat the marked steps on an amp build. DaisyFX v0.5.0 is protocol version 11, which this app no longer supports: it connects, but offers only the firmware details, the log and firmware update. Until DaisyFX v0.6.0 is released (planned now that phase 7 is done), build and flash it from DaisyFX's `main`.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
@@ -50,6 +50,21 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 1. Amp build: update to the same or a newer release from Check for updates (**changes the pedal**). Look for: the steps of [firmware update](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md) working, and the version in the firmware details afterwards.
 2. Recovery: follow Recover a pedal with a pedal that starts normally (**changes the pedal**). Look for: the file written, and the pedal starting with it.
 
+## 7. Chain editor
+
+Back up the sounds (2.3) and the configuration (5.1) first: these steps replace both.
+
+1. Edit running configuration. Reads the whole configuration, then describes each effect type the chains use (`DESCRIBE_TYPE`, one request per type). Look for: every chain listed with Edit chain (none kept as a record only), no message that a type could not be described, and No problems found.
+2. Open a factory chain with Edit chain. Sends nothing. Look for: its blocks and effects as DaisyFX's chain file has them, and a Description that agrees with "How this chain is built" in the Effect section for the same chain.
+3. Close the editor, then New configuration. Add a new chain from one effect, then in Edit chain add a second effect, wrap one in a parallel block, add a control on knob 1 with a mapping to an effect's parameter, and a fixed value. Sends nothing but `DESCRIBE_TYPE` for types not yet described. Look for: No problems found, and an estimate within the pedal's limits.
+4. Upload to pedal (**changes the pedal**). Sends `PUT_CONFIGURATION` after the confirmation; the pedal restarts. Look for: the confirmation counting the sounds that are not in it; the pedal reconnecting and running the new configuration; the chain sounding as its description says; knob 1 moving the mapped parameter as the mapping's formula says; the Effect section showing the control.
+5. Save a sound on the new chain (**changes the pedal**, `SAVE_SOUND`). Then Edit running configuration, move an effect in the chain, and upload (**changes the pedal**). Look for: the sound kept, playing as saved.
+6. Narrow the control's range below the saved sound's value. Look for: the warning in the checks and the confirmation. Upload (**changes the pedal**) and write down what the pedal does with that sound (kept, Invalid or refused): the protocol does not say, and this answers it for this firmware.
+7. Raise the chain's schema version and upload (**changes the pedal**). Look for: the sounds with values on that chain shown as Invalid, kept in the list, passing audio through.
+8. Save as JSON and Save as .bin, then Open file in editor for each. Look for: the files opening with the same chains, and Upload from file in the Configuration section accepting the JSON.
+9. If a touch screen is to hand: drag a node in the chain editor by its handle with a finger. Look for: the drop line, and the node moving. The app's own checks could not try touch.
+10. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (and phase 5 for section 6): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7): what passed, on which build, firmware and browser, and anything that did not.

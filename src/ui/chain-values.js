@@ -187,7 +187,8 @@ export class ValuesPart {
     const p = params.find((x) => x.id === this.addParam);
     if (!p) return;
     const field = this.addField;
-    this.editor.edit((c) => setValue(c, field, effect.name, p.id, p.defaultValue),
+    // The description's numbers are 32-bit floats: held in their shortest form, as a file has them.
+    this.editor.edit((c) => setValue(c, field, effect.name, p.id, shortestFloat(p.defaultValue)),
       `${FIELD_TEXT[field]} of ${effect.name} ${p.name} added at its default, ${shortestFloat(p.defaultValue)}; change it in the table.`, { renumber: false });
     /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus="${CSS.escape(`${field}:${effect.name}:${p.id}:value`)}"]`))?.focus();
   }
