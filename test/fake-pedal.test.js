@@ -385,6 +385,11 @@ test('PUT_CONFIGURATION refuses what the pedal checks before storing', async () 
     { name: 'Unknown', chains: [{ kind: 'effect', key: 'demo_gone' }], sounds: [] },
     { name: 'Too many', chains: [copy('a'), copy('b'), copy('c')], sounds: [] }, // 6 delays, pool of 4
     { name: 'Stray', chains: [{ kind: 'effect', key: 'demo_delay' }], sounds: [sound({ chain: 'demo_chain' })] },
+    // Version 13: a chain's controls are on a knob the pedal has, or none.
+    ...[{ binding: 2, control: 0 }, { binding: 3, control: 0 }, { binding: 4, control: 0 }, { binding: 1, control: 6 }, { binding: 0, control: 0 }].map((b) => ({
+      name: 'Binding', sounds: [],
+      chains: [{ ...chainEntry, chain: { ...chainEntry.chain, controls: chainEntry.chain.controls.map((c, i) => (i ? c : { ...c, ...b })) } }],
+    })),
   ];
   for (const cfg of bad) await refusedWith(putConfiguration(client, encodeConfiguration(cfg)), ErrorCode.BAD_PAYLOAD);
   assert.equal(fake.stored.current, null, 'nothing stored');
@@ -493,4 +498,20 @@ test('fault injection: dropped and corrupted replies', async () => {
   await assert.rejects(client.getState(), /no reply/);
   assert.equal(client.stats.badFrames, 1);
   assert.equal((await client.getState()).mode, Mode.PLAYING);
+});
+
+test('INFO gives the panel, and a knob moves every control on it', async () => {
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
+  const info = await client.hello();
+  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+  const { configuration } = await getConfiguration(client);
+  const entry = configuration.chains[2];
+  const controls = entry.chain.controls.map((c) => (c.id === 2 ? { ...c, binding: 1, control: 0 } : c)); // Depth on K1 with Mix
+  await putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }));
+  await settle(20);
+  const again = await reattach(fake);
+  await again.hello();
+  await again.selectSound(fake.sounds.findIndex((s) => s.chain === entry.key));
+  fake.turnKnob(0, 0.75);
+  assert.deepEqual([1, 2].map((id) => fake.current().get(0, id)), [0.75, 0.75]);
 });

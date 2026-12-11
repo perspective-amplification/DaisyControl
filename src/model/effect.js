@@ -3,6 +3,7 @@
 // @ts-check
 
 import { Binding, MacroRole, NONE_U8, ParamKind, RecordTag, Routing } from '../link/protocol.js';
+import { encoderLabel, knobLabel } from './panel.js';
 
 /**
  * An effect as the page shows it: a tree of nodes built from the pedal's
@@ -160,19 +161,23 @@ export function routingName(routing) {
 }
 
 /**
- * How a parameter is reached on the pedal, as short phrases. Control indices
- * are shown counting from 1 ("Knob 1" for index 0); the protocol document
- * does not say how they relate to the labels on the pedal.
+ * How a parameter is reached on the pedal, as short phrases, with the labels
+ * printed on the pedal ("Knob K1" for knob 0; see panel.js). From protocol
+ * version 13 an effect's parameters are on a knob, the expression pedal or
+ * none; an encoder or push binding is the pedal's settings' only, so is
+ * shown as it is if received.
  * @param {EffectParam} p
  * @returns {string[]}
  */
 export function bindingPhrases(p) {
   const out = [];
-  const n = p.control === NONE_U8 ? '' : ` ${p.control + 1}`;
-  if (p.binding === Binding.KNOB) out.push(`Knob${n}`);
-  else if (p.binding === Binding.ENCODER) out.push(`Encoder${n}${p.encoderReversed ? ' (reversed)' : ''}`);
-  else if (p.binding === Binding.BUTTON) out.push(`Button${n}`);
-  else if (p.binding !== Binding.NONE) out.push(`Control kind ${p.binding}${n}`);
+  const known = p.control !== NONE_U8;
+  if (p.binding === Binding.KNOB) out.push(known ? `Knob ${knobLabel(p.control)}` : 'Knob');
+  else if (p.binding === Binding.ENCODER) out.push(known ? `Encoder ${encoderLabel(p.control)}` : 'Encoder');
+  else if (p.binding === Binding.BUTTON) out.push(known ? `${encoderLabel(p.control)}’s push` : 'Push button');
+  else if (p.binding === Binding.EXPRESSION) out.push('Expression pedal');
+  else if (p.binding !== Binding.NONE) out.push(`Control kind ${p.binding}${known ? ` ${p.control + 1}` : ''}`);
+  if (p.reversed) out.push('E2 edits it reversed');
   if (p.macroRole !== MacroRole.NONE) {
     out.push(`${MACRO_NAMES[p.macroRole] ?? `Role ${p.macroRole}`} role${p.primary ? ' (primary)' : ''}`);
   }

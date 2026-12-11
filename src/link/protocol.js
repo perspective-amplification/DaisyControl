@@ -4,13 +4,13 @@
 
 /**
  * Constants of the DaisyFX control protocol (docs/protocol.md in DaisyFX),
- * all in one place. The app speaks protocol version 12, and only that version:
+ * all in one place. The app speaks protocol version 13, and only that version:
  * until DaisyFX v1.0.0 the app does not support older protocols (roadmap,
  * "Decisions so far").
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 12;
+export const APP_PROTOCOL_VERSION = 13;
 
 /** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
 export const MsgType = Object.freeze({
@@ -128,7 +128,13 @@ export const Bootloader = Object.freeze({ NONE: 0, BEFORE_V6: 1, V6_0: 2, V6_1_O
 export const LogLevel = Object.freeze({ ERROR: 0, WARNING: 1, INFO: 2, DEBUG: 3 });
 export const Routing = Object.freeze({ PRIMITIVE: 0, SERIES: 1, PARALLEL: 2 });
 export const ParamKind = Object.freeze({ VALUE: 0, ENUM: 1, TIME: 2, INTEGER: 3 });
-export const Binding = Object.freeze({ NONE: 0, KNOB: 1, ENCODER: 2, BUTTON: 3 });
+/**
+ * Bindings. From version 13 an effect's parameters are on a knob, the
+ * expression pedal (control 0) or none, and a chain's controls on a knob or
+ * none; ENCODER and BUTTON (an encoder's push, whose control is the encoder's
+ * index) are for the pedal's settings only.
+ */
+export const Binding = Object.freeze({ NONE: 0, KNOB: 1, ENCODER: 2, BUTTON: 3, EXPRESSION: 4 });
 export const MacroRole = Object.freeze({ NONE: 0, MIX: 1, DEPTH: 2, RATE: 3, FEEDBACK: 4, SUBDIVISION: 5 });
 export const RecordTag = Object.freeze({ NODE: 1, PARAM: 2 });
 
@@ -149,7 +155,7 @@ export const ParamFlag = Object.freeze({
   DERIVED: 1 << 0,
   PRIMARY: 1 << 1,
   ENUM_WRAPS: 1 << 2,
-  ENCODER_REVERSED: 1 << 3,
+  REVERSED: 1 << 3,
 });
 
 /** Chain record node kinds. */
@@ -159,7 +165,7 @@ export const ChainNodeKind = Object.freeze({ EFFECT: 0, SERIES: 1, PARALLEL: 2 }
 export const ControlFlag = Object.freeze({
   PRIMARY: 1 << 0,
   ENUM_WRAPS: 1 << 1,
-  ENCODER_REVERSED: 1 << 2,
+  REVERSED: 1 << 2,
   SCALED_DISPLAY: 1 << 3,
 });
 

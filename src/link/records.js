@@ -261,7 +261,7 @@ export function controlFlags(c) {
   return {
     primary: (c.flags & ControlFlag.PRIMARY) !== 0,
     enumWraps: (c.flags & ControlFlag.ENUM_WRAPS) !== 0,
-    encoderReversed: (c.flags & ControlFlag.ENCODER_REVERSED) !== 0,
+    reversed: (c.flags & ControlFlag.REVERSED) !== 0,
     scaledDisplay: (c.flags & ControlFlag.SCALED_DISPLAY) !== 0,
   };
 }

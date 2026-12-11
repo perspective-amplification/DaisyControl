@@ -3,6 +3,7 @@
 // @ts-check
 
 import { Binding, LogLevel, Mode } from '../link/protocol.js';
+import { knobLabel } from '../model/panel.js';
 import { createMemoryPair } from '../transport/memory.js';
 import { DEMO_CONFIGURATION } from './fake-effects.js';
 import { FakePedal } from './fake-pedal.js';
@@ -36,7 +37,7 @@ export function demoControls(fake) {
       if (fake.mode !== Mode.PLAYING || fake.soundMenuOpen || !inst) return;
       const param = inst.nodes[0].params.find((p) => p.binding === Binding.KNOB && p.control === control);
       if (!param) {
-        fake.log(LogLevel.INFO, `Demo pedal: knob ${control + 1} does nothing in this effect.`);
+        fake.log(LogLevel.INFO, `Demo pedal: knob ${knobLabel(control)} does nothing in this effect.`);
         return;
       }
       fake.turnKnob(control, param.min + Math.random() * (param.max - param.min));

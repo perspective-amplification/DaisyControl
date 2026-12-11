@@ -10,11 +10,11 @@ import { encodeChainRecord } from '../link/records.js';
 
 /**
  * Chains and configurations as JSON, following DaisyFX
- * docs/design/chain-json.md (read at fb1d6d0). That document says another tool
+ * docs/design/chain-json.md (protocol version 13, read at ff367de). That document says another tool
  * must produce the same record bytes as DaisyFX's tools/chains/chainc.py for
  * the same file, so this follows chainc.py's rules and checks, including
- * its quirks: fields marked "truncated" are cut toward zero, a control not on
- * an encoder has step 0.01, and a sound with no values has schema version 0.
+ * its quirks: fields marked "truncated" are cut toward zero, a control's step
+ * defaults to 0.01, and a sound with no values has schema version 0.
  *
  * Where chainc.py would crash or write a byte the pedal refuses (a binding on
  * control index 255, a field of the wrong JSON type), this reports a problem
@@ -49,7 +49,7 @@ export const ChainJsonLimits = Object.freeze({
 const NONE = 255;
 const ROW_AUTO = 254;
 const ROW_HIDDEN = 255;
-/** chainc.py's step for a control that is not on an encoder. */
+/** chainc.py's step for a control that does not give one. */
 const DEFAULT_STEP = 0.01;
 
 /** @type {Record<string, number>} */
@@ -349,7 +349,7 @@ function compileControlFields(ck, c, ids, nodeRef, mappings) {
   const at = Number.isInteger(id) ? { control: id } : {};
   /** @param {string} text */
   const fail = (text) => ck.fail(`${where}: ${text}`, at);
-  ck.fields(c, ['id', 'name', 'kind', 'min', 'max', 'default', 'knob', 'encoder', 'button', 'macro', 'primary', 'row',
+  ck.fields(c, ['id', 'name', 'kind', 'min', 'max', 'default', 'knob', 'step', 'reversed', 'macro', 'primary', 'row',
     'scale', 'options', 'wrap', 'tempoName', 'modeToggle', 'tempoLink', 'map'], where);
   if (!Number.isInteger(id) || id < 0 || id > 127) { fail('its ID must be a whole number from 0 to 127'); return null; }
   if (ids.has(id)) { fail('its ID is used twice'); return null; }
@@ -379,13 +379,13 @@ function compileControlFields(ck, c, ids, nodeRef, mappings) {
     }
   }
 
+  // Protocol version 13: a control is on a knob or on none. E1 selects and
+  // E2 edits any control on the display, so step and reversed say how E2
+  // edits it, whatever its binding.
   let flags = 0;
   let binding = 0;
   let index = NONE;
   let curve = 0;
-  let step = DEFAULT_STEP;
-  const bindings = ['knob', 'encoder', 'button'].filter((b) => b in c);
-  if (bindings.length > 1) fail('it can be on one knob, encoder or button at most');
   if ('knob' in c) {
     binding = 1;
     if (!isObject(c.knob)) fail('knob must be an object');
@@ -396,22 +396,12 @@ function compileControlFields(ck, c, ids, nodeRef, mappings) {
       if (cv === undefined) fail(`the knob curve must be one of ${Object.keys(CURVES).join(', ')}`);
       else curve = cv;
     }
-  } else if ('encoder' in c) {
-    binding = 2;
-    if (!isObject(c.encoder)) fail('encoder must be an object');
-    else {
-      ck.fields(c.encoder, ['index', 'step', 'reversed'], `${where}, encoder`);
-      index = ck.truncatedByte(c.encoder, 'index', `${where}, encoder`) ?? NONE;
-      step = ck.number(c.encoder, 'step', `${where}, encoder`, DEFAULT_STEP) ?? DEFAULT_STEP;
-      const reversed = c.encoder.reversed ?? false;
-      if (typeof reversed !== 'boolean') fail('the encoder’s reversed must be true or false');
-      else if (reversed) flags |= ControlFlag.ENCODER_REVERSED;
-    }
-  } else if ('button' in c) {
-    binding = 3;
-    index = ck.truncatedByte(c, 'button', where) ?? NONE;
   }
-  if (binding && index === NONE && ck.problems.length === before) fail('255 is not a usable control index');
+  if (binding && index === NONE && ck.problems.length === before) fail('255 is not a usable knob index');
+  const step = ck.number(c, 'step', where, DEFAULT_STEP) ?? DEFAULT_STEP;
+  const reversed = c.reversed ?? false;
+  if (typeof reversed !== 'boolean') fail('reversed must be true or false');
+  else if (reversed) flags |= ControlFlag.REVERSED;
 
   const macro = MACROS[c.macro ?? 'none'];
   if (macro === undefined) fail(`macro must be one of ${Object.keys(MACROS).join(', ')}`);
@@ -769,25 +759,18 @@ function controlToJson(ck, c, maps, nodeName) {
   if (isEnum && !wraps) out.wrap = false;
   if (!isEnum && wraps) fail('it is marked to wrap but is not an enum');
 
-  const reversed = (c.flags & ControlFlag.ENCODER_REVERSED) !== 0;
   if (c.binding === 1) {
     const curve = nameOf(CURVES, c.knobCurve);
     if (curve === undefined) fail(`its knob curve ${c.knobCurve} is not one the JSON form has`);
     out.knob = curve && curve !== 'lin' ? { index: c.control, curve } : { index: c.control };
-  } else if (c.binding === 2) {
-    out.encoder = { index: c.control };
-    if (Math.fround(DEFAULT_STEP) !== Math.fround(c.step)) out.encoder.step = shortestFloat(c.step);
-    if (reversed) out.encoder.reversed = true;
-  } else if (c.binding === 3) {
-    out.button = c.control;
   } else if (c.binding === 0) {
-    if (c.control !== NONE) fail('it has a control index but no binding');
+    if (c.control !== NONE) fail('it has a control index but no knob');
   } else {
-    fail(`its binding ${c.binding} is not one the JSON form has`);
+    fail(`its binding ${c.binding} is not a knob or none`);
   }
-  if (c.binding !== 2 && Math.fround(DEFAULT_STEP) !== Math.fround(c.step)) fail('it has a step of its own but is not on an encoder');
   if (c.binding !== 1 && c.knobCurve !== 0) fail('it has a knob curve but is not on a knob');
-  if (c.binding !== 2 && reversed) fail('it is marked reversed but is not on an encoder');
+  if (Math.fround(DEFAULT_STEP) !== Math.fround(c.step)) out.step = shortestFloat(c.step);
+  if ((c.flags & ControlFlag.REVERSED) !== 0) out.reversed = true;
 
   const macro = nameOf(MACROS, c.macroRole);
   if (macro === undefined) fail(`its macro role ${c.macroRole} is not one the JSON form has`);

@@ -29,10 +29,11 @@ The app can only do what the protocol offers. Phases 1 to 5 were built for proto
 | 10 | Chain record format 2: starting values for inner parameters |
 | 11 | Settings: `GET_SETTINGS`, `SET_SETTING`, and a `SETTINGS` notification |
 | 12 | `DESCRIBE_TYPE` and `TYPE_DESCRIPTION`: an effect type's description by key, whatever the configuration lists (DaisyFX fb1d6d0, after v0.5.0, for phase 7a); the JSON form of chains and configurations documented in DaisyFX `docs/design/chain-json.md`; and the clarifications below |
+| 13 | `INFO` gives the number of knobs, encoders, footswitches and display rows; an effect's parameters are on a knob, the expression pedal (binding 4) or none, and a chain's controls on a knob or none (encoder and push bindings are for settings only); a time parameter's mode toggle is on E2's push; two parameters may share a knob, each with its own pickup (phase 8a, DaisyFX ff367de) |
 
 New protocol work is still done in the DaisyFX document first, then here.
 
-The app requires protocol version 12 from phase 7a (11 in phase 6) (see [Decisions so far](#decisions-so-far)). It still connects to any firmware (`HELLO` always gets `INFO`), says clearly when the version is not supported, and offers the firmware update, which needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`; everything else is turned off for other versions.
+The app requires protocol version 13 from phase 8a (12 in phase 7, 11 in phase 6) (see [Decisions so far](#decisions-so-far)). It still connects to any firmware (`HELLO` always gets `INFO`), says clearly when the version is not supported, and offers the firmware update, which needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`; everything else is turned off for other versions.
 
 ## Decisions so far
 
@@ -250,11 +251,39 @@ Found and put right: a value added at a parameter's default was stored with the 
 
 ## Phase 8: control mapping on the pedal
 
-A chain's controls already carry their binding (knob, encoder, button), control index, knob curve, macro role and display row in the chain record, so this needs no new messages for those.
+A chain's controls already carry their binding (knob, encoder, button), control index, knob curve, macro role and display row in the chain record, so this needs no new messages for those. Planned 2026-12-11 from DaisyFX fb1d6d0 (protocol version 12), its `controls.h` and `perspective.cpp`, and DaisyPlatform cba9a55's `Panel.dxf`.
 
-- [ ] A picture of the pedal's controls (6 knobs, 2 encoders with buttons, 4 footswitches, expression input), driven by the control indices.
-- [ ] Propose a mapping for a chain from the macro roles (Mix, Depth, Rate, Feedback, Subdivision on knobs 1 to 5), let the user drag parameters onto controls, and show the deeper parameters that only the app reaches.
-- [ ] Footswitches and the expression input are not bindings in the chain record; check in DaisyFX whether a chain should be able to use them before building that part.
+Decided by the owner:
+
+- `INFO` reports how many knobs, encoders and buttons the pedal has, and how many display rows, so the app takes nothing about the panel from a platform name.
+- Users see controls numbered from 1: K1 to K6, E1 and E2 (each with its push button), B1 to B4 (the footswitches, which are not on the display). The protocol and code number from 0 and map between the two in one place (as `controls.h` does with `KNOB_1_IDX`).
+- The footswitches cannot be bound: they keep their jobs (next and previous sound, bypass, tap tempo, and their holds).
+- Two controls on one knob is not banned outright; whether it is allowed, and what the pedal then does, is to be settled (below).
+
+Found in the firmware at fb1d6d0 (`perspective.cpp`, `effectparameter.cpp`, `controls.h`), which bears out the owner's view that only the knobs drive parameters directly:
+
+- Encoders: while playing, E1 selects any parameter on the display and E2 edits it; no parameter is driven by an encoder of its own. An encoder binding's index is used only in the settings menu (the pedal's settings, not effects). Its step and reversal are the parameter's, and apply whenever E2 edits it.
+- Buttons: index 4 toggles edit mode. The only button binding in use is the delays' tempo mode, bound to button index 5 (which `controls.h` called E1's push; the owner found on the pedal on 2026-12-11 that it is E2's, and index 4, which toggles edit mode, is E1's), which acts only while its Time parameter is selected. Button indices are 0 to 3 for the footswitches, 4 for E2's push and 5 for E1's. Nothing stops a chain binding a control to button 0 to 4, and if it did, the pedal would act on it as well as doing the switch's own job.
+- Two parameters on one knob: the pedal moves only the first in the list, and the knob's pickup is shared, so the second never follows.
+
+Agreed for protocol version 13 (owner, 2026-12-11): binding becomes knob or none. A time control's mode toggle is worked by E2's push while the time control is selected (the push it has always been on, which `controls.h` had named E1's), as a property of the mode toggle rather than a binding, so the button binding goes. Step and reversal stay, as how E2 edits the control. Encoder and button counts stay in `INFO` for the picture of the controls.
+
+Parts, each planned in detail before code:
+
+- [x] 8a: protocol version 13.
+  - [x] In DaisyFX first (ff367de): `docs/protocol.md` (version 13), `docs/design/chain-json.md` (a control's `step` and `reversed` in place of `encoder` and `button`), `docs/design/chains.md`, `tools/chains/chainc.py`, the factory chains in `chains/`, and `effects/defaultconfiguration.h` regenerated (`chainc.py --check` passes).
+  - [x] The app speaks version 13 only: `INFO`'s counts decoded and checked (`src/model/panel.js`, which also turns indices into K1, E1 and B1); bindings shown with the pedal's labels; chain JSON and the chain editor put a control on a knob (K1 to K*n*, from `INFO`; K1 to K16 with no pedal) or none, with E2's step and reversal for any control; a knob the pedal does not have is a problem, a shared knob a warning; the fake pedal gives the counts, refuses other bindings in a chain, and moves every parameter on a knob.
+  - [x] The firmware, in a separate DaisyFX session (also ff367de): the counts in `INFO`, the effects' encoder and button bindings removed, E2's push working the mode toggle, a knob driving each parameter on it with its own pickup, chain records with other bindings refused, and the test page. It reports both builds, DaisyFX's 10 host test suites and `chainc.py --check` passing (the last also run here); its `INFO`, pickup and E1 push changes were read here against the document. The wah's expression pedal sweep was reported as knob 6, which an app would show as K7: the owner chose a binding of its own, and the document now has binding 4, control 0, for an effect's parameter on the expression pedal (refused in a chain). The app shows it as "Expression pedal"; the firmware reports it so (both builds and the host tests pass, the session reports; the change was read here). The owner's check on the pedal (2026-12-11) found `controls.h`'s push names swapped: button 4 is E1's push (editing, the sound menu's choice, the expression sweep in settings) and 5 is E2's (the mode toggle, Start On). The firmware's names, `SETTINGS` (Start On is binding 3, control 1), the documents and the app now say so; what the pedal does is unchanged (builds from 13:39; read here).
+
+  Checked: `npm test` in Node (290 tests, adding `INFO`'s counts, the labels, the knob checks and shared knobs on the fake pedal, and a built chain matching the updated `chainc.py`'s bytes); `node --check` on every source file. In the browser against the demo pedal: the knob choice offers K1 to K6; a second control put on K1 gives the warning in both editors; saved as JSON with `step` and the knob (the download blocked in the page); uploaded, and the demo's K1 moved both. Not checked on a pedal: no firmware speaks version 13 yet.
+
+  The owner flashed a version 13 stereo build (from DaisyFX's working copy, before the push names were corrected) and reported on 2026-12-11 that the version 13 checks worked: connecting, bindings with the pedal's labels, the tempo mode on a push, pickup and a shared knob. That check found the encoder pushes named the wrong way round (above). Not checked on an amp build. A pedal on protocol version 12 connects to this app only for its firmware details, the log and an update.
+- [ ] 8b: a picture of the controls in the Effect section, laid out as the panel (K1 to K3 above K4 to K6, E1 and E2, the display, B1 to B4), built from the counts: each knob with its parameter's name and live value, E1 and E2 and the footswitches with their jobs, the display rows in order, and the parameters only the app reaches. Single effects and chains. Also a labelled list for screen readers.
+- [ ] 8c: in the chain editor, the same picture to put controls on knobs: drag a control onto one, or choose from a menu on each (for the keyboard); drag an effect's parameter onto a free knob to make a control bound to it, mapped to that parameter at its range; order the display rows. A shared knob gets a warning, as in 8a.
+- [ ] 8d: "Suggest controls": put each macro role's primary control on K1 to K5 (Mix, Depth, Rate, Feedback, Subdivision), as one edit that Undo reverses. Nothing goes to the pedal until it is uploaded.
+- [ ] 8e: finish: docs, the page in demo mode, and a hardware-check section that the picture matches the pedal.
+
+Not in phase 8: the expression pedal as a binding for chain controls (only the wah uses it, through `UsesExpressionPedal()`), and the panel's FS jack, which DaisyFX does not mention.
 
 ## Phase 9: Android tablets and offline use
 
@@ -272,9 +301,10 @@ Read at fb1d6d0 (protocol version 12):
 - `STATE` does not say whether the sound menu is open, so the app can only learn it from a `BAD_STATE` refusal. Assumed: a `BAD_STATE` while playing a valid sound means the sound menu is open, and the page says it may be.
 - `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before asking for confirmation and warns if it changed; a change after that, during the confirmation, is still lost. A version check in `PUT_SOUNDS` would close the gap.
 - The ranges of a parallel block's settings (dry level 0 to 1, branch gain 0 to 2, wet only 0 or 1, and their defaults) are given in DaisyFX `docs/design/chains.md`, not in the protocol document, which gives only their IDs, and `DESCRIBE_TYPE` cannot describe them. The chain editor takes them from `chains.md`; the protocol document should state them.
-- How many knobs, encoders and buttons a pedal has, and how many display rows: the protocol numbers them (knob 0 is K1) but gives no count, nor does `INFO`. The chain editor accepts any index and row; phase 8's picture of the controls needs the counts.
 - What `PUT_CONFIGURATION` does with a sound whose values no longer fit its chain at the same schema version. `PUT_SOUNDS` refuses such a sound; for a configuration the documents do not say. The app warns before such an upload.
 - The configuration record itself is still specified in DaisyFX `docs/design/configurations.md` rather than the protocol document; the protocol names it, so the app follows it there.
+
+Resolved in version 13 (raised in phase 8 planning, DaisyFX ff367de): how many knobs, encoders, footswitches and display rows a pedal has (now in `INFO`); which button index is which, settled by ending encoder and button bindings for effects and chains (a push binding is now an encoder's push, for settings only); and whether two controls may share a knob (they may).
 
 Resolved in version 12 (raised at a26baa4): the version in the header; the compatibility table's order; which replies carry the request's sequence number (all of them); that every chain control record has every field, and the pedal refuses kind-specific fields that are not empty, 255 or 0 for other kinds; what a time value means in tempo mode (always milliseconds; a beat length unless the effect has a separate tempo); further `VALUES_CHANGED` are notifications with sequence number 0; the JSON form of chains and configurations, now in DaisyFX `docs/design/chain-json.md`; a configuration's sounds replace the stored sound list on upload, as the app's confirmation says (`configurations.md` was wrong); and the processor levels compare the larger of a chain's two figures, which the app now does.
 
@@ -287,4 +317,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 7 is built. Next, the owner's checks on a pedal: sections 1 to 7 of [hardware-check.md](docs/hardware-check.md), on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11); record the results under 6f and 7f. DaisyFX is to be released as v0.6.0 now that phase 7 is done; record that release's protocol version (expected to be 12) here when it is tagged, and update hardware-check.md's "Before starting". Then propose the plan for phase 8, which needs the protocol to say how many knobs, encoders, buttons and display rows a pedal has (see [Protocol document issues](#protocol-document-issues)). Do not connect to a pedal unless the owner asks.
+Phase 8a is done (DaisyFX ff367de, protocol version 13). The owner's checks of phases 6 and 7 (sections 1 to 7 of [hardware-check.md](docs/hardware-check.md)) are open and can now be done with DaisyFX ff367de or later and this app. DaisyFX v0.6.0 is planned: record its protocol version (now 13) here when tagged. Next, plan 8b, the picture of the controls, in detail. Do not connect to a pedal unless the owner asks.

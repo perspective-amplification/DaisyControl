@@ -7,6 +7,7 @@ import {
   newControl, nextControlId, nodeKind, removeControl, removeMapping, replaceControl, setMapping, walk,
 } from '../model/chain-model.js';
 import { shortestFloat } from '../model/chain-json.js';
+import { UNKNOWN_PANEL_KNOBS, knobLabel } from '../model/panel.js';
 import { MAX_NAME_LENGTH } from '../link/protocol.js';
 import { button, focusedKey, make, refocus, selectOf } from './dom.js';
 
@@ -16,7 +17,6 @@ import { button, focusedKey, make, refocus, selectOf } from './dom.js';
 const KIND_TEXT = { value: 'Value', enum: 'Choice (enum)', time: 'Time', integer: 'Whole number' };
 const CURVES = [['lin', 'Linear'], ['log', 'Log'], ['log_a', 'Log A'], ['reverse_log', 'Reverse log'], ['w_taper', 'W'], ['squared', 'Squared'], ['cubed', 'Cubed']];
 const MACROS = [['none', 'None'], ['mix', 'Mix'], ['depth', 'Depth'], ['rate', 'Rate'], ['feedback', 'Feedback'], ['subdivision', 'Subdivision']];
-const BINDINGS = [['', 'None'], ['knob', 'Knob'], ['encoder', 'Encoder'], ['button', 'Button']];
 const OPTION_LENGTH = 15;
 
 /** @param {number} v */
@@ -248,9 +248,7 @@ export class ControlsPart {
     const parts = [`ID ${c.id}`, KIND_TEXT[/** @type {keyof KIND_TEXT} */ (kind)] ?? kind];
     if (kind === 'enum') parts.push((c.options ?? []).map((o) => optionOf(o).display).join(' / '));
     else parts.push(`${num(c.min)} to ${num(c.max)}${kind === 'time' ? ' ms' : ''}`);
-    if (c.knob) parts.push(`knob K${c.knob.index + 1}`);
-    if (c.encoder) parts.push(`encoder E${c.encoder.index + 1}`);
-    if (c.button !== undefined) parts.push(`button ${c.button + 1}`);
+    if (c.knob) parts.push(`knob ${knobLabel(c.knob.index)}`);
     if (c.macro && c.macro !== 'none') parts.push(`${c.macro} macro`);
     const n = (c.map ?? []).length;
     parts.push(`${n} mapping${n === 1 ? '' : 's'}`);
@@ -337,31 +335,31 @@ export class ControlsPart {
       );
     }
 
-    // Binding.
-    const binding = c.knob ? 'knob' : c.encoder ? 'encoder' : c.button !== undefined ? 'button' : '';
+    // On the pedal: a knob or none (protocol version 13). E1 selects and E2
+    // edits any control on the display, so step and reversed are always here.
     box.append(make('h5', 'On the pedal'));
-    const bindRow = fields(this.select('Control', 'binding', BINDINGS, binding, (v) => this.change((x) => {
-      delete x.knob; delete x.encoder; delete x.button;
-      if (v === 'knob') x.knob = { index: 0 };
-      else if (v === 'encoder') x.encoder = { index: 0 };
-      else if (v === 'button') x.button = 0;
-    }, v ? `On ${v} 1.` : 'Not on a knob, encoder or button.')));
-    if (binding) {
-      const index = binding === 'button' ? c.button : c[binding].index;
-      const letter = binding === 'knob' ? 'K' : binding === 'encoder' ? 'E' : '';
-      bindRow.append(this.number(`${binding === 'knob' ? 'Knob' : binding === 'encoder' ? 'Encoder' : 'Button'} number${letter ? ` (1 is ${letter}1)` : ''}`, 'index', index + 1, { min: 1, max: 255, step: 1 },
-        (v, x) => { if (binding === 'button') x.button = v - 1; else x[binding].index = v - 1; }, (v) => `On ${binding} ${letter}${v}.`));
+    const panel = this.editor.host.session.panel;
+    const knobs = panel?.knobs ?? UNKNOWN_PANEL_KNOBS;
+    const at = c.knob ? c.knob.index : -1;
+    /** @type {[string, string][]} */
+    const knobOptions = [['', 'Not on a knob']];
+    for (let k = 0; k < Math.max(knobs, at + 1); k++) {
+      knobOptions.push([String(k), k < knobs ? knobLabel(k) : `${knobLabel(k)} (the pedal has no such knob)`]);
     }
-    if (binding === 'knob') {
+    const bindRow = fields(this.select('Knob', 'knob', knobOptions, at < 0 ? '' : String(at), (v) => this.change((x) => {
+      if (v === '') delete x.knob;
+      else x.knob = { ...(x.knob ?? {}), index: Number(v) };
+    }, v === '' ? 'Not on a knob.' : `On ${knobLabel(Number(v))}.`)));
+    if (c.knob) {
       bindRow.append(this.select('Curve', 'curve', CURVES, c.knob.curve ?? 'lin', (v) => this.change((x) => { if (v === 'lin') delete x.knob.curve; else x.knob.curve = v; }, `Knob curve: ${v}.`)));
     }
-    if (binding === 'encoder') {
-      bindRow.append(
-        this.number('Step', 'step', c.encoder.step ?? 0.01, { step: 'any' }, (v, x) => { if (v === 0.01) delete x.encoder.step; else x.encoder.step = v; }, (v) => `Encoder step ${num(v)}.`),
-        this.check('Reversed', 'reversed', !!c.encoder.reversed, (v) => this.change((x) => { if (v) x.encoder.reversed = true; else delete x.encoder.reversed; }, v ? 'Encoder reversed.' : 'Encoder not reversed.')),
-      );
-    }
-    box.append(make('p', 'The protocol does not say how many knobs, encoders or buttons a pedal has, so any number is accepted here.', 'hint'));
+    fields(
+      this.number('E2 step when editing', 'step', c.step ?? 0.01, { step: 'any' }, (v, x) => { if (v === 0.01) delete x.step; else x.step = v; }, (v) => `E2 moves it by ${num(v)} a click.`),
+      this.check('E2 edits it reversed', 'reversed', !!c.reversed, (v) => this.change((x) => { if (v) x.reversed = true; else delete x.reversed; }, v ? 'E2 edits it reversed.' : 'E2 edits it the usual way.')),
+    );
+    box.append(make('p', panel
+      ? 'On the pedal, E1 selects any control on the display and E2 edits it; only a knob drives a control directly. A time control’s mode toggle is switched with E2’s push while the time control is selected.'
+      : `No pedal is connected, so ${knobLabel(0)} to ${knobLabel(UNKNOWN_PANEL_KNOBS - 1)} are offered; a pedal refuses a knob it does not have. E1 selects any control on the display and E2 edits it.`, 'hint'));
     const macro = c.macro ?? 'none';
     const primary = this.check('Primary for its role', 'primary', c.primary ?? true, (v) => this.change((x) => { if (v) delete x.primary; else x.primary = false; }, v ? 'Primary for its macro role.' : 'Not primary for its macro role.'));
     /** @type {HTMLInputElement} */ (primary.querySelector('input')).disabled = macro === 'none';

@@ -4,7 +4,7 @@
 
 import {
   BlockSetting, BlockSettingRange, blockSettings, chainProblems, childrenOf, dropPlace, effectNode, insertNode,
-  moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, unwrapNode, walk, wrapNode,
+  moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings, unwrapNode, walk, wrapNode,
 } from '../model/chain-model.js';
 import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
 import { isValidKey } from '../link/records.js';
@@ -565,13 +565,15 @@ export class ChainEditor {
       types,
       limits: pedal?.limits ?? undefined,
       knownKeys: pedal?.types ? new Set(pedal.types.map((x) => x.key)) : undefined,
+      panel: pedal?.panel ?? this.host.session.panel,
     });
+    const warnings = sharedKnobWarnings(chain);
     this.controls.render();
     this.values.render();
     this.description.render();
     this.checks.replaceChildren(...(problems.length
       ? problems.map((p) => make('li', p.text, 'problem'))
-      : [make('li', 'No problems found in this chain.')]));
+      : [make('li', 'No problems found in this chain.')]), ...warnings.map((w) => make('li', w)));
     if (this.focusTree) {
       this.focusTree = false;
       /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'))?.focus();

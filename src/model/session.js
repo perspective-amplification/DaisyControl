@@ -7,6 +7,7 @@ import { describeEffect, getChain, listEffects } from '../link/paging.js';
 import { DecodeError } from '../link/bytes.js';
 import { ErrorCode, Mode, MsgType, NO_EFFECT } from '../link/protocol.js';
 import { applyValues, buildEffect, paramKey } from './effect.js';
+import { panelFrom } from './panel.js';
 
 /** @typedef {import('./connection.js').Connection} Connection */
 /** @typedef {import('./effect.js').Effect} Effect */
@@ -145,6 +146,16 @@ export class PedalSession {
 
   get features() {
     return this.conn.info?.features ?? null;
+  }
+
+  /**
+   * The pedal's knobs, encoders, footswitches and display rows, from INFO,
+   * or null when not connected or the pedal did not give them.
+   * @returns {import('./panel.js').Panel | null}
+   */
+  get panel() {
+    const p = this.conn.info?.panel;
+    return p ? panelFrom(p) : null;
   }
 
   /** Whether parameters can be edited now: playing a valid sound. */

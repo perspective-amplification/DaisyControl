@@ -7,7 +7,7 @@ import {
   addControl, blockNode, blockSettings, chainProblems, dropPlace, effectNode, insertNode, moveControl, moveNode,
   nextControlId, nodeAt, nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl,
   setBlockKind, setBlockSetting, setValue, removeValue, typeKeys, unwrapNode, walk, withNames, wrapNode,
-  changeControlKind, controlProblems, mappingRange, moveMapping, newControl, removeMapping, setMapping,
+  changeControlKind, controlProblems, mappingRange, moveMapping, newControl, removeMapping, setMapping, sharedKnobWarnings,
 } from '../src/model/chain-model.js';
 import { TypeCatalogue, TypeUnavailableError, effectTypeFrom, valueFits } from '../src/model/type-catalogue.js';
 import { describeType } from '../src/link/paging.js';
@@ -290,7 +290,7 @@ test('one control’s problems, in plain words, checked in its place in the chai
   assert.deepEqual(controlProblems(c, { ...c.controls[0], tempoName: 'x' }), ['tempoName, modeToggle and tempoLink are for time controls only']);
   assert.deepEqual(controlProblems(c, { ...c.controls[0], map: [{ to: 'nowhere', id: 1 }] }), ['mapping 1: no node named “nowhere”']);
   assert.deepEqual(controlProblems(c, { ...c.controls[2], modeToggle: 0 }), ['its mode toggle must be an enum control with two options']);
-  assert.deepEqual(controlProblems(c, { id: 9, name: 'New', min: 0, max: 1, default: 0, knob: { index: 255 } }), ['255 is not a usable control index']);
+  assert.deepEqual(controlProblems(c, { id: 9, name: 'New', min: 0, max: 1, default: 0, knob: { index: 255 } }), ['255 is not a usable knob index']);
 });
 
 test('new controls, and changing a control’s kind clears what the new kind may not have', () => {
@@ -335,4 +335,22 @@ test('deleting a mode toggle takes the tempo link that needs it', () => {
   assert.equal('modeToggle' in r.chain.controls[1] || 'tempoLink' in r.chain.controls[1], false);
   assert.ok(r.dropped.some((t) => /tempo link/.test(t)), r.dropped.join('; '));
   assert.deepEqual(chainProblems(r.chain), []);
+});
+
+test('a knob the pedal does not have is a problem; a shared knob is a warning', () => {
+  const c = chain();
+  c.controls[0].knob = { index: 5 };
+  c.controls[1].knob = { index: 6 };
+  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 };
+  assert.deepEqual(chainProblems(c, { panel }).map((p) => [p.text, p.control]),
+    [['Chain “pd”: Mode: it is on K7, but the pedal has 6 knobs (K1 to K6)', 1]]);
+  assert.deepEqual(chainProblems(c).map((p) => p.text), [], 'with no pedal, any knob');
+  assert.deepEqual(sharedKnobWarnings(c), []);
+  c.controls[1].knob = { index: 5 };
+  c.controls[2].knob = { index: 5 };
+  assert.deepEqual(sharedKnobWarnings(c), [
+    'Chain “Parallel delay”: Mix, Mode and Time are all on K6. The pedal moves each, taking each up only when the knob reaches its value.',
+  ]);
+  c.controls[2].knob = { index: 0 };
+  assert.match(sharedKnobWarnings(c)[0], /Mix and Mode are both on K6\./);
 });

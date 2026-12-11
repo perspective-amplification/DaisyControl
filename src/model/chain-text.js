@@ -216,7 +216,7 @@ function controlText(c, n) {
   }
   parts.push(`default ${c.kind === ParamKind.ENUM ? n.optionLabel(c.id, c.defaultValue) : tidy(c.defaultValue) + (c.kind === ParamKind.TIME ? ' ms' : '')}`);
   const reach = bindingPhrases(/** @type {any} */ ({
-    binding: c.binding, control: c.control, encoderReversed: (c.flags & ControlFlag.ENCODER_REVERSED) !== 0,
+    binding: c.binding, control: c.control, reversed: (c.flags & ControlFlag.REVERSED) !== 0,
     macroRole: c.macroRole, primary: (c.flags & ControlFlag.PRIMARY) !== 0, displayRow: NONE_U8,
   })).slice(0, -1);
   if (c.binding === Binding.KNOB && reach.length) reach[0] += `, ${CURVE_NAMES[c.knobCurve] ?? `curve ${c.knobCurve}`} curve`;

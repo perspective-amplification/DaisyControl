@@ -63,9 +63,9 @@ test('controls: defaults, flags and the fields of other kinds', () => {
   const c = small();
   c.controls = [
     { id: 1, name: 'Mode', kind: 'enum', options: ['A', { display: 'B', label: 'Bee' }], default: 1, wrap: false, macro: 'mix' },
-    { id: 2, name: 'Time', kind: 'time', min: 10, max: 1000, default: 300, encoder: { index: 0, step: 5, reversed: true },
+    { id: 2, name: 'Time', kind: 'time', min: 10, max: 1000, default: 300, step: 5, reversed: true,
       tempoName: 'Beat', modeToggle: 3, tempoLink: 4, row: 'hidden', scale: 0.001 },
-    { id: 3, name: 'Sync', kind: 'enum', options: ['Off', 'On'], default: 0, button: 1, primary: false },
+    { id: 3, name: 'Sync', kind: 'enum', options: ['Off', 'On'], default: 0, knob: { index: 1 }, primary: false },
     { id: 4, name: 'BPM', min: 40, max: 240, default: 120, row: 2 },
   ];
   c.tempo = 4;
@@ -74,9 +74,9 @@ test('controls: defaults, flags and the fields of other kinds', () => {
   const [mode, time, sync, bpm] = r.record.controls;
   assert.deepEqual([mode.min, mode.max, mode.flags, mode.binding, mode.control, mode.macroRole, mode.step], [0, 1, 1, 0, 255, 1, 0.01]);
   assert.deepEqual(mode.options, [{ display: 'A', label: '' }, { display: 'B', label: 'Bee' }]);
-  assert.deepEqual([time.flags, time.binding, time.step, time.displayRow, time.displayScale], [4 | 8, 2, 5, 255, 0.001]);
+  assert.deepEqual([time.flags, time.binding, time.control, time.step, time.displayRow, time.displayScale], [4 | 8, 0, 255, 5, 255, 0.001]);
   assert.deepEqual([time.tempoModeName, time.modeToggle, time.tempoLink], ['Beat', 3, 4]);
-  assert.deepEqual([sync.flags, sync.binding, sync.control], [2, 3, 1], 'wraps by default; primary only with a macro role');
+  assert.deepEqual([sync.flags, sync.binding, sync.control], [2, 1, 1], 'wraps by default; primary only with a macro role');
   assert.deepEqual([bpm.displayRow, bpm.tempoModeName, bpm.modeToggle, bpm.tempoLink, bpm.options], [2, '', 255, 255, []]);
   assert.equal(r.record.tempoControl, 4);
 });
@@ -102,8 +102,10 @@ test('every problem chainc.py finds is reported, in plain words', () => {
     [(c) => { c.controls.push({ ...c.controls[0], map: [] }); }, /control 0: its ID is used twice/],
     [(c) => { c.controls[0].default = 2; }, /needs min ≤ default ≤ max/],
     [(c) => { c.controls[0].kind = 'integer'; }, /whole numbers only/],
-    [(c) => { c.controls[0].button = 1; }, /one knob, encoder or button at most/],
-    [(c) => { c.controls[0].knob = { index: 255 }; }, /255 is not a usable control index/],
+    [(c) => { c.controls[0].encoder = { index: 0 }; }, /unknown field encoder/],
+    [(c) => { c.controls[0].button = 1; }, /unknown field button/],
+    [(c) => { c.controls[0].reversed = 1; }, /reversed must be true or false/],
+    [(c) => { c.controls[0].knob = { index: 255 }; }, /255 is not a usable knob index/],
     [(c) => { c.controls[0].knob.curve = 'bendy'; }, /curve must be one of lin, log/],
     [(c) => { c.controls[0].tempoName = 'Beat'; }, /are for time controls only/],
     [(c) => { c.controls[0].options = ['A']; }, /only an enum has options/],
@@ -191,8 +193,10 @@ test('a record the JSON form cannot express is refused, with the reason', () => 
   const rec = compileChain(small()).record;
   const cases = [
     [(r) => { r.flags = 1; }, /flags byte is 1/],
-    [(r) => { r.controls[0].step = 0.5; }, /a step of its own but is not on an encoder/],
-    [(r) => { r.controls[0].binding = 0; }, /a control index but no binding/],
+    [(r) => { r.controls[0].binding = 2; }, /binding 2 is not a knob or none/],
+    [(r) => { r.controls[0].binding = 3; }, /binding 3 is not a knob or none/],
+    [(r) => { r.controls[0].binding = 4; }, /binding 4 is not a knob or none/],
+    [(r) => { r.controls[0].binding = 0; }, /a control index but no knob/],
     [(r) => { r.controls[0].flags = 1; }, /marked primary but has no macro role/],
     [(r) => { r.controls[0].displayScale = 2; }, /display scale but is not marked scaled/],
     [(r) => { r.controls[0].modeToggle = 3; }, /is not a time control/],
@@ -306,7 +310,7 @@ test('a chain built with the editor’s edits compiles to the bytes chainc.py wr
   const mode = { ...m.newControl(c, 'enum'), name: 'Mode', options: ['Free', { display: 'Sync', label: 'Tempo sync' }] };
   c = m.addControl(c, mode);
   let time = m.newControl(c, 'time');
-  time = { ...time, name: 'Time', encoder: { index: 0, step: 5 }, modeToggle: mode.id, tempoName: 'Note', row: 2 };
+  time = { ...time, name: 'Time', step: 5, modeToggle: mode.id, tempoName: 'Note', row: 2 };
   time = m.setMapping(time, 0, { to: 'delay', id: 2 });
   time = m.setMapping(time, 1, { to: block, id: 128, scale: 0.001, when: { control: mode.id, option: 1 } });
   c = m.addControl(c, time);

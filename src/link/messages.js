@@ -48,7 +48,7 @@ import {
  * @property {boolean} [derived]
  * @property {boolean} [primary]
  * @property {boolean} [enumWraps]
- * @property {boolean} [encoderReversed]
+ * @property {boolean} [reversed]
  * @property {number} displayRow 255 if hidden
  * @property {number} binding 0 none, 1 knob, 2 encoder, 3 button
  * @property {number} control 255 for none
@@ -189,7 +189,7 @@ function readDescriptionRecord(outer) {
     derived: (flags & ParamFlag.DERIVED) !== 0,
     primary: (flags & ParamFlag.PRIMARY) !== 0,
     enumWraps: (flags & ParamFlag.ENUM_WRAPS) !== 0,
-    encoderReversed: (flags & ParamFlag.ENCODER_REVERSED) !== 0,
+    reversed: (flags & ParamFlag.REVERSED) !== 0,
     displayRow: r.u8('display row'),
     binding: r.u8('binding'),
     control: r.u8('control'),
@@ -397,6 +397,10 @@ const pedalCodecs = {
       w.u16(m.protocolVersion, 'protocol version').u8(m.platform, 'platform').u8(m.bootloader, 'bootloader')
         .u16(m.maxPayload, 'max payload').str8(m.firmwareName, 'firmware name')
         .str8(m.firmwareVersion, 'firmware version');
+      if (m.panel) {
+        w.u8(m.panel.knobs, 'knobs').u8(m.panel.encoders, 'encoders').u8(m.panel.footswitches, 'footswitches')
+          .u8(m.panel.displayRows, 'display rows');
+      }
     },
     decode: (r) => ({
       protocolVersion: r.u16('protocol version'),
@@ -405,6 +409,11 @@ const pedalCodecs = {
       maxPayload: r.u16('max payload'),
       firmwareName: r.str8('firmware name'),
       firmwareVersion: r.str8('firmware version'),
+      // From protocol version 13; a pedal on an older version leaves them out,
+      // and any later fields are ignored.
+      panel: r.remaining >= 4
+        ? { knobs: r.u8('knobs'), encoders: r.u8('encoders'), footswitches: r.u8('footswitches'), displayRows: r.u8('display rows') }
+        : null,
     }),
   },
   [MsgType.PONG]: requestCodecs[MsgType.PING],

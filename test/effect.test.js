@@ -12,7 +12,7 @@ import { ParamKind } from '../src/link/protocol.js';
 
 /** Description records of a demo effect, as the fake pedal would send them. */
 const records = (key) => new EffectInstance(DEMO_TYPES, DEMO_CONFIGURATION.chains.find((e) => e.key === key)).descriptionRecords()
-  .map((r) => (r.tag === 2 ? { ...r, derived: (r.flags & 1) !== 0, primary: (r.flags & 2) !== 0, enumWraps: (r.flags & 4) !== 0, encoderReversed: (r.flags & 8) !== 0 } : r));
+  .map((r) => (r.tag === 2 ? { ...r, derived: (r.flags & 1) !== 0, primary: (r.flags & 2) !== 0, enumWraps: (r.flags & 4) !== 0, reversed: (r.flags & 8) !== 0 } : r));
 
 const node = (n, parent, name = `n${n}`) => ({ tag: 1, node: n, parent, routing: 0, schemaVersion: 1, key: name, name });
 const param = (n, id, extra = {}) => ({
@@ -70,13 +70,17 @@ test('display order: by display row, hidden ones last', () => {
   assert.deepEqual(hidden.map((p) => p.id), [2]);
 });
 
-test('binding phrases count controls and rows from 1', () => {
+test('binding phrases use the pedal’s labels and count rows from 1', () => {
   const e = buildEffect(0, records('demo_delay'));
-  assert.deepEqual(bindingPhrases(e.params.get('0:1')), ['Knob 1', 'Mix role (primary)', 'Display row 1']);
-  assert.deepEqual(bindingPhrases(e.params.get('0:5')), ['Button 1', 'Display row 5']);
+  assert.deepEqual(bindingPhrases(e.params.get('0:1')), ['Knob K1', 'Mix role (primary)', 'Display row 1']);
+  assert.deepEqual(bindingPhrases(e.params.get('0:5')), ['Display row 5'], 'the tempo mode is on E2’s push, not a binding');
   assert.deepEqual(bindingPhrases(e.params.get('0:6')), ['Not on the display']);
   const t = buildEffect(1, records('demo_tremolo'));
-  assert.deepEqual(bindingPhrases(t.params.get('0:3')), ['Encoder 1 (reversed)', 'Display row 3']);
+  assert.deepEqual(bindingPhrases(t.params.get('0:3')), ['E2 edits it reversed', 'Display row 3']);
+  // Settings only, but shown as they are if an effect had them.
+  assert.deepEqual(bindingPhrases({ ...t.params.get('0:3'), binding: 2, control: 1, reversed: false }), ['Encoder E2', 'Display row 3']);
+  assert.deepEqual(bindingPhrases({ ...t.params.get('0:3'), binding: 3, control: 0, reversed: false }), ['E1’s push', 'Display row 3']);
+  assert.deepEqual(bindingPhrases({ ...t.params.get('0:3'), binding: 4, control: 0, reversed: false }), ['Expression pedal', 'Display row 3']);
 });
 
 test('values as text', () => {

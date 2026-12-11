@@ -29,7 +29,7 @@ import {
  * @property {number} max
  * @property {number} defaultValue
  * @property {number} step
- * @property {number} [flags] PRIMARY, ENUM_WRAPS, ENCODER_REVERSED; DERIVED is set by the pedal in a chain
+ * @property {number} [flags] PRIMARY, ENUM_WRAPS, REVERSED; DERIVED is set by the pedal in a chain
  * @property {number} [displayRow] Default 255 (hidden)
  * @property {number} [binding] Default none
  * @property {number} [control] Default 255
@@ -59,13 +59,13 @@ const delay = {
       flags: ParamFlag.PRIMARY, displayRow: 0, binding: Binding.KNOB, control: 0, macroRole: MacroRole.MIX },
     { id: 2, name: 'Feedback', displayName: 'K2 Feedback', kind: ParamKind.VALUE, min: 0, max: 0.95, defaultValue: 0.4, step: 0.01,
       flags: ParamFlag.PRIMARY, displayRow: 1, binding: Binding.KNOB, control: 1, macroRole: MacroRole.FEEDBACK },
-    { id: 3, name: 'Time', displayName: 'E1 Time', kind: ParamKind.TIME, min: 20, max: 1500, defaultValue: 400, step: 10,
-      displayRow: 2, binding: Binding.ENCODER, control: 0, modeToggle: 5 },
-    { id: 4, name: 'Subdivision', displayName: 'E2 Subdivision', kind: ParamKind.ENUM, min: 0, max: 3, defaultValue: 0, step: 1,
-      flags: ParamFlag.PRIMARY | ParamFlag.ENUM_WRAPS, displayRow: 3, binding: Binding.ENCODER, control: 1,
+    { id: 3, name: 'Time', displayName: 'Time', kind: ParamKind.TIME, min: 20, max: 1500, defaultValue: 400, step: 10,
+      displayRow: 2, modeToggle: 5 },
+    { id: 4, name: 'Subdivision', displayName: 'Subdivision', kind: ParamKind.ENUM, min: 0, max: 3, defaultValue: 0, step: 1,
+      flags: ParamFlag.PRIMARY | ParamFlag.ENUM_WRAPS, displayRow: 3,
       macroRole: MacroRole.SUBDIVISION, options: ['1/4', '1/8', 'Dotted 1/8', '1/16'] },
-    { id: 5, name: 'Tempo mode', displayName: 'B1 Tempo', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
-      displayRow: 4, binding: Binding.BUTTON, control: 0, options: ['Free', 'Tempo'] },
+    { id: 5, name: 'Tempo mode', displayName: 'Tempo mode', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+      displayRow: 4, options: ['Free', 'Tempo'] },
     { id: 6, name: 'Repeat limit', displayName: 'Repeat limit', kind: ParamKind.INTEGER, min: 0, max: 16, defaultValue: 0, step: 1 },
   ],
   poolLimit: 4,
@@ -82,8 +82,8 @@ const tremolo = {
       flags: ParamFlag.PRIMARY, displayRow: 0, binding: Binding.KNOB, control: 0, macroRole: MacroRole.DEPTH },
     { id: 2, name: 'Rate', displayName: 'K2 Rate', kind: ParamKind.VALUE, min: 0.1, max: 12, defaultValue: 4, step: 0.1,
       flags: ParamFlag.PRIMARY, displayRow: 1, binding: Binding.KNOB, control: 1, macroRole: MacroRole.RATE },
-    { id: 3, name: 'Shape', displayName: 'E1 Shape', kind: ParamKind.ENUM, min: 0, max: 2, defaultValue: 0, step: 1,
-      flags: ParamFlag.ENCODER_REVERSED, displayRow: 2, binding: Binding.ENCODER, control: 0,
+    { id: 3, name: 'Shape', displayName: 'Shape', kind: ParamKind.ENUM, min: 0, max: 2, defaultValue: 0, step: 1,
+      flags: ParamFlag.REVERSED, displayRow: 2,
       options: ['Sine', 'Triangle', 'Square'] },
   ],
   poolLimit: NONE_U8,
@@ -91,6 +91,12 @@ const tremolo = {
 };
 
 /** Every primitive fake effect type, by key, in key order. @type {Readonly<Record<string, FakeEffectType>>} */
+/**
+ * The fake pedal's panel, as DaisyFX's INFO gives it (docs/protocol.md,
+ * version 13): 6 knobs, 2 encoders, 4 footswitches and 9 display rows.
+ */
+export const DEMO_PANEL = Object.freeze({ knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+
 export const DEMO_TYPES = Object.freeze({
   demo_delay: delay,
   demo_tremolo: tremolo,
@@ -156,9 +162,9 @@ export const DEMO_CHAIN = Object.freeze({
       flags: ControlFlag.PRIMARY, binding: Binding.KNOB, control: 1, macroRole: MacroRole.DEPTH, displayRow: 1,
       knobCurve: KnobCurve.SQUARED }),
     control({ id: 3, kind: ParamKind.TIME, name: 'Time', min: 100, max: 1000, defaultValue: 300, step: 10,
-      binding: Binding.ENCODER, control: 0, displayRow: 2 }),
+      displayRow: 2 }),
     control({ id: 4, kind: ParamKind.ENUM, name: 'Spread', min: 0, max: 1, defaultValue: 0, step: 1,
-      flags: ControlFlag.ENUM_WRAPS, binding: Binding.ENCODER, control: 1, displayRow: 254,
+      flags: ControlFlag.ENUM_WRAPS, displayRow: 254,
       options: [{ display: 'Narrow', label: '' }, { display: 'Wide', label: '' }] }),
   ],
   mappings: [
@@ -220,7 +226,7 @@ export function demoSettings(amp) {
     { id: 5, name: 'Cab presence', displayName: 'Cab presence', kind: ParamKind.VALUE, min: -6, max: 9, defaultValue: 0, step: 0.5 },
     { id: 6, name: 'Cab level', displayName: 'Cab level', kind: ParamKind.VALUE, min: -12, max: 12, defaultValue: 0, step: 0.5 },
     { id: 7, name: 'Start On', displayName: 'Start on', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
-      options: ['First', 'Last'], binding: Binding.BUTTON, control: 0 },
+      options: ['First', 'Last'], binding: Binding.BUTTON, control: 1 }, // E2's push
     { id: 9, name: 'Expression pedal heel', displayName: 'Exp heel', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
     { id: 10, name: 'Expression pedal toe', displayName: 'Exp toe', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
   ];

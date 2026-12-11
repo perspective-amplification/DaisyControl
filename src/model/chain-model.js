@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
+import { knobLabel } from './panel.js';
 import { ChainJsonLimits, compileChain, uniqueName } from './chain-json.js';
 import { valueFits } from './type-catalogue.js';
 
@@ -810,7 +811,28 @@ export function renumberSound(sound, changes, controlIds) {
  * @property {{ maxNodes: number, maxMappings: number }} [limits] From LIMITS
  * @property {Map<string, EffectType>} [types] Descriptions of the effect types read so far
  * @property {Set<string>} [knownKeys] Every effect type key the pedal has (COSTS table 0)
+ * @property {import('./panel.js').Panel | null} [panel] The pedal's knobs and rows, from INFO
  */
+
+/**
+ * Knobs that two or more of a chain's controls share, as warnings: the
+ * protocol (version 13) allows it, and the pedal moves each, but it is
+ * seldom meant.
+ * @param {ChainJson} chain
+ * @returns {string[]}
+ */
+export function sharedKnobWarnings(chain) {
+  /** @type {Map<number, string[]>} */
+  const on = new Map();
+  for (const c of /** @type {any[]} */ (chain.controls ?? [])) {
+    const k = c?.knob?.index;
+    if (!Number.isInteger(k)) continue;
+    on.set(k, [...(on.get(k) ?? []), String(c.name)]);
+  }
+  return [...on].filter(([, names]) => names.length > 1).sort((a, b) => a[0] - b[0])
+    .map(([k, names]) => `Chain “${chain.name ?? chain.key}”: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} are all on ${knobLabel(k)}. The pedal moves each, taking each up only when the knob reaches its value.`
+      .replace(' are all on', names.length === 2 ? ' are both on' : ' are all on'));
+}
 
 /**
  * Everything wrong with a chain, in plain words: what chainc.py and the
@@ -838,6 +860,15 @@ export function chainProblems(chain, ctx = {}) {
     if (rec.nodes.length > ctx.limits.maxNodes) fail(`it has ${rec.nodes.length} nodes; the pedal takes at most ${ctx.limits.maxNodes}`);
     if (rec.mappings.length > ctx.limits.maxMappings) {
       fail(`it has ${rec.mappings.length} mappings; the pedal takes at most ${ctx.limits.maxMappings}`);
+    }
+  }
+
+  if (ctx.panel) {
+    const { knobs } = ctx.panel;
+    for (const c of rec.controls) {
+      if (c.binding === 1 && c.control >= knobs) {
+        fail(`${c.name}: it is on ${knobLabel(c.control)}, but the pedal has ${knobs} knob${knobs === 1 ? '' : 's'}${knobs ? ` (${knobLabel(0)} to ${knobLabel(knobs - 1)})` : ''}`, { control: c.id });
+      }
     }
   }
 

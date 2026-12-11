@@ -6,7 +6,7 @@ import { ChainNodeKind, MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol
 import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../link/records.js';
 import { DecodeError } from '../link/bytes.js';
 import { chainToJson, compileChain, compileConfiguration, shortestFloat } from './chain-json.js';
-import { chainProblems, nodeNumberChanges, renumberSound, walk, withNames } from './chain-model.js';
+import { chainProblems, nodeNumberChanges, renumberSound, sharedKnobWarnings, walk, withNames } from './chain-model.js';
 import { NOT_MEASURED, checkConfigurationFile, cpuLevel, largerCost } from './configuration.js';
 
 /**
@@ -206,7 +206,7 @@ export function draftBytes(d) {
 
 /** A chain's fields, and its controls' and mappings', in the order the app writes them from a record (chainToJson); others after. */
 const CHAIN_FIELDS = ['key', 'name', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls'];
-const CONTROL_FIELDS = ['id', 'name', 'kind', 'min', 'max', 'default', 'options', 'wrap', 'knob', 'encoder', 'button', 'macro', 'primary',
+const CONTROL_FIELDS = ['id', 'name', 'kind', 'min', 'max', 'default', 'options', 'wrap', 'knob', 'step', 'reversed', 'macro', 'primary',
   'row', 'scale', 'tempoName', 'modeToggle', 'tempoLink', 'map'];
 const MAPPING_FIELDS = ['to', 'id', 'kind', 'scale', 'offset', 'when'];
 
@@ -442,6 +442,7 @@ export function editChain(d, index, edit, opts = {}) {
  * @property {{ key: string, heap: number, external: number, defaultCost: number, maxCost: number }[] | null} chains
  *   COSTS table 1, each with its effect's key
  * @property {Map<string, import('./type-catalogue.js').EffectType>} [described] Types described so far
+ * @property {import('./panel.js').Panel | null} [panel] The pedal's knobs and rows, from INFO
  */
 
 /**
@@ -464,11 +465,13 @@ export function draftProblems(d, pedal) {
     problems.push({ text: 'It has no chains; the pedal refuses a configuration without any.' });
   }
   warnings.push(...soundFitWarnings(d));
+  for (const e of d.entries) if (e.kind === 'chain') warnings.push(...sharedKnobWarnings(e.json));
   if (pedal) {
     /** @type {CheckContext} */
     const ctx = {
       types: pedal.described,
       knownKeys: pedal.types ? new Set(pedal.types.map((t) => t.key)) : undefined,
+      panel: pedal.panel,
     };
     for (const e of d.entries) {
       if (e.kind !== 'chain') continue;

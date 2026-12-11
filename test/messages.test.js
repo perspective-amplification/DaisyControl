@@ -91,6 +91,15 @@ test('INFO, with extra fields at the end ignored', () => {
   assert.equal(m.maxPayload, 508);
   assert.equal(m.firmwareName, 'DaisyFX');
   assert.equal(m.firmwareVersion, 'v0.5.0-2-ga26baa4');
+  assert.equal(m.panel, null, 'fewer than four bytes after the version: no counts');
+});
+
+test('INFO from version 13 gives the panel, and encodes back to the same bytes', () => {
+  const payload = bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 9], [0xcc]);
+  const m = decodePedalMessage(MsgType.INFO, payload);
+  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+  const again = decodePedalMessage(MsgType.INFO, encodePedalMessage(m));
+  assert.deepEqual(again.panel, m.panel);
 });
 
 test('LOG, STATE and ERROR', () => {

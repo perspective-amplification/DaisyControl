@@ -340,6 +340,7 @@ export class ConfigEditor {
     if (!store.limits && !store.types) return null;
     const effects = session.effects ?? [];
     return {
+      panel: session.panel,
       limits: store.limits,
       types: store.types,
       chains: store.chainCosts && effects.length === store.chainCosts.length

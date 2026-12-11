@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
+import { knobLabel } from '../model/panel.js';
 import { DecodeError, utf8Length } from '../link/bytes.js';
 import { FrameReader, MAX_PAYLOAD, encodeFrame } from '../link/frame.js';
 import {
@@ -16,7 +17,7 @@ import {
   decodeConfiguration, decodeSoundList, encodeChainRecord, encodeConfiguration, encodeSoundList, soundProblems,
 } from '../link/records.js';
 import {
-  DEMO_CHAIN_OVERHEAD, DEMO_CONFIGURATION, DEMO_LIMITS, DEMO_TYPES, demoSettings,
+  DEMO_CHAIN_OVERHEAD, DEMO_CONFIGURATION, DEMO_LIMITS, DEMO_PANEL, DEMO_TYPES, demoSettings,
 } from './fake-effects.js';
 
 /** @typedef {import('./fake-effects.js').FakeEffectType} FakeEffectType */
@@ -78,15 +79,18 @@ function fits(p, v) {
   return !((p.kind === ParamKind.ENUM || p.kind === ParamKind.INTEGER) && !Number.isInteger(v));
 }
 
-/** @param {number} binding @param {number} control */
+/**
+ * The label the pedal's display puts before a knob-bound name ("K1 "), as
+ * DaisyFX does; encoder-bound names carry none.
+ * @param {number} binding @param {number} control
+ */
 function controlLabel(binding, control) {
-  const prefix = { [Binding.KNOB]: 'K', [Binding.ENCODER]: 'E', [Binding.BUTTON]: 'B' }[binding];
-  return prefix && control !== NONE_U8 ? `${prefix}${control + 1} ` : '';
+  return binding === Binding.KNOB && control !== NONE_U8 ? `${knobLabel(control)} ` : '';
 }
 
 /**
  * A chain control as a parameter of node 0. The display name is the fake's
- * choice: the control's label (K1, E2, B1) and its name.
+ * choice: the knob's label (K1) and its name.
  * @param {ChainControl} c @param {number} displayRow
  * @returns {FakeParam}
  */
@@ -94,7 +98,7 @@ function controlParam(c, displayRow) {
   let flags = 0;
   if (c.flags & ControlFlag.PRIMARY) flags |= ParamFlag.PRIMARY;
   if (c.flags & ControlFlag.ENUM_WRAPS) flags |= ParamFlag.ENUM_WRAPS;
-  if (c.flags & ControlFlag.ENCODER_REVERSED) flags |= ParamFlag.ENCODER_REVERSED;
+  if (c.flags & ControlFlag.REVERSED) flags |= ParamFlag.REVERSED;
   return {
     id: c.id, name: c.name, displayName: `${controlLabel(c.binding, c.control)}${c.name}`, kind: c.kind,
     min: c.min, max: c.max, defaultValue: c.defaultValue, step: c.step, flags, displayRow,
@@ -338,6 +342,7 @@ export class EffectInstance {
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
  * @property {string} [firmwareVersion] Default 'v0.0.0-fake'
+ * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 9 rows)
  * @property {Readonly<Record<string, FakeEffectType>>} [types] Primitive effect types
  * @property {Configuration} [configuration] The built-in configuration
  * @property {Sound[]} [sounds] A stored sound list; default none, so the configuration's sounds are used
@@ -360,6 +365,7 @@ export class FakePedal {
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
     this.firmwareName = options.firmwareName ?? 'FakePedal';
     this.firmwareVersion = options.firmwareVersion ?? 'v0.0.0-fake';
+    this.panel = options.panel ?? { ...DEMO_PANEL };
     this.types = options.types ?? DEMO_TYPES;
     this.builtIn = options.configuration ?? DEMO_CONFIGURATION;
     this.maxItemsPerPage = Math.min(255, options.maxItemsPerPage ?? 255);
@@ -701,6 +707,8 @@ export class FakePedal {
         this.reply(seq, MsgType.INFO, {
           protocolVersion: this.protocolVersion, platform: this.platform, bootloader: this.bootloader,
           maxPayload: this.maxPayload, firmwareName: this.firmwareName, firmwareVersion: this.firmwareVersion,
+          // Version 13's counts; the fake leaves them out when told to speak an older version.
+          panel: this.protocolVersion >= 13 ? this.panel : null,
         });
         this.flushLogs();
         return;
@@ -1128,6 +1136,15 @@ export class FakePedal {
       const limit = this.types[k].poolLimit;
       if (limit !== NONE_U8 && n > limit) return `${n} uses of ${k}, but its pool holds ${limit}`;
     }
+    // Version 13: a chain's controls are on a knob the pedal has, or none.
+    for (const e of cfg.chains) {
+      if (e.kind !== 'chain') continue;
+      for (const c of e.chain.controls) {
+        if (c.binding === Binding.NONE ? c.control !== NONE_U8 : c.binding !== Binding.KNOB || c.control >= this.panel.knobs) {
+          return `chain ${e.key}, control ${c.id}: binding ${c.binding}, control ${c.control} is not a knob this pedal has, or none`;
+        }
+      }
+    }
     const keys = new Set(cfg.chains.map((c) => c.key));
     const stray = cfg.sounds.find((s) => !keys.has(s.chain));
     if (stray) return `a sound is on ${stray.chain}, which the configuration does not have`;
@@ -1201,19 +1218,21 @@ export class FakePedal {
   // ------------------------------------------------------------ simulated controls
 
   /**
-   * Turns a knob on the pedal: sets the node 0 parameter bound to it.
+   * Turns a knob on the pedal: sets every node 0 parameter bound to it (two
+   * may share a knob, from version 13). The fake has no pickup and sets each
+   * to the value given, within its range.
    * @param {number} control Knob index from 0
    * @param {number} value
-   * @returns {number} The value applied
+   * @returns {number} The value applied to the first
    */
   turnKnob(control, value) {
     const inst = this.current();
     if (!inst || this.mode !== Mode.PLAYING || this.soundMenuOpen) throw new Error('the knobs do nothing now');
-    const p = inst.nodes[0].params.find((q) => q.binding === Binding.KNOB && q.control === control);
-    if (!p) throw new Error(`no parameter on knob ${control}`);
-    const applied = inst.set(0, p.id, value);
+    const ps = inst.nodes[0].params.filter((q) => q.binding === Binding.KNOB && q.control === control);
+    if (!ps.length) throw new Error(`no parameter on knob ${control}`);
+    const applied = ps.map((p) => inst.set(0, p.id, value));
     inst.update();
-    return applied;
+    return applied[0];
   }
 
   /**

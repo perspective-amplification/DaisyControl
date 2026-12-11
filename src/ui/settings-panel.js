@@ -20,7 +20,7 @@ import { paramRow } from './param-row.js';
 /**
  * Where a setting is: its short name on the pedal, if different, and its row
  * in the settings menu. The binding is left out: in the settings menu a
- * button means encoder 1's push, so "Button 1" would mislead.
+ * button means an encoder's push (Start On is E2's), so "Button 1" would mislead.
  * @param {Setting} s
  * @returns {string}
  */
