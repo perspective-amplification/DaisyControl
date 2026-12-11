@@ -12,6 +12,7 @@ import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
 import { askConfirm } from './dialog.js';
+import { ChainEditor } from './chain-editor.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
 /** @typedef {import('../model/config-draft.js').PedalFacts} PedalFacts */
@@ -25,6 +26,8 @@ import { askConfirm } from './dialog.js';
  * @property {HTMLElement} section
  * @property {HTMLElement} source
  * @property {HTMLElement} status
+ * @property {HTMLElement} configView The configuration's own parts, hidden while a chain is edited
+ * @property {HTMLElement} chainView Where the chain editor goes
  * @property {HTMLInputElement} name
  * @property {HTMLElement} entries
  * @property {HTMLSelectElement} type
@@ -115,6 +118,7 @@ export class ConfigEditor {
     this.focusAfter = null;
     /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
     this.asked = new Set();
+    this.chainEditor = new ChainEditor(els.chainView, this);
 
     els.openRunning.addEventListener('click', () => void this.openRunning());
     els.openNew.addEventListener('click', () => void this.open(newDraft(), 'A new configuration.'));
@@ -157,6 +161,9 @@ export class ConfigEditor {
     if (this.history?.dirty && !(await this.confirmDiscard())) return;
     this.history = new DraftHistory(draft);
     this.origin = origin;
+    this.chainEditor.index = -1;
+    this.els.chainView.hidden = true;
+    this.els.configView.hidden = false;
     this.asked.clear();
     document.body.classList.add('editing');
     this.els.section.hidden = false;
@@ -207,6 +214,9 @@ export class ConfigEditor {
   async close() {
     if (this.history?.dirty && !(await this.confirmDiscard())) return;
     this.history = null;
+    this.chainEditor.index = -1;
+    this.els.chainView.hidden = true;
+    this.els.configView.hidden = false;
     document.body.classList.remove('editing');
     this.els.section.hidden = true;
     this.els.openRunning.focus();
@@ -276,6 +286,20 @@ export class ConfigEditor {
     const name = entryName(this.draft.entries[index], this.catalogue.types);
     this.focusAfter = { index: to, role: to < index ? 'up' : 'down' };
     this.apply(moveEntry(this.draft, index, to), `Moved “${name}” to place ${to + 1} of ${this.draft.entries.length}.`);
+  }
+
+  /** Opens a chain in the chain editor. @param {number} index */
+  editChain(index) {
+    this.els.configView.hidden = true;
+    this.say(null);
+    this.chainEditor.open(index);
+  }
+
+  /** Back from the chain editor. @param {number} index The chain that was open */
+  showConfiguration(index) {
+    this.els.configView.hidden = false;
+    this.render();
+    /** @type {HTMLElement | null} */ (this.els.entries.children[index]?.querySelector('[data-role="edit"]'))?.focus();
   }
 
   /** @param {number} index */
@@ -350,6 +374,8 @@ export class ConfigEditor {
       for (const x of JSON.stringify(e.json.tree).matchAll(/"effect":"([a-z0-9_]{1,15})"/g)) keys.add(x[1]);
     }
     const knownKeys = new Set((this.store.types ?? []).map((t) => t.key));
+    // The palette names every type the pedal has.
+    for (const k of knownKeys) keys.add(k);
     const wanted = [...keys].filter((k) => !this.catalogue.types.has(k) && !this.asked.has(k) && (!knownKeys.size || knownKeys.has(k)));
     if (!wanted.length) return;
     for (const k of wanted) this.asked.add(k);
@@ -389,6 +415,7 @@ export class ConfigEditor {
     els.saveJson.disabled = !draftJson(d).json;
     this.renderEstimate(d, pedal, bytes);
     this.renderSounds(d);
+    this.chainEditor.render();
     this.describeTypes();
   }
 
@@ -432,6 +459,11 @@ export class ConfigEditor {
       down.dataset.role = 'down';
       down.disabled = i === n - 1;
       actions.append(up, down);
+      if (e.kind === 'chain') {
+        const edit = button('Edit chain', `Edit chain ${name}`, () => this.editChain(i));
+        edit.dataset.role = 'edit';
+        actions.append(edit);
+      }
       if (e.kind !== 'effect') {
         const dup = button('Duplicate', `Duplicate ${name}`, () => this.duplicate(i));
         dup.dataset.role = 'duplicate';
@@ -522,6 +554,9 @@ export class ConfigEditor {
     const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null);
     if (d.removedSounds) {
       lines.push(`Your edits removed ${d.removedSounds} sound${d.removedSounds === 1 ? '' : 's'}, with the chains you deleted.`);
+    }
+    if (d.removedValues) {
+      lines.push(`Your edits dropped ${d.removedValues} value${d.removedValues === 1 ? '' : 's'} from sounds, on nodes or controls that went. Other values moved with their nodes.`);
     }
     if (check.warnings.length) lines.push('Estimates to be aware of:');
     const answer = await askConfirm({

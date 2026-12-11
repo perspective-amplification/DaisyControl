@@ -180,7 +180,130 @@ export function removeNode(chain, path) {
   const dropped = dropReferences(out, goneNames);
   dropped.push(...dropBranchSettings(out, parent, parentPath, index));
   shiftBranchSettings(out, parent, parentPath, index + 1, -1);
+  // A block may not be empty, so a block left with nothing goes too (but
+  // never the root, which shows as a problem instead).
+  if (!children.length && parentPath.length) {
+    const up = removeNode(out, parentPath);
+    return { chain: up.chain, dropped: [...dropped, `the ${nodeKind(parent)} block ${parent.as}, left empty`, ...up.dropped] };
+  }
   return { chain: out, dropped };
+}
+
+/**
+ * Puts a node in a new block of its own, in its place. Wrapping the root
+ * makes a new root, and the old root takes a name of its own.
+ * @param {ChainJson} chain @param {NodePath} path @param {'series' | 'parallel'} kind
+ * @returns {ChainJson}
+ */
+export function wrapNode(chain, path, kind) {
+  const out = withNames(chain);
+  const used = usedNames(out);
+  used.add('root');
+  if (!path.length) {
+    const oldRoot = out.tree;
+    oldRoot.as = uniqueName(nodeKind(oldRoot), true, used);
+    renameReferences(out, 'root', oldRoot.as);
+    out.tree = { [kind]: [oldRoot] };
+    return out;
+  }
+  const parent = nodeAt(out, path.slice(0, -1));
+  const children = /** @type {NodeJson[]} */ (childrenOf(parent));
+  const index = path[path.length - 1];
+  children[index] = { [kind]: [children[index]], as: uniqueName(kind, true, used) };
+  return out;
+}
+
+/**
+ * Takes a block away and puts its nodes in its place. The block's own
+ * settings go with it, as do a parallel parent's settings for its branch.
+ * The root can be unwrapped only when it holds a single block, which becomes
+ * the root.
+ * @param {ChainJson} chain @param {NodePath} path
+ * @returns {EditResult}
+ */
+export function unwrapNode(chain, path) {
+  const out = withNames(chain);
+  const block = nodeAt(out, path);
+  const inner = childrenOf(block);
+  if (!inner) throw new RangeError('an effect is not a block');
+  const name = blockName(block, path);
+  /** @type {string[]} */
+  const dropped = [];
+  const keep = [];
+  for (const f of out.fixed ?? []) {
+    if (f.node === name && f.id >= BlockSetting.DRY_LEVEL) dropped.push(`${describeFixed(f)}, the block's own setting`);
+    else keep.push(f);
+  }
+  setList(out, 'fixed', keep);
+  if (!path.length) {
+    const only = inner.length === 1 ? inner[0] : null;
+    if (!only || nodeKind(only) === 'effect') throw new RangeError('the root can be unwrapped only when it holds a single block');
+    const was = only.as;
+    delete only.as;
+    if (typeof was === 'string') renameReferences(out, was, 'root');
+    out.tree = only;
+    return { chain: out, dropped };
+  }
+  const parentPath = path.slice(0, -1);
+  const parent = nodeAt(out, parentPath);
+  const children = /** @type {NodeJson[]} */ (childrenOf(parent));
+  const index = path[path.length - 1];
+  dropped.push(...dropBranchSettings(out, parent, parentPath, index));
+  children.splice(index, 1, ...inner);
+  shiftBranchSettings(out, parent, parentPath, index + 1, inner.length - 1);
+  return { chain: out, dropped };
+}
+
+// ---------------------------------------------------------------- block settings
+
+/**
+ * A parallel block's settings, with their ranges and defaults. These are in
+ * DaisyFX docs/design/chains.md ("Block parameters"); the protocol document
+ * gives only their IDs.
+ */
+export const BlockSettingRange = Object.freeze({
+  dryLevel: { min: 0, max: 1, default: 1 },
+  branchGain: { min: 0, max: 2, default: 1 },
+  wetOnly: { min: 0, max: 1, default: 0 },
+});
+
+/**
+ * A parallel block's settings as the chain sets them, defaults filled in.
+ * @param {ChainJson} chain @param {NodePath} path
+ * @returns {{ dryLevel: number, branches: { gain: number, wetOnly: boolean }[] } | null} Null for a series block or an effect
+ */
+export function blockSettings(chain, path) {
+  const block = nodeAt(chain, path);
+  if (nodeKind(block) !== 'parallel') return null;
+  const name = blockName(block, path);
+  /** @param {number} id @param {number} dflt */
+  const get = (id, dflt) => (chain.fixed ?? []).find((/** @type {any} */ f) => f.node === name && f.id === id)?.value ?? dflt;
+  return {
+    dryLevel: get(BlockSetting.DRY_LEVEL, BlockSettingRange.dryLevel.default),
+    branches: block.parallel.map((/** @type {NodeJson} */ _, i) => ({
+      gain: get(BlockSetting.BRANCH_GAIN + i, BlockSettingRange.branchGain.default),
+      wetOnly: get(BlockSetting.WET_ONLY + i, BlockSettingRange.wetOnly.default) === 1,
+    })),
+  };
+}
+
+/**
+ * Sets one of a parallel block's settings, as a fixed value; set back to its
+ * default, the fixed value is removed.
+ * @param {ChainJson} chain @param {NodePath} path @param {number} id @param {number} value
+ * @returns {ChainJson}
+ */
+export function setBlockSetting(chain, path, id, value) {
+  const named = path.length ? withNames(chain) : chain;
+  const block = nodeAt(named, path);
+  if (nodeKind(block) !== 'parallel') throw new RangeError('only a parallel block has settings');
+  const range = id === BlockSetting.DRY_LEVEL ? BlockSettingRange.dryLevel
+    : branchOf(id) < 0 || branchOf(id) >= block.parallel.length ? null
+      : id >= BlockSetting.WET_ONLY ? BlockSettingRange.wetOnly : BlockSettingRange.branchGain;
+  if (!range) throw new RangeError(`a parallel block has no setting ${id}`);
+  if (!(value >= range.min && value <= range.max)) throw new RangeError(`${value} is outside ${range.min} to ${range.max}`);
+  const name = blockName(block, path);
+  return value === range.default ? removeValue(named, 'fixed', name, id) : setValue(named, 'fixed', name, id, value);
 }
 
 /**
@@ -639,3 +762,48 @@ export function typeKeys(chain) {
 
 /** The node limits of the JSON form, for an editor's palette. */
 export const limits = ChainJsonLimits;
+
+// ---------------------------------------------------------------- drag and drop
+
+/**
+ * A row of the chain editor's tree, as laid out on the page.
+ * @typedef {object} TreeRow
+ * @property {NodePath} path
+ * @property {'effect' | 'series' | 'parallel'} kind
+ * @property {number} childCount For a block
+ * @property {number} top
+ * @property {number} bottom
+ */
+
+/**
+ * Where a node dropped at height `y` lands: before or after the row under
+ * the pointer, or at the end of a block when over the middle of its row. The
+ * root can only be dropped into. Null where it may not land: on itself or
+ * anywhere inside it.
+ * @param {TreeRow[]} rows In page order
+ * @param {number} y
+ * @param {NodePath | null} from The node being moved, or null for a new one
+ * @returns {{ parent: NodePath, index: number, row: number, where: 'before' | 'after' | 'into' } | null}
+ */
+export function dropPlace(rows, y, from) {
+  if (!rows.length) return null;
+  let i = rows.findIndex((r) => y < r.bottom);
+  if (i < 0) i = rows.length - 1;
+  const r = rows[i];
+  const third = (r.bottom - r.top) / 3;
+  /** @type {'before' | 'after' | 'into'} */
+  let where;
+  if (r.kind !== 'effect' && (r.path.length === 0 || (y >= r.top + third && y <= r.bottom - third))) where = 'into';
+  else where = y < (r.top + r.bottom) / 2 ? 'before' : 'after';
+  const parent = where === 'into' ? r.path : r.path.slice(0, -1);
+  const index = where === 'into' ? r.childCount : r.path[r.path.length - 1] + (where === 'after' ? 1 : 0);
+  if (from) {
+    const inside = parent.length >= from.length && from.every((v, k) => parent[k] === v);
+    if (inside) return null;
+    // Dropping a node next to itself changes nothing.
+    const sameParent = parent.length === from.length - 1 && parent.every((v, k) => from[k] === v);
+    const at = from[from.length - 1];
+    if (sameParent && (index === at || index === at + 1)) return null;
+  }
+  return { parent, index, row: i, where };
+}

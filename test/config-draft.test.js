@@ -8,9 +8,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
-  draftProblems, duplicateEntry, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
+  draftProblems, duplicateEntry, editChain, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
 } from '../src/model/config-draft.js';
 import { compileChain } from '../src/model/chain-json.js';
+import { removeNode, renameNode, wrapNode } from '../src/model/chain-model.js';
 import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
 import { getConfiguration } from '../src/link/paging.js';
 import { connect } from './helpers.js';
@@ -118,6 +119,29 @@ test('history: undo, redo, and whether the draft is saved', () => {
   assert.deepEqual([h.canRedo, h.dirty], [false, true], 'a new edit drops the redo');
   h.undo();
   assert.equal(h.dirty, false, 'back at the saved draft');
+});
+
+test('editing a chain moves its sounds’ values to the nodes’ new numbers', () => {
+  const d0 = open();
+  // Soft: control 0, then values on t (node 1) and d (node 2).
+  d0.sounds[1].values.push({ node: 1, id: 1, value: 2 }, { node: 2, id: 1, value: 300 });
+  const h = new DraftHistory(d0);
+  const wrapped = editChain(h.current, 1, (c) => wrapNode(c, [0], 'parallel'));
+  assert.equal(wrapped.droppedValues, 0);
+  h.push(wrapped.draft);
+  assert.deepEqual(h.current.sounds[1].values.map((v) => v.node), [0, 2, 3], 't is now node 2, d node 3');
+  assert.equal(h.current.sounds[0], d0.sounds[0], 'other chains’ sounds are untouched');
+  const gone = editChain(h.current, 1, (c) => removeNode(c, [1]).chain);
+  assert.deepEqual([gone.droppedValues, gone.draft.removedValues], [1, 1]);
+  h.push(gone.draft);
+  assert.deepEqual(h.current.sounds[1].values.map((v) => `${v.node}:${v.id}`), ['0:0', '2:1']);
+  const renamed = editChain(h.current, 1, (c) => renameNode(c, [0, 0], 'trem'), { renumber: false });
+  assert.deepEqual(renamed.draft.sounds[1].values, h.current.sounds[1].values, 'a rename leaves values alone');
+  assert.equal(h.undo().sounds[1].values.length, 3, 'undo brings the value back');
+  h.undo();
+  assert.deepEqual(h.current.sounds[1].values.map((v) => v.node), [0, 1, 2]);
+  assert.equal(h.dirty, false);
+  assert.throws(() => editChain(open(), 0, (c) => c), /only a chain/);
 });
 
 test('problems: what the record cannot hold, sounds without a chain, and the pedal’s limits', () => {

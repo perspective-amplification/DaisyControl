@@ -436,3 +436,80 @@ body.editing main > section:not(#editor-section) {
 #editor-heap.problem {
   color: firebrick;
 }
+
+/* The chain editor's tree. */
+.chain-tree {
+  position: relative;
+}
+
+.chain-tree ul {
+  list-style: none;
+  padding-left: 1.5rem;
+  margin: 0;
+}
+
+.chain-tree > ul {
+  padding-left: 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.tree-row.selected {
+  background: color-mix(in srgb, Highlight 15%, transparent);
+  outline: 1px solid Highlight;
+}
+
+[role="treeitem"]:focus-visible > .tree-row {
+  outline: 3px solid Highlight;
+  outline-offset: 1px;
+}
+
+[role="treeitem"]:focus {
+  outline: none;
+}
+
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding: 0.25rem 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.drag-handle.fixed {
+  visibility: hidden;
+}
+
+.chain-tree.dragging,
+.chain-tree.dragging .drag-handle {
+  cursor: grabbing;
+}
+
+.tree-row.drop-into {
+  outline: 2px dashed Highlight;
+}
+
+.drop-marker {
+  position: absolute;
+  height: 3px;
+  background: Highlight;
+  pointer-events: none;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.palette-item {
+  touch-action: none;
+}

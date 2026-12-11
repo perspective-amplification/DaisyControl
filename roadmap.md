@@ -221,10 +221,12 @@ Checked: `npm test` in Node (271 tests: opening JSON, `.bin` and the fake pedal'
 
 ### 7d: chain structure editor
 
-- [ ] The tree of series and parallel blocks and effects, with block settings (dry level, branch gain, wet only), and a palette of the pedal's effect types.
-- [ ] Drag and drop with pointer events (mouse and touch), the same moves from the keyboard, and undo and redo (the configuration editor's history, from 7c).
-- [ ] An edit that renumbers a chain's nodes rewrites its sounds' node numbers (`renumberSound()`, from 7b); values on a deleted node or control are dropped, and the confirmation says how many. Bumping the schema version instead is an explicit choice. Moved here from 7c, where no edit changes a chain's nodes.
-- [ ] Decide whether a framework or library is needed for the editor (none so far); if so, vendor it and record the licence.
+- [x] The tree of series and parallel blocks and effects (`chain-editor.js`), opened with Edit chain from the configuration editor: add from a palette of the pedal's effect types, move, wrap in a series or parallel block, unwrap, change a block's kind, rename and delete (a block left empty goes too, never the root); a parallel block's settings (dry level, branch gain, wet only, with the ranges in DaisyFX `docs/design/chains.md`, stored as fixed values and removed at their defaults); the chain's name, key, schema version and LED nodes; its checks as it changes.
+- [x] Drag and drop with pointer events (mouse, pen and touch) from a handle on each node and palette entry, with a drop line, Esc to cancel and a message for a place it cannot go; the same moves from the keyboard (an ARIA tree: arrows, Home and End select, Alt+Up and Alt+Down move, Delete, F2 renames) and a toolbar; undo and redo through the configuration editor's history.
+- [x] An edit that renumbers a chain's nodes rewrites its sounds' node numbers (`editChain()`, using `renumberSound()` from 7b); values on a deleted node or control are dropped, the status line says so, and the upload confirmation says how many. Raising the schema version is a separate field, with a note that sounds with values on that chain then show as Invalid on the pedal.
+- [x] No framework or library: the editor is plain DOM code.
+
+Checked: `npm test` in Node (277 tests: wrapping and unwrapping, deleting a block's last node, block settings and their defaults, where a dragged node lands, and sounds' values following an edit, dropped values counted, a rename leaving them alone, and undo). In the browser against the demo pedal: the demo chain opened in the editor; the keyboard (selecting, Alt+Up, Delete) with the focus kept on the node, also after Ctrl+Z; a mouse drag of an effect into a parallel block; block settings set (the focus moving on with Tab); an effect added from the palette, wrapped and unwrapped; Back to the configuration; a confirmed upload after which the demo pedal ran the edited chain, read back the same; 768 px wide; no console errors. Not checked: dragging by touch or pen (the browser pane gives only a mouse), and anything on a pedal.
 
 ### 7e: controls and mappings
 
@@ -258,6 +260,7 @@ Read at fb1d6d0 (protocol version 12):
 
 - `STATE` does not say whether the sound menu is open, so the app can only learn it from a `BAD_STATE` refusal. Assumed: a `BAD_STATE` while playing a valid sound means the sound menu is open, and the page says it may be.
 - `PUT_SOUNDS` replaces the whole list with no check that it is the list the app read, so a change made on the pedal in between is lost. The app reads the list version just before asking for confirmation and warns if it changed; a change after that, during the confirmation, is still lost. A version check in `PUT_SOUNDS` would close the gap.
+- The ranges of a parallel block's settings (dry level 0 to 1, branch gain 0 to 2, wet only 0 or 1, and their defaults) are given in DaisyFX `docs/design/chains.md`, not in the protocol document, which gives only their IDs, and `DESCRIBE_TYPE` cannot describe them. The chain editor takes them from `chains.md`; the protocol document should state them.
 - The configuration record itself is still specified in DaisyFX `docs/design/configurations.md` rather than the protocol document; the protocol names it, so the app follows it there.
 
 Resolved in version 12 (raised at a26baa4): the version in the header; the compatibility table's order; which replies carry the request's sequence number (all of them); that every chain control record has every field, and the pedal refuses kind-specific fields that are not empty, 255 or 0 for other kinds; what a time value means in tempo mode (always milliseconds; a beat length unless the effect has a separate tempo); further `VALUES_CHANGED` are notifications with sequence number 0; the JSON form of chains and configurations, now in DaisyFX `docs/design/chain-json.md`; a configuration's sounds replace the stored sound list on upload, as the app's confirmation says (`configurations.md` was wrong); and the processor levels compare the larger of a chain's two figures, which the app now does.
@@ -271,4 +274,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 7d: the chain structure editor. Propose the detailed plan for 7d before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
+Phase 7e: controls and mappings. Propose the detailed plan for 7e before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.

@@ -104,6 +104,8 @@ function main() {
     section: el('editor-section'),
     source: el('editor-source'),
     status: el('editor-status'),
+    configView: el('editor-config'),
+    chainView: el('editor-chain'),
     name: /** @type {HTMLInputElement} */ (el('editor-name')),
     entries: el('editor-entries'),
     type: /** @type {HTMLSelectElement} */ (el('editor-type')),

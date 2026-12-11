@@ -6,7 +6,7 @@ import { ChainNodeKind, MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol
 import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../link/records.js';
 import { DecodeError } from '../link/bytes.js';
 import { chainToJson, compileChain, compileConfiguration, shortestFloat } from './chain-json.js';
-import { chainProblems, walk } from './chain-model.js';
+import { chainProblems, nodeNumberChanges, renumberSound, walk, withNames } from './chain-model.js';
 import { NOT_MEASURED, checkConfigurationFile, cpuLevel, largerCost } from './configuration.js';
 
 /**
@@ -43,6 +43,7 @@ import { NOT_MEASURED, checkConfigurationFile, cpuLevel, largerCost } from './co
  * @property {DraftEntry[]} entries In effect list order
  * @property {Sound[]} sounds
  * @property {number} removedSounds Sounds the edits took away with their chains
+ * @property {number} [removedValues] Sound values the edits dropped, on nodes or controls that went
  * @property {Map<string, string>} running Each chain's record, as hex, when it
  *   was read from the pedal: a chain still the same uses the pedal's own
  *   measurement in the estimate
@@ -354,6 +355,41 @@ export function removeEntry(d, index) {
   const removed = d.sounds.length - out.sounds.length;
   out.removedSounds = d.removedSounds + removed;
   return { draft: out, removedSounds: removed };
+}
+
+/**
+ * Applies an edit to a chain held as JSON, and carries its sounds' values
+ * across: values follow their nodes to new numbers, and values on nodes or
+ * controls that went are dropped and counted. Nodes are named first (which
+ * does not change the record), so each can be followed. Pass `renumber:
+ * false` for an edit that keeps node numbers, such as a rename, which
+ * matching by name would otherwise mistake for a removal.
+ * @param {Draft} d @param {number} index
+ * @param {(chain: Record<string, any>) => Record<string, any>} edit
+ * @param {{ renumber?: boolean }} [opts]
+ * @returns {{ draft: Draft, droppedValues: number }}
+ */
+export function editChain(d, index, edit, opts = {}) {
+  const e = d.entries[index];
+  if (!e || e.kind !== 'chain') throw new RangeError('only a chain held as JSON can be edited');
+  const before = withNames(e.json);
+  const after = edit(before);
+  if (after === before && after === e.json) return { draft: d, droppedValues: 0 };
+  const out = copy(d);
+  out.entries[index] = { kind: 'chain', json: after };
+  let dropped = 0;
+  if (opts.renumber !== false) {
+    const changes = nodeNumberChanges(before, after);
+    const ids = new Set((after.controls ?? []).map((/** @type {any} */ c) => c.id));
+    out.sounds = d.sounds.map((s) => {
+      if (s.chain !== after.key) return s;
+      const r = renumberSound(s, changes, ids);
+      dropped += r.dropped;
+      return r.dropped || r.sound.values.some((v, i) => v.node !== s.values[i].node) ? r.sound : s;
+    });
+  }
+  out.removedValues = (d.removedValues ?? 0) + dropped;
+  return { draft: out, droppedValues: dropped };
 }
 
 // ---------------------------------------------------------------- checks

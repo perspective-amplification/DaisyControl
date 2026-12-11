@@ -4,9 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addControl, blockNode, chainProblems, effectNode, insertNode, moveControl, moveNode, nextControlId, nodeAt,
-  nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl, setBlockKind, setValue,
-  removeValue, typeKeys, walk, withNames,
+  addControl, blockNode, blockSettings, chainProblems, dropPlace, effectNode, insertNode, moveControl, moveNode,
+  nextControlId, nodeAt, nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl,
+  setBlockKind, setBlockSetting, setValue, removeValue, typeKeys, unwrapNode, walk, withNames, wrapNode,
 } from '../src/model/chain-model.js';
 import { TypeCatalogue, TypeUnavailableError, effectTypeFrom, valueFits } from '../src/model/type-catalogue.js';
 import { describeType } from '../src/link/paging.js';
@@ -208,4 +208,75 @@ test('a type the pedal could not build is reported as such, and tried again late
   await assert.rejects(catalogue.get('demo_delay'), TypeUnavailableError);
   assert.equal(calls, 2);
   assert.throws(() => effectTypeFrom('a', describe('b', [])), /Asked to describe “a”, the pedal described “b”/);
+});
+
+const fixedOf = (c, node) => (c.fixed ?? []).filter((f) => f.node === node).map((f) => `${f.id}=${f.value}`);
+
+test('wrapping a node or the root in a new block', () => {
+  const w = wrapNode(chain(), [0], 'series');
+  assert.equal(nodeAt(w, [0]).series[0].as, 'left');
+  assert.ok(nodeAt(w, [0]).as, 'the new block has a name');
+  assert.deepEqual(fixedOf(w, 'root'), ['128=0.5', '144=0.8', '145=0.6'], 'branch settings stay with the branch');
+  const r = wrapNode(chain(), [], 'series');
+  const old = r.tree.series[0].as;
+  assert.equal(r.tree.series.length, 1);
+  assert.ok(old && old !== 'root');
+  assert.deepEqual(fixedOf(r, 'root'), []);
+  assert.deepEqual(fixedOf(r, old), ['128=0.5', '144=0.8', '145=0.6'], 'what named the root follows the old root');
+});
+
+test('unwrapping a block, and the root when it holds one block', () => {
+  const u = unwrapNode(chain(), [1]);
+  assert.deepEqual(names(u.chain), ['0:root', '1:left', '2:trem', '3:right']);
+  assert.deepEqual(fixedOf(u.chain, 'root'), ['128=0.5', '144=0.8'], 'the branch’s own setting goes');
+  assert.equal(u.dropped.length, 1);
+  assert.throws(() => unwrapNode(chain(), []), /single block/);
+  assert.throws(() => unwrapNode(chain(), [0]), /not a block/);
+  const back = unwrapNode(wrapNode(chain(), [], 'series'), []);
+  assert.deepEqual(back.chain.tree, withNames(chain()).tree);
+  assert.deepEqual(fixedOf(back.chain, 'root'), ['128=0.5', '144=0.8', '145=0.6']);
+});
+
+test('deleting the last node of a block deletes the block, but never the root', () => {
+  const one = removeNode(chain(), [1, 0]).chain;
+  const r = removeNode(one, [1, 0]);
+  assert.deepEqual(names(r.chain), ['0:root', '1:left']);
+  assert.ok(r.dropped.some((t) => /block branch, left empty/.test(t)), r.dropped.join('; '));
+  assert.deepEqual(fixedOf(r.chain, 'root'), ['128=0.5', '144=0.8'], 'its branch setting goes with it');
+  const last = removeNode(r.chain, [0]).chain;
+  assert.deepEqual(last.tree, { parallel: [] }, 'the root stays, and shows as a problem');
+});
+
+test('a parallel block’s settings, defaults filled in; a default removes the fixed value', () => {
+  assert.deepEqual(blockSettings(chain(), []), { dryLevel: 0.5, branches: [{ gain: 0.8, wetOnly: false }, { gain: 0.6, wetOnly: false }] });
+  assert.equal(blockSettings(chain(), [1]), null);
+  assert.equal(blockSettings(chain(), [0]), null);
+  let c = setBlockSetting(chain(), [], 128, 1);
+  assert.deepEqual(fixedOf(c, 'root'), ['144=0.8', '145=0.6']);
+  c = setBlockSetting(c, [], 177, 1);
+  assert.equal(blockSettings(c, []).branches[1].wetOnly, true);
+  assert.throws(() => setBlockSetting(chain(), [], 144, 2.5), /outside 0 to 2/);
+  assert.throws(() => setBlockSetting(chain(), [], 146, 1), /no setting 146/);
+  assert.throws(() => setBlockSetting(chain(), [1], 128, 1), /only a parallel/);
+  const inner = setBlockSetting(wrapNode(chain(), [0], 'parallel'), [0], 144, 1.5);
+  assert.deepEqual(fixedOf(inner, nodeAt(inner, [0]).as), ['144=1.5'], 'an unnamed block is named for its setting');
+});
+
+test('where a dragged node lands', () => {
+  const rows = [
+    { path: [], kind: 'parallel', childCount: 2, top: 0, bottom: 30 },
+    { path: [0], kind: 'effect', childCount: 0, top: 30, bottom: 60 },
+    { path: [1], kind: 'series', childCount: 2, top: 60, bottom: 90 },
+    { path: [1, 0], kind: 'effect', childCount: 0, top: 90, bottom: 120 },
+    { path: [1, 1], kind: 'effect', childCount: 0, top: 120, bottom: 150 },
+  ];
+  assert.deepEqual(dropPlace(rows, 5, null), { parent: [], index: 2, row: 0, where: 'into' }, 'the root only takes nodes into it');
+  assert.deepEqual(dropPlace(rows, 75, [0]), { parent: [1], index: 2, row: 2, where: 'into' });
+  assert.deepEqual(dropPlace(rows, 62, null), { parent: [], index: 1, row: 2, where: 'before' });
+  assert.equal(dropPlace(rows, 62, [0]), null, 'next to itself changes nothing');
+  assert.equal(dropPlace(rows, 100, [1]), null, 'not inside itself');
+  assert.equal(dropPlace(rows, 75, [1]), null, 'not into itself');
+  assert.deepEqual(dropPlace(rows, 145, [0]), { parent: [1], index: 2, row: 4, where: 'after' });
+  assert.deepEqual(dropPlace(rows, 500, null), { parent: [1], index: 2, row: 4, where: 'after' }, 'below the tree is after the last row');
+  assert.equal(dropPlace([], 5, null), null);
 });
