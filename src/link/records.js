@@ -126,9 +126,8 @@ function readControl(r) {
     step: body.f32('step'),
     displayScale: body.f32('display scale'),
     name: body.str8('control name'),
-    // The protocol document marks the next three "Time only" and the option
-    // count "Enum only", but DaisyFX writes all of them for every control
-    // (core/chain/chain.cpp at a26baa4); read as written.
+    // Every control has every field, whatever its kind (protocol version 12);
+    // the pedal refuses kind-specific fields that are not empty, 255 or 0.
     tempoModeName: body.str8('tempo-mode name'),
     modeToggle: body.u8('mode toggle'),
     tempoLink: body.u8('tempo link'),

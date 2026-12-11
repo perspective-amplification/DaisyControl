@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  chainToJson, compileChain, compileConfiguration, configurationToJson, defaultNodeNames, shortestFloat,
+} from '../src/model/chain-json.js';
+import {
+  decodeChainRecord, decodeConfiguration, encodeChainRecord, encodeConfiguration,
+} from '../src/link/records.js';
+
+const hex = (bytes) => Buffer.from(bytes).toString('hex');
+const texts = (r) => r.problems.map((p) => p.text);
+
+/** A small chain: one effect, one knob control with one mapping. */
+const small = () => ({
+  key: 't',
+  name: 'T',
+  tree: { series: [{ effect: 'ab', as: 'a' }] },
+  controls: [{ id: 0, name: 'M', min: 0, max: 1, default: 0.5, knob: { index: 2 }, map: [{ to: 'a', id: 3, scale: 2 }] }],
+});
+
+test('a chain is written as chain-json.md lays it out, byte for byte', () => {
+  const r = compileChain(small());
+  assert.deepEqual(texts(r), []);
+  const control = [
+    0, 0, 0, 1, 2, 0, 0, 0xfe, // id, kind, flags, binding knob, index 2, curve, macro, row auto
+    0, 0, 0, 0, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x3f, // min 0, max 1, default 0.5
+    0x0a, 0xd7, 0x23, 0x3c, 0, 0, 0x80, 0x3f, // step 0.01, scale 1
+    1, 0x4d, 0, 0xff, 0xff, 0, // name "M", no tempo name, no toggle, no link, no options
+  ];
+  assert.equal(control.length, 34);
+  const expected = [
+    1, 1, 0x74, 1, 0x54, 1, 0, // format 1, key "t", name "T", schema 1
+    0, 0xff, 0xff, 0xff, // flags, tempo, envelope, pulse
+    2, 1, 0xff, 0, 0, 2, 0x61, 0x62, // root series; effect "ab" in node 0
+    0, // no fixed values
+    1, 34, 0, ...control,
+    1, 0, 1, 3, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0xff, 0, // mapping: control 0 to node 1 #3, linear, ×2, +0, always
+  ];
+  assert.equal(hex(encodeChainRecord(r.record)), hex(expected));
+  assert.deepEqual([...r.names], [['root', 0], ['a', 1]]);
+});
+
+test('starting values make a format 2 record; truncated fields are cut toward zero', () => {
+  const c = small();
+  c.start = [{ node: 'a', id: 4.9, value: 0.25 }];
+  c.fixed = [{ node: 'root', id: 128.7, value: 1 }];
+  const r = compileChain(c);
+  assert.deepEqual(texts(r), []);
+  assert.equal(r.record.format, 2);
+  assert.deepEqual(r.record.starts, [{ node: 1, id: 4, value: 0.25 }]);
+  assert.deepEqual(r.record.fixed, [{ node: 0, id: 128, value: 1 }]);
+});
+
+test('controls: defaults, flags and the fields of other kinds', () => {
+  const c = small();
+  c.controls = [
+    { id: 1, name: 'Mode', kind: 'enum', options: ['A', { display: 'B', label: 'Bee' }], default: 1, wrap: false, macro: 'mix' },
+    { id: 2, name: 'Time', kind: 'time', min: 10, max: 1000, default: 300, encoder: { index: 0, step: 5, reversed: true },
+      tempoName: 'Beat', modeToggle: 3, tempoLink: 4, row: 'hidden', scale: 0.001 },
+    { id: 3, name: 'Sync', kind: 'enum', options: ['Off', 'On'], default: 0, button: 1, primary: false },
+    { id: 4, name: 'BPM', min: 40, max: 240, default: 120, row: 2 },
+  ];
+  c.tempo = 4;
+  const r = compileChain(c);
+  assert.deepEqual(texts(r), []);
+  const [mode, time, sync, bpm] = r.record.controls;
+  assert.deepEqual([mode.min, mode.max, mode.flags, mode.binding, mode.control, mode.macroRole, mode.step], [0, 1, 1, 0, 255, 1, 0.01]);
+  assert.deepEqual(mode.options, [{ display: 'A', label: '' }, { display: 'B', label: 'Bee' }]);
+  assert.deepEqual([time.flags, time.binding, time.step, time.displayRow, time.displayScale], [4 | 8, 2, 5, 255, 0.001]);
+  assert.deepEqual([time.tempoModeName, time.modeToggle, time.tempoLink], ['Beat', 3, 4]);
+  assert.deepEqual([sync.flags, sync.binding, sync.control], [2, 3, 1], 'wraps by default; primary only with a macro role');
+  assert.deepEqual([bpm.displayRow, bpm.tempoModeName, bpm.modeToggle, bpm.tempoLink, bpm.options], [2, '', 255, 255, []]);
+  assert.equal(r.record.tempoControl, 4);
+});
+
+test('every problem chainc.py finds is reported, in plain words', () => {
+  const cases = [
+    [(c) => { c.colour = 'red'; }, /chain: unknown field colour/],
+    [(c) => { c.key = 'Bad-Key'; }, /key “Bad-Key” is not a type key/],
+    [(c) => { c.name = 'x'.repeat(24); }, /longer than 23 characters/],
+    [(c) => { c.schema = 0; }, /schema version must be a whole number from 1 to 65535/],
+    [(c) => { c.tree = { effect: 'ab' }; }, /node 0 must be a series or parallel block/],
+    [(c) => { c.tree = { series: [] }; }, /needs at least one node in it/],
+    [(c) => { c.tree.series.push({ effect: 'cd', as: 'a' }); }, /the node name “a” is used twice/],
+    [(c) => { c.tree.as = 'top'; }, /the root block is always called “root”/],
+    [(c) => { c.tree = { series: [{ series: [{ series: [{ series: [{ series: [{ series: [{ series: [{ effect: 'ab' }] }] }] }] }] }] }] }; },
+      /more than 6 levels deep/],
+    [(c) => { c.tree = { parallel: Array.from({ length: 32 }, () => ({ effect: 'ab' })) }; }, /more than 32 nodes/],
+    [(c) => { c.fixed = [{ node: 'nowhere', id: 1, value: 0 }]; }, /fixed value 1: no node named “nowhere”/],
+    [(c) => { c.start = [{ node: 'root', id: 1, value: 0 }]; }, /a control's default is set on the control/],
+    [(c) => { c.fixed = [{ node: 'a', id: 1, value: 0 }]; c.start = [{ node: 'a', id: 1, value: 0 }]; }, /a #1 is fixed/],
+    [(c) => { c.start = [{ node: 'a', id: 1, value: 0 }, { node: 'a', id: 1, value: 1 }]; }, /a #1 is given twice/],
+    [(c) => { c.controls[0].id = 128; }, /its ID must be a whole number from 0 to 127/],
+    [(c) => { c.controls.push({ ...c.controls[0], map: [] }); }, /control 0: its ID is used twice/],
+    [(c) => { c.controls[0].default = 2; }, /needs min ≤ default ≤ max/],
+    [(c) => { c.controls[0].kind = 'integer'; }, /whole numbers only/],
+    [(c) => { c.controls[0].button = 1; }, /one knob, encoder or button at most/],
+    [(c) => { c.controls[0].knob = { index: 255 }; }, /255 is not a usable control index/],
+    [(c) => { c.controls[0].knob.curve = 'bendy'; }, /curve must be one of lin, log/],
+    [(c) => { c.controls[0].tempoName = 'Beat'; }, /are for time controls only/],
+    [(c) => { c.controls[0].options = ['A']; }, /only an enum has options/],
+    [(c) => { c.controls[0].kind = 'enum'; c.controls[0].default = 0; c.controls[0].options = []; }, /an enum has 1 to 16 options/],
+    [(c) => { c.controls[0].kind = 'time'; c.controls[0].modeToggle = 0; }, /mode toggle must be an enum control with two options/],
+    [(c) => { c.controls[0].kind = 'time'; c.controls[0].tempoLink = 0; }, /tempo link must be a value control, and it needs a mode toggle/],
+    [(c) => { c.controls[0].map[0].when = { control: 0, option: 0 }; }, /condition needs an enum control and one of its options/],
+    [(c) => { c.controls[0].map[0].kind = 'cubic'; }, /kind is linear or reciprocal/],
+    [(c) => { c.tempo = 9; }, /the tempo control must be a value control of this chain/],
+    [(c) => { c.envelope = 'nowhere'; }, /envelope: no node named “nowhere”/],
+    [(c) => { c.controls[0].map[0].id = 300; }, /id must be 0-255/],
+  ];
+  for (const [change, pattern] of cases) {
+    const c = small();
+    change(c);
+    const r = compileChain(c);
+    assert.equal(r.record, null, String(pattern));
+    assert.ok(texts(r).some((t) => pattern.test(t)), `${pattern}: ${texts(r).join(' | ')}`);
+  }
+});
+
+test('several problems are reported at once, each pointing at its control', () => {
+  const c = small();
+  c.controls[0].default = 7;
+  c.controls.push({ id: 5, name: '', min: 0, max: 1, default: 0 });
+  const r = compileChain(c);
+  assert.equal(r.problems.length, 2);
+  assert.deepEqual(r.problems.map((p) => p.control), [0, 5]);
+});
+
+test('sounds: no values gives schema 0; a single effect’s values need a schema version', () => {
+  const chain = small();
+  const ok = compileConfiguration({
+    name: 'Set',
+    chains: [{ chain }, { effect: 'demo_delay' }],
+    sounds: [
+      { chain: 't', name: 'Plain', schema: 5 },
+      { chain: 't', values: [{ id: 0, value: 0.2 }], useTempo: true },
+      { chain: 'demo_delay', schema: 3, values: [{ node: 0.9, id: 1, value: 2 }] },
+    ],
+  });
+  assert.deepEqual(texts(ok), []);
+  const [plain, withValues, effect] = ok.configuration.sounds;
+  assert.deepEqual([plain.schemaVersion, plain.name], [0, 'Plain']);
+  assert.deepEqual([withValues.schemaVersion, withValues.flags, withValues.values], [1, 1, [{ node: 0, id: 0, value: 0.2 }]]);
+  assert.deepEqual([effect.schemaVersion, effect.values[0].node], [3, 0]);
+
+  const bad = compileConfiguration({
+    name: 'Set',
+    chains: [{ effect: 'demo_delay' }, { effect: 'demo_delay' }, { chain: 'sandman' }],
+    sounds: [{ chain: 'demo_delay', values: [{ id: 1, value: 2 }] }, { chain: 'nope' }],
+  });
+  assert.equal(bad.configuration, null);
+  const t = texts(bad).join('\n');
+  assert.match(t, /a second chain with key “demo_delay”/);
+  assert.match(t, /“sandman”, is named only by its key, and there is no chain by that key/);
+  assert.match(t, /a sound with values on a single effect needs its schema version/);
+  assert.match(t, /there is no chain “nope” in this configuration/);
+});
+
+test('a chain named by key is filled in from the chains given, such as the pedal’s', () => {
+  const rec = compileChain(small()).record;
+  const r = compileConfiguration({ name: 'Set', chains: [{ chain: 't' }] }, { chains: new Map([['t', rec]]) });
+  assert.deepEqual(texts(r), []);
+  assert.equal(r.configuration.chains[0].chain, rec);
+});
+
+test('a record comes back as JSON with every node named, and compiles to the same bytes', () => {
+  const c = small();
+  c.tree = { parallel: [{ effect: 'ab', as: 'a' }, { series: [{ effect: 'ab' }, { effect: 'cd' }] }] };
+  c.fixed = [{ node: 'root', id: 145, value: 0.3 }];
+  c.start = [{ node: 'a', id: 2, value: 0.7 }];
+  const bytes = encodeChainRecord(compileChain(c).record);
+  const r = chainToJson(decodeChainRecord(bytes));
+  assert.deepEqual(texts(r), []);
+  assert.deepEqual(r.json.tree, {
+    parallel: [{ effect: 'ab', as: 'ab' }, { series: [{ effect: 'ab', as: 'ab_2' }, { effect: 'cd', as: 'cd' }], as: 'series_1' }],
+  });
+  assert.deepEqual(r.json.fixed, [{ node: 'root', id: 145, value: 0.3 }], '0.3, not 0.30000001192092896');
+  assert.deepEqual(r.json.controls[0], { id: 0, name: 'M', min: 0, max: 1, default: 0.5, knob: { index: 2 }, map: [{ to: 'ab', id: 3, scale: 2 }] });
+  assert.equal(hex(encodeChainRecord(compileChain(r.json).record)), hex(bytes));
+});
+
+test('a record the JSON form cannot express is refused, with the reason', () => {
+  const rec = compileChain(small()).record;
+  const cases = [
+    [(r) => { r.flags = 1; }, /flags byte is 1/],
+    [(r) => { r.controls[0].step = 0.5; }, /a step of its own but is not on an encoder/],
+    [(r) => { r.controls[0].binding = 0; }, /a control index but no binding/],
+    [(r) => { r.controls[0].flags = 1; }, /marked primary but has no macro role/],
+    [(r) => { r.controls[0].displayScale = 2; }, /display scale but is not marked scaled/],
+    [(r) => { r.controls[0].modeToggle = 3; }, /is not a time control/],
+    [(r) => { r.mappings[0].conditionOption = 1; }, /always applies has a condition option/],
+    [(r) => { r.nodes[0] = { kind: 0, parent: 255, key: 'ab' }; }, /node 0 is not a series or parallel block/],
+    [(r) => { r.controls.push({ ...r.controls[0], id: 1 }); r.mappings.unshift({ ...r.mappings[0], control: 1 }); },
+      /not in the order of their controls/],
+    [(r) => { r.name = 'Ünïcode'; }, /outside printable ASCII \(as JSON\)/],
+  ];
+  for (const [change, pattern] of cases) {
+    const r = structuredClone(rec);
+    change(r);
+    const out = chainToJson(r);
+    assert.equal(out.json, null, String(pattern));
+    assert.ok(texts(out).some((t) => pattern.test(t)), `${pattern}: ${texts(out).join(' | ')}`);
+  }
+});
+
+test('shortest floats and default node names', () => {
+  assert.equal(shortestFloat(Math.fround(0.1)), 0.1);
+  assert.equal(shortestFloat(Math.fround(123.456)), 123.456);
+  assert.equal(shortestFloat(3), 3);
+  assert.deepEqual(defaultNodeNames([
+    { kind: 1, parent: 255 }, { kind: 0, parent: 0, key: 'root' }, { kind: 2, parent: 0 }, { kind: 0, parent: 2, key: 'root' },
+  ]), ['root', 'root_2', 'parallel_1', 'root_3']);
+});
+
+test('a configuration comes back as JSON, sounds and all', () => {
+  const chain = small();
+  const cfg = compileConfiguration({
+    name: 'Set',
+    chains: [{ chain }, { effect: 'demo_delay' }],
+    sounds: [{ chain: 't', name: 'One', values: [{ node: 1, id: 3, value: 0.1 }] }, { chain: 'demo_delay', schema: 2, values: [{ id: 1, value: 2 }] }],
+  }).configuration;
+  const bytes = encodeConfiguration(cfg);
+  const decoded = decodeConfiguration(bytes);
+  decoded.sounds.push({ chain: 't', name: '', flags: 0, schemaVersion: 9, values: [] });
+  const r = configurationToJson(decoded);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.notes, ['Sound 3 has no values, so its schema version is written as 0 (it fits any).']);
+  assert.deepEqual(r.json.sounds[0], { chain: 't', name: 'One', values: [{ node: 1, id: 3, value: 0.1 }] }, 'the chain’s schema left out');
+  assert.deepEqual(r.json.sounds[1], { chain: 'demo_delay', schema: 2, values: [{ node: 0, id: 1, value: 2 }] });
+  decoded.sounds.pop();
+  assert.equal(hex(encodeConfiguration(compileConfiguration(configurationToJson(decoded).json).configuration)), hex(bytes));
+});
+
+// ---------------------------------------------------------------- against DaisyFX
+
+const daisyFx = fileURLToPath(new URL('../../DaisyFX/', import.meta.url));
+const haveDaisyFx = fs.existsSync(path.join(daisyFx, 'tools', 'chains', 'chainc.py'));
+const skipNoFx = haveDaisyFx ? false : 'no DaisyFX clone beside this repository';
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+/** DaisyFX's factory chains, compiled here. */
+function factoryChains() {
+  const chains = new Map();
+  for (const f of fs.readdirSync(path.join(daisyFx, 'chains')).filter((n) => n.endsWith('.json'))) {
+    const r = compileChain(readJson(path.join(daisyFx, 'chains', f)));
+    assert.deepEqual(texts(r), [], f);
+    chains.set(r.record.key, r.record);
+  }
+  return chains;
+}
+
+test('DaisyFX’s built-in configuration compiles to the bytes in its header', { skip: skipNoFx }, () => {
+  const header = fs.readFileSync(path.join(daisyFx, 'effects', 'defaultconfiguration.h'), 'utf8');
+  const body = header.slice(header.indexOf('kDefaultConfiguration[]'));
+  const expected = Buffer.from([...body.matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)));
+  const chains = factoryChains();
+  const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')), { chains });
+  assert.deepEqual(texts(r), []);
+  assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected));
+  for (const [key, rec] of chains) {
+    const back = chainToJson(rec);
+    assert.deepEqual(texts(back), [], key);
+    assert.equal(hex(encodeChainRecord(compileChain(back.json).record)), hex(encodeChainRecord(rec)), key);
+  }
+});
+
+test('DaisyFX’s example configurations compile to the bytes chainc.py writes', { skip: skipNoFx }, (t) => {
+  const dir = path.join(daisyFx, 'configs', 'examples');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'daisycontrol-chainc-'));
+  try {
+    const chains = factoryChains();
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+      const bin = path.join(out, f.replace(/\.json$/, '.bin'));
+      const run = spawnSync('python', [path.join(daisyFx, 'tools', 'chains', 'chainc.py'), '--config', path.join(dir, f), '--out', bin], { encoding: 'utf8' });
+      if (run.error || run.status !== 0) { t.skip(`python could not run chainc.py: ${run.error?.message ?? run.stderr}`); return; }
+      const expected = fs.readFileSync(bin);
+      const r = compileConfiguration(readJson(path.join(dir, f)), { chains });
+      assert.deepEqual(texts(r), [], f);
+      assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected), f);
+      const back = configurationToJson(decodeConfiguration(expected));
+      assert.deepEqual(back.problems, [], f);
+      assert.equal(hex(encodeConfiguration(compileConfiguration(back.json).configuration)), hex(expected), `${f}, through JSON`);
+    }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  addControl, blockNode, chainProblems, effectNode, insertNode, moveControl, moveNode, nextControlId, nodeAt,
+  nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl, setBlockKind, setValue,
+  removeValue, typeKeys, walk, withNames,
+} from '../src/model/chain-model.js';
+import { TypeCatalogue, TypeUnavailableError, effectTypeFrom, valueFits } from '../src/model/type-catalogue.js';
+import { describeType } from '../src/link/paging.js';
+import { PedalError } from '../src/link/client.js';
+import { ErrorCode, MsgType, ParamKind, RecordTag } from '../src/link/protocol.js';
+import { connect } from './helpers.js';
+
+/** Root parallel block of a delay and a series of tremolo then delay. */
+const chain = () => ({
+  key: 'pd',
+  name: 'Parallel delay',
+  tree: { parallel: [{ effect: 'demo_delay', as: 'left' }, { series: [{ effect: 'demo_tremolo', as: 'trem' }, { effect: 'demo_delay', as: 'right' }], as: 'branch' }] },
+  envelope: 'trem',
+  fixed: [{ node: 'root', id: 128, value: 0.5 }, { node: 'root', id: 144, value: 0.8 }, { node: 'root', id: 145, value: 0.6 }, { node: 'right', id: 2, value: 1 }],
+  start: [{ node: 'left', id: 1, value: 300 }],
+  controls: [
+    { id: 0, name: 'Mix', min: 0, max: 1, default: 0.5, map: [{ to: 'left', id: 3 }, { to: 'right', id: 3 }] },
+    { id: 1, name: 'Mode', kind: 'enum', options: ['Free', 'Sync'], default: 0 },
+    { id: 2, name: 'Time', kind: 'time', min: 10, max: 1000, default: 300, modeToggle: 1, map: [{ to: 'trem', id: 1, when: { control: 1, option: 1 } }] },
+  ],
+});
+
+const names = (c) => walk(c).map((e) => `${e.number}:${e.name}`);
+
+test('walks the tree in record order and finds nodes by path', () => {
+  assert.deepEqual(names(chain()), ['0:root', '1:left', '2:branch', '3:trem', '4:right']);
+  assert.equal(nodeAt(chain(), [1, 0]).as, 'trem');
+  assert.throws(() => nodeAt(chain(), [0, 0]), /no node/);
+  assert.deepEqual([...typeKeys(chain())], ['demo_delay', 'demo_tremolo']);
+});
+
+test('names every node, keeping names it has', () => {
+  const c = withNames({ key: 'x', name: 'X', tree: { series: [{ effect: 'a' }, { effect: 'a' }, { parallel: [{ effect: 'b', as: 'a_2' }] }] } });
+  assert.deepEqual(names(c), ['0:root', '1:a', '2:a_3', '3:parallel_1', '4:a_2']);
+});
+
+test('inserting a node names it and moves later branch settings up', () => {
+  const before = chain();
+  const c = insertNode(before, [], 1, effectNode('demo_delay'));
+  assert.deepEqual(names(c), ['0:root', '1:left', '2:demo_delay', '3:branch', '4:trem', '5:right']);
+  assert.deepEqual(c.fixed.filter((f) => f.node === 'root').map((f) => f.id), [128, 144, 146], 'the branch settings follow the branch');
+  assert.deepEqual(names(before), ['0:root', '1:left', '2:branch', '3:trem', '4:right'], 'the chain given is unchanged');
+  const named = insertNode(c, [], 0, blockNode('series', [{ effect: 'demo_delay', as: 'left' }]));
+  assert.equal(nodeAt(named, [0, 0]).as, 'demo_delay_2', 'a name already used is replaced');
+});
+
+test('removing a node drops what names it, and says so', () => {
+  const { chain: c, dropped } = removeNode(chain(), [1]);
+  assert.deepEqual(names(c), ['0:root', '1:left']);
+  assert.deepEqual(dropped, [
+    'the fixed value of right #2',
+    'control “Mix”\'s mapping to right #3',
+    'control “Time”\'s mapping to trem #1',
+    'the LED\'s envelope node, trem',
+    'the fixed value of root #145, a setting of the branch removed',
+  ]);
+  assert.deepEqual(c.fixed, [{ node: 'root', id: 128, value: 0.5 }, { node: 'root', id: 144, value: 0.8 }]);
+  assert.equal(c.controls[2].map, undefined);
+  assert.throws(() => removeNode(chain(), []), /root block cannot be removed/);
+});
+
+test('moving a branch within a parallel block takes its settings along', () => {
+  const { chain: c, dropped } = moveNode(chain(), [1], [], 0);
+  assert.deepEqual(names(c), ['0:root', '1:branch', '2:trem', '3:right', '4:left']);
+  assert.deepEqual(dropped, []);
+  const gains = Object.fromEntries(c.fixed.filter((f) => f.node === 'root' && f.id >= 144).map((f) => [f.id, f.value]));
+  assert.deepEqual(gains, { 144: 0.6, 145: 0.8 });
+});
+
+test('moving a node out of its block, into another, or into itself', () => {
+  const { chain: c, dropped } = moveNode(chain(), [0], [1], 2);
+  assert.deepEqual(names(c), ['0:root', '1:branch', '2:trem', '3:right', '4:left']);
+  assert.deepEqual(dropped, ['the fixed value of root #144, which belonged to the branch that moved out of its block']);
+  assert.deepEqual(c.fixed.filter((f) => f.node === 'root').map((f) => f.id), [128, 144], 'the other branch is now branch 0');
+  const down = moveNode(chain(), [1, 1], [], 0).chain;
+  assert.deepEqual(names(down), ['0:root', '1:right', '2:left', '3:branch', '4:trem']);
+  assert.throws(() => moveNode(chain(), [1], [1], 0), /cannot be moved into itself/);
+  const within = moveNode(chain(), [1, 0], [1], 2).chain;
+  assert.deepEqual(names(within), ['0:root', '1:left', '2:branch', '3:right', '4:trem']);
+});
+
+test('renaming a node renames what refers to it; a series block keeps no parallel settings', () => {
+  const c = renameNode(chain(), [1, 0], 'wobble');
+  assert.equal(c.envelope, 'wobble');
+  assert.equal(c.controls[2].map[0].to, 'wobble');
+  assert.throws(() => renameNode(chain(), [0], 'right'), /already used/);
+  const { chain: s, dropped } = setBlockKind(chain(), [], 'series');
+  assert.ok('series' in s.tree);
+  assert.equal(dropped.length, 3);
+  assert.deepEqual(s.fixed, [{ node: 'right', id: 2, value: 1 }]);
+});
+
+test('controls: add, renumber, reorder and remove with what refers to them', () => {
+  assert.equal(nextControlId(chain()), 3);
+  assert.throws(() => addControl(chain(), { id: 1, name: 'Dup' }), /already used/);
+  const renumbered = replaceControl(chain(), 1, { ...chain().controls[1], id: 7 });
+  assert.equal(renumbered.controls[2].modeToggle, 7);
+  assert.equal(renumbered.controls[2].map[0].when.control, 7);
+  assert.deepEqual(moveControl(chain(), 2, 0).controls.map((c) => c.id), [2, 0, 1]);
+  const { chain: c, dropped } = removeControl(chain(), 1);
+  assert.deepEqual(dropped, ['control “Time”\'s mode toggle', '1 of control “Time”\'s mappings, which applied on one of its options']);
+  assert.equal(c.controls[1].modeToggle, undefined);
+  assert.deepEqual(removeControl(chain(), 0).dropped, ['its mapping to left #3', 'its mapping to right #3']);
+});
+
+test('fixed and starting values are set and removed by parameter', () => {
+  let c = setValue(chain(), 'start', 'left', 1, 250);
+  assert.deepEqual(c.start, [{ node: 'left', id: 1, value: 250 }]);
+  c = removeValue(c, 'start', 'left', 1);
+  assert.equal(c.start, undefined);
+});
+
+test('a sound’s values follow their nodes; values on removed nodes and controls are dropped', () => {
+  const before = chain();
+  let after = insertNode(before, [], 0, effectNode('demo_tremolo'));
+  after = removeNode(after, [2, 1]).chain; // right
+  after = removeControl(after, 2).chain;
+  const changes = nodeNumberChanges(before, after);
+  assert.deepEqual([...changes], [[0, 0], [1, 2], [2, 3], [3, 4], [4, null]]);
+  const sound = {
+    chain: 'pd', name: 'S', flags: 0, schemaVersion: 1,
+    values: [{ node: 0, id: 0, value: 0.3 }, { node: 0, id: 2, value: 500 }, { node: 1, id: 1, value: 200 }, { node: 4, id: 1, value: 1 }],
+  };
+  const out = renumberSound(sound, changes, new Set(after.controls.map((c) => c.id)));
+  assert.equal(out.dropped, 2);
+  assert.deepEqual(out.sound.values, [{ node: 0, id: 0, value: 0.3 }, { node: 2, id: 1, value: 200 }]);
+});
+
+/** A type description as TYPE_DESCRIPTION gives it. */
+const describe = (key, params) => [
+  { tag: RecordTag.NODE, node: 0, parent: 255, routing: 0, schemaVersion: 1, key, name: key.toUpperCase() },
+  ...params.map(([id, kind, min, max]) => ({ tag: RecordTag.PARAM, node: 0, id, kind, min, max, name: `P${id}` })),
+];
+
+test('checks against effect descriptions, the pedal’s limits and its type keys', () => {
+  const types = new Map([
+    ['demo_delay', effectTypeFrom('demo_delay', describe('demo_delay', [[1, ParamKind.TIME, 10, 1000], [3, ParamKind.VALUE, 0, 1]]))],
+    ['demo_tremolo', effectTypeFrom('demo_tremolo', describe('demo_tremolo', [[1, ParamKind.VALUE, 0, 1]]))],
+  ]);
+  const ctx = { types, limits: { maxNodes: 4, maxMappings: 64 }, knownKeys: new Set(['demo_delay']) };
+  const c = chain();
+  c.start.push({ node: 'trem', id: 1, value: 2 });
+  c.fixed.push({ node: 'root', id: 177, value: 0.5 }, { node: 'root', id: 147, value: 1 }, { node: 'branch', id: 128, value: 1 });
+  const texts = chainProblems(c, ctx).map((p) => p.text);
+  assert.deepEqual(texts, [
+    'Chain “pd”: it has 5 nodes; the pedal takes at most 4',
+    'Chain “pd”: trem: the pedal has no effect type “demo_tremolo”',
+    'Chain “pd”: the fixed value of right #2: DEMO_DELAY (right) has no parameter 2',
+    'Chain “pd”: the fixed value of root #177: wet only is 0 or 1',
+    'Chain “pd”: the fixed value of root #147: a parallel block has no setting 147',
+    'Chain “pd”: the fixed value of branch #128: a series block has no setting 128',
+    'Chain “pd”: the starting value of trem #1: the chain sets that parameter itself',
+    'Chain “pd”: the starting value of trem #1: 2 is outside P1\'s range, 0 to 1',
+  ]);
+  assert.deepEqual(chainProblems(chain(), { types }).map((p) => p.text), ['Chain “pd”: the fixed value of right #2: DEMO_DELAY (right) has no parameter 2']);
+  assert.deepEqual(chainProblems(chain()), [], 'nothing to check against without descriptions');
+  assert.match(chainProblems({ ...chain(), tree: { series: [] } })[0].text, /needs at least one node/);
+});
+
+test('values fit a parameter’s range, and whole numbers for an enum or integer', () => {
+  const p = { kind: ParamKind.INTEGER, min: 1, max: 8 };
+  assert.ok(valueFits(p, 3));
+  assert.ok(!valueFits(p, 3.5));
+  assert.ok(!valueFits(p, 9));
+  assert.ok(valueFits({ kind: ParamKind.VALUE, min: 0, max: 1 }, 0.25));
+});
+
+test('the catalogue describes each type once per firmware, from the fake pedal', async () => {
+  const { client, fake } = await connect();
+  const info = await client.hello();
+  const catalogue = new TypeCatalogue((key) => describeType(client, key));
+  catalogue.setFirmware(info);
+  const count = () => fake.sent.filter((m) => m.type === MsgType.TYPE_DESCRIPTION).length;
+  const delay = await catalogue.get('demo_delay');
+  assert.equal(delay.key, 'demo_delay');
+  assert.ok(delay.params.size >= 6);
+  const n = count();
+  await catalogue.get('demo_delay');
+  assert.equal(count(), n, 'kept');
+  catalogue.setFirmware(info);
+  await catalogue.get('demo_delay');
+  assert.equal(count(), n, 'same firmware, still kept');
+  catalogue.setFirmware({ ...info, firmwareVersion: 'other' });
+  assert.equal(catalogue.types.size, 0);
+  await catalogue.get('demo_delay');
+  assert.ok(count() > n, 'read again for other firmware');
+  const all = await catalogue.getAll(['demo_tremolo', 'demo_fuzz']);
+  assert.ok(all.types.has('demo_tremolo'));
+  assert.ok(all.failed.get('demo_fuzz') instanceof PedalError);
+});
+
+test('a type the pedal could not build is reported as such, and tried again later', async () => {
+  let calls = 0;
+  const catalogue = new TypeCatalogue(async () => {
+    calls++;
+    throw new PedalError(ErrorCode.NOT_SUPPORTED, MsgType.DESCRIBE_TYPE);
+  });
+  await assert.rejects(catalogue.get('demo_delay'), (e) => e instanceof TypeUnavailableError && /could not build effect type “demo_delay”/.test(e.message));
+  await assert.rejects(catalogue.get('demo_delay'), TypeUnavailableError);
+  assert.equal(calls, 2);
+  assert.throws(() => effectTypeFrom('a', describe('b', [])), /Asked to describe “a”, the pedal described “b”/);
+});

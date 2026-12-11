@@ -205,9 +205,11 @@ Checked: `npm test` in Node (234 tests, including the new message's bytes writte
 
 ### 7b: chain model and JSON
 
-- [ ] A chain model in the app with validation, following the chain record: series and parallel blocks, nested; effects by type key; fixed values, controls and mappings (linear and reciprocal, scale, offset, conditions); starting values; the record limits from `LIMITS`; checks in plain words.
-- [ ] Read and write chains and configurations as DaisyFX's JSON (`chain-json.md`), with chains written out; a chain named only by key filled in from the pedal's `GET_CHAIN`. The record written from JSON is the same bytes as `chainc.py` writes, tested against DaisyFX's `configs/` when `../DaisyFX` is present.
-- [ ] Effect type descriptions (`DESCRIBE_TYPE`) read when needed and kept while `INFO` reports the same firmware.
+- [x] A chain model in the app with validation (`chain-model.js`), held in the JSON form with named nodes: series and parallel blocks, nested; effects by type key; fixed values, controls and mappings; starting values; pure edits that keep references in step and say what they drop; sounds' values renumbered across an edit; checks in plain words against `chainc.py`'s rules, the pedal's `LIMITS` and type keys, and the effect types' descriptions.
+- [x] Read and write chains and configurations as DaisyFX's JSON (`chain-json.js`, following `chain-json.md` at fb1d6d0), with chains written out; a chain named only by key filled in from chains given (the pedal's `GET_CHAIN`). A record the JSON form cannot express exactly is refused with the reason.
+- [x] Effect type descriptions (`type-catalogue.js`) read with `DESCRIBE_TYPE` when needed and kept while `INFO` reports the same firmware.
+
+Checked: `npm test` in Node (261 tests). They include a chain written out byte by byte from `chain-json.md`; every `chainc.py` check; DaisyFX's built-in configuration compiled to the bytes in its `effects/defaultconfiguration.h`, and its five example configurations to the bytes `chainc.py` writes (run by the test with Python); all of them, and the five factory chains, back through JSON to the same bytes; and the catalogue against the fake pedal. The DaisyFX comparisons are skipped when `../DaisyFX` (or Python, for the examples) is missing. No page uses these modules yet, so nothing was checked in a browser or on a pedal.
 
 ### 7c: configuration editor
 
@@ -267,4 +269,4 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 
 ## Next task
 
-Phase 7b: chain model and JSON. Propose the detailed plan for 7b before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
+Phase 7c: the configuration editor's view. Propose the detailed plan for 7c before writing code. The owner's hardware check of phase 6 ([hardware-check.md](docs/hardware-check.md)) is still open; it now needs a pedal on DaisyFX fb1d6d0 or later (protocol version 12), which the owner has flashed (2026-12-11). DaisyFX is to be released as v0.6.0 once phase 7 is done; record that release's protocol version here then. Do not connect to a pedal unless the owner asks.
