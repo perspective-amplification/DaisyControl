@@ -133,6 +133,26 @@ export function describeEffect(client, effectIndex) {
 }
 
 /**
+ * The description of an effect type by its key (DESCRIBE_TYPE, protocol
+ * version 12): node 0 and its parameters, each value at its default. It
+ * depends only on the firmware, so it can be kept while INFO reports the
+ * same firmware version.
+ * @param {PedalClient} client
+ * @param {string} key A type key from COSTS table 0
+ * @returns {Promise<DescriptionRecord[]>}
+ */
+export function describeType(client, key) {
+  return readAllPages(
+    (start) => client.describeTypePage(key, start),
+    (p) => p.records,
+    `description of effect type ${key}`,
+    (p) => {
+      if (p.key !== key) throw new ProtocolError(`asked about effect type ${key}, got ${p.key}`);
+    },
+  );
+}
+
+/**
  * All parameter values of one effect, in description order.
  * @param {PedalClient} client
  * @param {number} effectIndex

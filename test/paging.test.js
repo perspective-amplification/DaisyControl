@@ -4,10 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  describeEffect, getChain, getSounds, getValues, listEffects, readAllPages, readBytePages, writeBytePages,
+  describeEffect, describeType, getChain, getSounds, getValues, listEffects, readAllPages, readBytePages, writeBytePages,
 } from '../src/link/paging.js';
 import { ProtocolError } from '../src/link/client.js';
-import { RecordTag } from '../src/link/protocol.js';
+import { ErrorCode, MsgType, RecordTag } from '../src/link/protocol.js';
+import { PedalError } from '../src/link/client.js';
 import { DEMO_CHAIN } from '../src/fake/fake-effects.js';
 import { connect } from './helpers.js';
 
@@ -152,4 +153,31 @@ test('writeBytePages sends the record in order, the last page marked', async () 
   assert.deepEqual(sentPages, [[0, 5, [1, 2], false], [2, 5, [3, 4], false], [4, 5, [5], true]]);
   assert.deepEqual(progress, [[2, 5], [4, 5], [5, 5]]);
   await assert.rejects(writeBytePages(async () => {}, new Uint8Array(0), 2), RangeError);
+});
+
+test('describes every effect type by key, whatever the configuration lists', async () => {
+  const { client, fake } = await connect({
+    pedal: { maxItemsPerPage: 2, configuration: { format: 1, name: 'Small', chains: [{ kind: 'effect', key: 'demo_tremolo' }],
+      sounds: [{ chain: 'demo_tremolo', name: '', flags: 0, schemaVersion: 2, values: [] }] } },
+  });
+  await client.hello();
+  assert.deepEqual(fake.instances.map((i) => i.key), ['demo_tremolo'], 'the delay is not in the effect list');
+  const before = fake.sent.length;
+  const records = await describeType(client, 'demo_delay');
+  const delay = records.find((r) => r.tag === RecordTag.NODE);
+  assert.deepEqual([delay.node, delay.parent, delay.key], [0, 255, 'demo_delay']);
+  const params = records.filter((r) => r.tag === RecordTag.PARAM);
+  assert.ok(params.length >= 6);
+  assert.ok(params.every((p) => p.node === 0 && !p.derived && p.value === p.defaultValue), 'node 0, at defaults, none derived');
+  assert.equal(fake.sent.length - before, Math.ceil(records.length / 2), 'paged');
+  assert.ok(fake.sent.slice(before).every((m) => m.type === MsgType.TYPE_DESCRIPTION));
+});
+
+test('an unknown key, a chain’s key or a start past the end is refused', async () => {
+  const { client } = await connect();
+  await client.hello();
+  for (const key of ['demo_fuzz', 'demo_chain', 'x'.repeat(16)]) {
+    await assert.rejects(describeType(client, key), (e) => e instanceof PedalError && e.code === ErrorCode.BAD_PAYLOAD, key);
+  }
+  await assert.rejects(client.describeTypePage('demo_delay', 999), (e) => e instanceof PedalError && e.code === ErrorCode.BAD_PAYLOAD);
 });

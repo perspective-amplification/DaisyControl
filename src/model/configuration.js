@@ -128,18 +128,29 @@ export function checkConfigurationFile(bytes, pedal) {
     }
     if (limits && !unknown.size) {
       for (const e of cfg.chains) {
-        const costs = entryTypes(e).map((k) => /** @type {TypeCost} */ (byKey.get(k)).maxCost);
+        const costs = entryTypes(e).map((k) => largerCost(/** @type {TypeCost} */ (byKey.get(k))));
         if (costs.some((c) => c === NOT_MEASURED)) continue;
         const total = costs.reduce((a, b) => a + b, 0);
         if (total >= limits.refuse) {
-          warnings.push(`${e.key} may need about ${perMille(total)} of the processor with every parameter at its maximum; the pedal leaves out a chain at ${perMille(limits.refuse)}. This is an estimate; the pedal measures it when it builds it.`);
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor; the pedal leaves out a chain at ${perMille(limits.refuse)}. This is an estimate from its effect types; the pedal measures the chain when it builds it.`);
         } else if (total >= limits.warn) {
-          warnings.push(`${e.key} may need about ${perMille(total)} of the processor with every parameter at its maximum; the pedal warns at ${perMille(limits.warn)}. This is an estimate.`);
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor; the pedal warns at ${perMille(limits.warn)}. This is an estimate from its effect types.`);
         }
       }
     }
   }
   return { configuration: cfg, problems, warnings };
+}
+
+/**
+ * The figure the pedal compares with its warn and refuse levels: the larger
+ * of the cost at defaults and at maximum (protocol version 12, LIMITS), or
+ * NOT_MEASURED if either is.
+ * @param {{ defaultCost: number, maxCost: number }} c
+ */
+export function largerCost(c) {
+  if (c.defaultCost === NOT_MEASURED || c.maxCost === NOT_MEASURED) return NOT_MEASURED;
+  return Math.max(c.defaultCost, c.maxCost);
 }
 
 /** A per mille figure as a percentage. @param {number} v */
@@ -458,7 +469,7 @@ export function limitsLines(limits) {
   const spare = limits.heapFree - limits.heapReserve;
   return [
     `Heap free: ${bytesText(limits.heapFree)}, of which ${spare > 0 ? bytesText(spare) : 'none'} is above the ${bytesText(limits.heapReserve)} the pedal keeps in reserve.`,
-    `Processor: each chain runs on its own. The pedal warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}.`,
+    `Processor: each chain runs on its own. The pedal compares the larger of a chain's two figures with its levels: it warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}.`,
     `A configuration holds at most ${limits.maxChains} chains and ${limits.maxSounds} sounds, in at most ${bytesText(limits.maxConfigurationBytes)}; a chain at most ${limits.maxNodes} nodes and ${limits.maxMappings} mappings; a sound at most ${limits.maxValues} values.`,
   ];
 }
@@ -472,8 +483,8 @@ export function limitsLines(limits) {
 export function chainCostRows(costs, effects, limits) {
   return costs.map((c, i) => {
     const e = effects.find((x) => x.index === i);
-    const level = cpuLevel(c.maxCost, limits) === 'refuse' || cpuLevel(c.defaultCost, limits) === 'refuse' ? 'refuse'
-      : cpuLevel(c.maxCost, limits) === 'warn' || cpuLevel(c.defaultCost, limits) === 'warn' ? 'warn' : 'ok';
+    const measured = cpuLevel(largerCost(c), limits);
+    const level = measured === 'unmeasured' ? 'ok' : measured;
     return {
       name: e ? (e.name || e.key) : `Effect ${i + 1}`,
       defaultCost: perMille(c.defaultCost),

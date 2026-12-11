@@ -4,13 +4,13 @@
 
 /**
  * Constants of the DaisyFX control protocol (docs/protocol.md in DaisyFX),
- * all in one place. The app speaks protocol version 11, and only that version:
+ * all in one place. The app speaks protocol version 12, and only that version:
  * until DaisyFX v1.0.0 the app does not support older protocols (roadmap,
  * "Decisions so far").
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 11;
+export const APP_PROTOCOL_VERSION = 12;
 
 /** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
 export const MsgType = Object.freeze({
@@ -28,6 +28,7 @@ export const MsgType = Object.freeze({
   GET_LIMITS: 0x17,
   GET_COSTS: 0x18,
   GET_SETTINGS: 0x19,
+  DESCRIBE_TYPE: 0x1a,
   SET_PARAMETER: 0x20,
   SELECT_EFFECT: 0x21,
   SET_BYPASS: 0x22,
@@ -52,6 +53,7 @@ export const MsgType = Object.freeze({
   LIMITS: 0x98,
   COSTS: 0x99,
   SETTINGS: 0x9a,
+  TYPE_DESCRIPTION: 0x9b,
   ERROR: 0xff,
 });
 
@@ -87,6 +89,7 @@ export const REPLY_TYPES = Object.freeze({
   [MsgType.GET_LIMITS]: [MsgType.LIMITS],
   [MsgType.GET_COSTS]: [MsgType.COSTS],
   [MsgType.GET_SETTINGS]: [MsgType.SETTINGS],
+  [MsgType.DESCRIBE_TYPE]: [MsgType.TYPE_DESCRIPTION],
   [MsgType.SET_PARAMETER]: [MsgType.VALUES_CHANGED],
   [MsgType.SELECT_EFFECT]: [MsgType.STATE],
   [MsgType.SET_BYPASS]: [MsgType.STATE],

@@ -6,13 +6,13 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- DaisyFX v0.5.0 (protocol version 11) on the pedal, stereo build first; repeat the marked steps on an amp build.
+- DaisyFX at fb1d6d0 or later (protocol version 12) on the pedal, stereo build first; repeat the marked steps on an amp build. DaisyFX v0.5.0 is protocol version 11, which this app no longer supports: it connects, but offers only the firmware details, the log and firmware update. There is no release with version 12 yet, so build and flash it from DaisyFX's `main`; DaisyFX v0.6.0 is planned once phase 7 is done.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
 ## 1. Connecting
 
-1. Click Connect and choose the pedal's port. Sends `HELLO`, then `SET_LOG_LEVEL`, then reads the effect list, the current effect, the sounds, the settings, the configuration's first page, `LIMITS` and `COSTS`. Look for: Connected, the firmware details, protocol version 11, and every section filled in, with no warnings in the log from the app.
+1. Click Connect and choose the pedal's port. Sends `HELLO`, then `SET_LOG_LEVEL`, then reads the effect list, the current effect, the sounds, the settings, the configuration's first page, `LIMITS` and `COSTS`. Look for: Connected, the firmware details, protocol version 12, and every section filled in, with no warnings in the log from the app.
 2. Unplug the USB cable, then plug it back in. Look for: "The pedal was disconnected", then reconnecting by itself within about 10 s.
 
 ## 2. Sounds

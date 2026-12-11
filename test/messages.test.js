@@ -8,7 +8,7 @@ import { MsgType, ParamKind } from '../src/link/protocol.js';
 import { DecodeError } from '../src/link/bytes.js';
 
 // Payloads below are written out by hand from the tables in the protocol
-// document (DaisyFX docs/protocol.md, version 11), field by field, not
+// document (DaisyFX docs/protocol.md, version 12), field by field, not
 // produced by the encoder under test.
 const str = (s) => [s.length, ...new TextEncoder().encode(s)];
 const u16 = (v) => [v & 0xff, v >> 8];
@@ -35,6 +35,7 @@ test('request payloads match the document', () => {
     [{ type: MsgType.GET_STATE }, []],
     [{ type: MsgType.LIST_EFFECTS, start: 5 }, [5]],
     [{ type: MsgType.DESCRIBE_EFFECT, effectIndex: 2, start: 300 }, [2, 0x2c, 0x01]],
+    [{ type: MsgType.DESCRIBE_TYPE, start: 260, key: 'reverb' }, [0x04, 0x01, 6, ...new TextEncoder().encode('reverb')]],
     [{ type: MsgType.GET_VALUES, effectIndex: 1, start: 0 }, [1, 0, 0]],
     [{ type: MsgType.GET_CHAIN, effectIndex: 4, start: 504 }, [4, 0xf8, 0x01]],
     [{ type: MsgType.GET_SOUNDS, start: 1000 }, [0xe8, 0x03]],
@@ -160,6 +161,23 @@ test('EFFECT_DESCRIPTION records carry their length', () => {
   assert.equal(time.modeToggle, 5);
   assert.equal(time.options, undefined);
   // And the encoder gives back the same bytes.
+  assert.deepEqual(encodePedalMessage(m), payload);
+});
+
+test('TYPE_DESCRIPTION: the key, then paging and records as EFFECT_DESCRIPTION', () => {
+  const payload = bytes(
+    str('demo'), u16(2), u16(0), [2],
+    record(1, [0, 255, 0], u16(3), str('demo'), str('Demo')),
+    record(2, [0, 1, ParamKind.VALUE, 0, 0, 1, 0, 1], F0, F1, F05, F05, F1, str('Mix'), str('K1 Mix')),
+  );
+  const m = decodePedalMessage(MsgType.TYPE_DESCRIPTION, payload);
+  assert.equal(m.key, 'demo');
+  assert.equal(m.total, 2);
+  assert.equal(m.start, 0);
+  assert.equal(m.count, 2);
+  assert.equal(m.records[0].schemaVersion, 3);
+  assert.equal(m.records[1].value, 0.5);
+  assert.equal(m.records[1].defaultValue, 0.5);
   assert.deepEqual(encodePedalMessage(m), payload);
 });
 

@@ -330,6 +330,10 @@ const requestCodecs = {
     decode: (r) => ({ table: r.u8('table'), start: r.u8('start') }),
   },
   [MsgType.GET_SETTINGS]: oneU8('start'),
+  [MsgType.DESCRIBE_TYPE]: {
+    encode: (w, m) => { w.u16(m.start, 'start').str8(m.key, 'type key'); },
+    decode: (r) => ({ start: r.u16('start'), key: r.str8('type key') }),
+  },
   [MsgType.SET_PARAMETER]: {
     encode: (w, m) => {
       w.u8(m.effectIndex, 'effect index').u8(m.node, 'node').u8(m.id, 'parameter ID').f32(m.value, 'value');
@@ -463,6 +467,19 @@ const pedalCodecs = {
       const start = r.u16('start');
       const count = r.u8('count');
       return { effectIndex, total, start, count, records: readDescriptionRecords(r, count) };
+    },
+  },
+  [MsgType.TYPE_DESCRIPTION]: {
+    encode: (w, m) => {
+      w.str8(m.key, 'type key').u16(m.total, 'total').u16(m.start, 'start').u8(m.records.length, 'count');
+      for (const rec of m.records) writeDescriptionRecord(w, rec);
+    },
+    decode: (r) => {
+      const key = r.str8('type key');
+      const total = r.u16('total');
+      const start = r.u16('start');
+      const count = r.u8('count');
+      return { key, total, start, count, records: readDescriptionRecords(r, count) };
     },
   },
   [MsgType.VALUES]: {

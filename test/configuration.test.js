@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Connection } from '../src/model/connection.js';
 import { PedalSession } from '../src/model/session.js';
 import {
-  ConfigurationStore, bytesText, chainCostRows, checkConfigurationFile, configurationFileName, cpuLevel,
+  ConfigurationStore, bytesText, largerCost, chainCostRows, checkConfigurationFile, configurationFileName, cpuLevel,
   explainUploadError, limitsLines, perMille, sourceText, typeCostRows,
 } from '../src/model/configuration.js';
 import { PedalError } from '../src/link/client.js';
@@ -86,9 +86,9 @@ test('CPU estimates warn but do not stop the upload', () => {
   const pedal = { limits: { ...DEMO_LIMITS }, types };
   const warm = checkConfigurationFile(cfgBytes({ chains: [{ kind: 'chain', key: 'warm', chain: chainOf('warm', ['heavy', 'demo_delay', 'demo_delay', 'demo_delay', 'demo_delay']) }] }), pedal);
   assert.deepEqual(warm.problems, []);
-  assert.match(warm.warnings[0], /warm may need about 70% .*the pedal warns at 70%. This is an estimate/);
+  assert.match(warm.warnings[0], /warm may need about 70% of the processor; the pedal warns at 70%. This is an estimate/);
   const none = checkConfigurationFile(cfgBytes({ chains: [{ kind: 'chain', key: 'warm', chain: chainOf('warm', ['heavy', 'heavy']) }] }), pedal);
-  assert.match(none.warnings[0], /92% .*leaves out a chain at 85%. This is an estimate/);
+  assert.match(none.warnings[0], /92% of the processor; the pedal leaves out a chain at 85%. This is an estimate from its effect types/);
 });
 
 test('limits and costs text', () => {
@@ -100,7 +100,7 @@ test('limits and costs text', () => {
   assert.equal(cpuLevel(850, DEMO_LIMITS), 'refuse');
   const lines = limitsLines(DEMO_LIMITS);
   assert.match(lines[0], /Heap free: 176 KB, of which 144 KB is above the 32 KB/);
-  assert.match(lines[1], /warns about a chain at 70% of an audio block \(1000 µs\) and leaves one out at 85%/);
+  assert.match(lines[1], /larger of a chain's two figures with its levels: it warns about a chain at 70% of an audio block \(1000 µs\) and leaves one out at 85%/);
   const rows = chainCostRows(
     [{ heap: 1, external: 0, defaultCost: 100, maxCost: 200 }, { heap: 1, external: 0, defaultCost: 600, maxCost: 860 }],
     [{ index: 0, key: 'demo_delay', name: 'Demo Delay' }], DEMO_LIMITS,
@@ -205,4 +205,11 @@ test('no upload in the tuner', async () => {
   assert.equal(await store.upload(cfgBytes(), 'x'), false);
   assert.equal(fake.stored.current ?? null, null);
   await conn.disconnect();
+});
+
+test('the pedal compares the larger of a chain’s two figures', () => {
+  assert.equal(largerCost({ defaultCost: 700, maxCost: 600 }), 700);
+  assert.equal(largerCost({ defaultCost: 100, maxCost: 0xffff }), 0xffff);
+  const rows = chainCostRows([{ heap: 0, external: 0, defaultCost: 720, maxCost: 650 }], [], DEMO_LIMITS);
+  assert.equal(rows[0].level, 'warn', 'at defaults over the level, at maximum under it');
 });

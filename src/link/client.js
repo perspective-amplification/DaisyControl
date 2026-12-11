@@ -305,6 +305,14 @@ export class PedalClient {
     return this.request({ type: MsgType.DESCRIBE_EFFECT, effectIndex, start });
   }
 
+  /**
+   * One page of an effect type's description, by type key (protocol version 12).
+   * @param {string} key @param {number} start First record wanted
+   */
+  describeTypePage(key, start) {
+    return this.request({ type: MsgType.DESCRIBE_TYPE, key, start });
+  }
+
   /** @param {number} effectIndex @param {number} start */
   getValuesPage(effectIndex, start) {
     return this.request({ type: MsgType.GET_VALUES, effectIndex, start });

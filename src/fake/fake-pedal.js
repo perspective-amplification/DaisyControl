@@ -9,7 +9,7 @@ import {
 } from '../link/messages.js';
 import {
   APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode,
-  LogLevel, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
+  LogLevel, MAX_KEY_LENGTH, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
   ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
 import {
@@ -32,7 +32,7 @@ import {
 
 /**
  * A pedal that lives in memory, implementing the pedal side of the protocol
- * document (version 11) over a transport (normally the pedal end of
+ * document (version 12) over a transport (normally the pedal end of
  * createMemoryPair). It is used by the tests and by the app's demo mode. It
  * follows the document, not the DaisyFX firmware; where the document leaves
  * something open, the choice made here is noted in a comment.
@@ -763,6 +763,10 @@ export class FakePedal {
         this.getCosts(seq, req.table, req.start);
         return;
 
+      case MsgType.DESCRIBE_TYPE:
+        this.describeType(seq, req.key, req.start);
+        return;
+
       case MsgType.GET_SETTINGS:
         this.settingsPage(seq, req.start);
         return;
@@ -885,6 +889,21 @@ export class FakePedal {
     this.reply(seq, MsgType.EFFECT_DESCRIPTION, {
       effectIndex: index, total: records.length, start, records: rest.slice(0, n),
     });
+  }
+
+  /**
+   * An effect type's description by key (protocol version 12): one instance
+   * at its defaults, built here only to describe it (the real pedal keeps
+   * records captured at startup, and claims no buffer).
+   * @param {number} seq @param {string} key @param {number} start
+   */
+  describeType(seq, key, start) {
+    if (key.length < 1 || key.length > MAX_KEY_LENGTH || !Object.hasOwn(this.types, key)) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const records = new EffectInstance(this.types, { kind: 'effect', key }).descriptionRecords();
+    if (start > records.length) throw refuse(ErrorCode.BAD_PAYLOAD);
+    const rest = records.slice(start);
+    const n = this.fit(rest.map((r) => encodeDescriptionRecord(r).length), this.maxPayload - 6 - utf8Length(key));
+    this.reply(seq, MsgType.TYPE_DESCRIPTION, { key, total: records.length, start, records: rest.slice(0, n) });
   }
 
   /** @param {number} seq @param {number} index @param {number} start */
