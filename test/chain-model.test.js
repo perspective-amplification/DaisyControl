@@ -341,7 +341,7 @@ test('a knob the pedal does not have is a problem; a shared knob is a warning', 
   const c = chain();
   c.controls[0].knob = { index: 5 };
   c.controls[1].knob = { index: 6 };
-  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 };
+  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
   assert.deepEqual(chainProblems(c, { panel }).map((p) => [p.text, p.control]),
     [['Chain “pd”: Mode: it is on K7, but the pedal has 6 knobs (K1 to K6)', 1]]);
   assert.deepEqual(chainProblems(c).map((p) => p.text), [], 'with no pedal, any knob');
@@ -353,4 +353,13 @@ test('a knob the pedal does not have is a problem; a shared knob is a warning', 
   ]);
   c.controls[2].knob = { index: 0 };
   assert.match(sharedKnobWarnings(c)[0], /Mix and Mode are both on K6\./);
+});
+
+test('a display row the pedal does not show is a problem', () => {
+  const c = chain();
+  c.controls[0].row = 8;
+  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
+  assert.deepEqual(chainProblems(c, { panel }).map((p) => p.text), ['Chain “pd”: Mix: it is on display row 9, but the pedal shows 8 rows of parameters']);
+  c.controls[0].row = 7;
+  assert.deepEqual(chainProblems(c, { panel }), []);
 });

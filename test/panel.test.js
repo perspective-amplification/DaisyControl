@@ -11,7 +11,7 @@ test('people see controls from 1; the protocol counts from 0', () => {
 });
 
 test('INFO’s counts are checked before use', () => {
-  const ok = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 };
+  const ok = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
   assert.deepEqual(panelFrom(ok), ok);
   assert.equal(panelFrom({ ...ok, knobs: 200 }), null);
   assert.equal(panelFrom({ ...ok, displayRows: 1.5 }), null);

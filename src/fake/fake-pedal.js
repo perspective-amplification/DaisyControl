@@ -155,7 +155,9 @@ export class EffectInstance {
       c.nodes.forEach((n, i) => {
         if (i === 0) {
           if (n.kind === ChainNodeKind.EFFECT) throw new Error('node 0 of a chain must be a block');
-          const params = c.controls.map((ctl) => controlParam(ctl, ctl.displayRow === NEXT_FREE_ROW ? nextRow++ : ctl.displayRow));
+          // The next free row, or hidden when the display's rows are used up (version 13).
+          const auto = () => (nextRow < DEMO_PANEL.displayRows ? nextRow++ : NONE_U8);
+          const params = c.controls.map((ctl) => controlParam(ctl, ctl.displayRow === NEXT_FREE_ROW ? auto() : ctl.displayRow));
           this.nodes.push({
             node: 0, parent: NONE_U8, routing: n.kind, schemaVersion: c.schemaVersion, key: c.key, name: c.name, params,
           });
@@ -342,7 +344,7 @@ export class EffectInstance {
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
  * @property {string} [firmwareVersion] Default 'v0.0.0-fake'
- * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 9 rows)
+ * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 8 rows)
  * @property {Readonly<Record<string, FakeEffectType>>} [types] Primitive effect types
  * @property {Configuration} [configuration] The built-in configuration
  * @property {Sound[]} [sounds] A stored sound list; default none, so the configuration's sounds are used
@@ -400,6 +402,12 @@ export class FakePedal {
     this.mode = Mode.PLAYING;
     this.bypassed = false;
     this.metronome = false;
+    /** The display row E1 has selected, while playing (version 13). */
+    this.selectedRow = 0;
+    /** Whether E2 is editing the selected row. */
+    this.editing = false;
+    /** Knob indices waiting to be picked up. @type {Set<number>} */
+    this.armed = new Set();
     this.expressionVolume = false;
     this.soundMenuOpen = false;
 
@@ -661,6 +669,11 @@ export class FakePedal {
     }
     inst.update();
     this.appliedValues = inst.snapshot();
+    // Selecting a sound re-arms every knob with a parameter, and the
+    // selection goes to the first row; editing ends.
+    this.armed = new Set(this.knobParams(inst).map((p) => p.control));
+    this.selectedRow = this.rows(inst)[0] ?? NONE_U8;
+    this.editing = false;
     if (effect === this.effectIndex) return; // same chain: VALUES_CHANGED follows from tick()
     this.switchEffect(effect);
   }
@@ -680,9 +693,27 @@ export class FakePedal {
     if (this.metronome) flags |= StateFlag.METRONOME;
     if (this.expressionVolume) flags |= StateFlag.EXPRESSION_VOLUME;
     if (this.edited()) flags |= StateFlag.EDITED;
+    if (this.editing && this.selectionShown()) flags |= StateFlag.EDITING;
     return {
       mode: this.mode, effectIndex: this.effectIndex, soundIndex: this.soundIndex, flags, soundCount: this.sounds.length,
+      selectedRow: this.selectionShown() ? this.selectedRow : NONE_U8,
+      pickup: [...this.armed].reduce((bits, k) => bits | (1 << k), 0),
     };
+  }
+
+  /** Whether the display shows a selection: playing a valid sound, menu closed. */
+  selectionShown() {
+    return this.mode === Mode.PLAYING && !this.soundMenuOpen && !!this.current();
+  }
+
+  /** Node 0's parameters on a knob. @param {EffectInstance} inst */
+  knobParams(inst) {
+    return inst.nodes[0].params.filter((p) => p.binding === Binding.KNOB && p.control !== NONE_U8);
+  }
+
+  /** Node 0's display rows in use, in order. @param {EffectInstance} inst */
+  rows(inst) {
+    return inst.nodes[0].params.map((p) => p.displayRow).filter((r) => r !== NONE_U8).sort((a, b) => a - b);
   }
 
   /** Sends STATE as a reply; notifications then need not repeat it. @param {number} seq */
@@ -939,6 +970,9 @@ export class FakePedal {
     if (inst.isDerived(req.node, req.id)) throw refuse(ErrorCode.NOT_SUPPORTED);
     const applied = inst.set(req.node, req.id, req.value);
     inst.update();
+    // A knob whose parameter the app set waits to be picked up again.
+    const p = inst.param(req.node, req.id);
+    if (req.node === 0 && p?.binding === Binding.KNOB && p.control !== NONE_U8) this.armed.add(p.control);
     // No notification for this parameter: the reply carries it.
     if (this.lastValues && this.lastValuesEffect === this.effectIndex) this.lastValues.set(keyOf(req.node, req.id), applied);
     this.reply(seq, MsgType.VALUES_CHANGED, {
@@ -1143,6 +1177,9 @@ export class FakePedal {
         if (c.binding === Binding.NONE ? c.control !== NONE_U8 : c.binding !== Binding.KNOB || c.control >= this.panel.knobs) {
           return `chain ${e.key}, control ${c.id}: binding ${c.binding}, control ${c.control} is not a knob this pedal has, or none`;
         }
+        if (c.displayRow < NEXT_FREE_ROW && c.displayRow >= this.panel.displayRows) {
+          return `chain ${e.key}, control ${c.id}: display row ${c.displayRow} is not one of this pedal's ${this.panel.displayRows}`;
+        }
       }
     }
     const keys = new Set(cfg.chains.map((c) => c.key));
@@ -1179,7 +1216,7 @@ export class FakePedal {
     const s = this.stateFields();
     const l = this.lastState;
     if (!l || l.mode !== s.mode || l.effectIndex !== s.effectIndex || l.soundIndex !== s.soundIndex
-      || l.flags !== s.flags || l.soundCount !== s.soundCount) {
+      || l.flags !== s.flags || l.soundCount !== s.soundCount || l.selectedRow !== s.selectedRow || l.pickup !== s.pickup) {
       this.send(MsgType.STATE, 0, s);
       this.lastState = s;
     }
@@ -1232,7 +1269,27 @@ export class FakePedal {
     if (!ps.length) throw new Error(`no parameter on knob ${control}`);
     const applied = ps.map((p) => inst.set(0, p.id, value));
     inst.update();
+    this.armed.delete(control); // picked up: the fake has no pickup to wait for
     return applied[0];
+  }
+
+  /**
+   * Turns E1: moves the selection to the next or previous display row,
+   * stopping at the ends. Does nothing while editing, as on the pedal.
+   * @param {number} step 1 or -1
+   */
+  turnE1(step) {
+    const inst = this.current();
+    if (!inst || !this.selectionShown() || this.editing) return;
+    const rows = this.rows(inst);
+    const at = rows.indexOf(this.selectedRow);
+    const next = rows[Math.max(0, Math.min(rows.length - 1, at + step))];
+    if (next !== undefined) this.selectedRow = next;
+  }
+
+  /** Presses E1: starts or ends editing the selected row. */
+  pushE1() {
+    if (this.selectionShown() && this.selectedRow !== NONE_U8) this.editing = !this.editing;
   }
 
   /**

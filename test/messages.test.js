@@ -95,9 +95,9 @@ test('INFO, with extra fields at the end ignored', () => {
 });
 
 test('INFO from version 13 gives the panel, and encodes back to the same bytes', () => {
-  const payload = bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 9], [0xcc]);
+  const payload = bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 8], [0xcc]);
   const m = decodePedalMessage(MsgType.INFO, payload);
-  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 });
   const again = decodePedalMessage(MsgType.INFO, encodePedalMessage(m));
   assert.deepEqual(again.panel, m.panel);
 });
@@ -116,6 +116,12 @@ test('LOG, STATE and ERROR', () => {
   assert.equal(state.expressionVolume, true);
   assert.equal(state.edited, true);
   assert.equal(state.soundCount, 24);
+  assert.deepEqual([state.editing, state.selectedRow, state.pickup], [false, null, null], 'before version 13');
+
+  // Version 13: E2 editing (bit 5), the selected row and the knobs waiting for pickup.
+  const v13 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0b100000, 24, 3, 0b100101, 0xee]));
+  assert.deepEqual([v13.editing, v13.selectedRow, v13.pickup], [true, 3, 0b100101]);
+  assert.deepEqual(encodePedalMessage(v13), bytes([0, 2, 7, 0b100000, 24, 3, 0b100101]));
 
   const err = decodePedalMessage(MsgType.ERROR, bytes([6, 0x20]));
   assert.equal(err.code, 6);

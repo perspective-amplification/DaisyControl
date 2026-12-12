@@ -503,7 +503,7 @@ test('fault injection: dropped and corrupted replies', async () => {
 test('INFO gives the panel, and a knob moves every control on it', async () => {
   const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
   const info = await client.hello();
-  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 });
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
   const controls = entry.chain.controls.map((c) => (c.id === 2 ? { ...c, binding: 1, control: 0 } : c)); // Depth on K1 with Mix
@@ -514,4 +514,42 @@ test('INFO gives the panel, and a knob moves every control on it', async () => {
   await again.selectSound(fake.sounds.findIndex((s) => s.chain === entry.key));
   fake.turnKnob(0, 0.75);
   assert.deepEqual([1, 2].map((id) => fake.current().get(0, id)), [0.75, 0.75]);
+});
+
+test('STATE: the selected row, E2 editing and the knobs waiting for pickup', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  await client.selectSound(0); // demo_delay: Mix on K1, Feedback on K2, rows 0 to 4
+  let s = await client.getState();
+  assert.deepEqual([s.selectedRow, s.editing, s.pickup], [0, false, 0b11], 'a sound re-arms its knobs');
+  const notes = collect(client, 'notification');
+  await client.subscribe(true);
+  fake.tick();
+  notes.length = 0;
+
+  fake.turnKnob(0, 0.5);
+  fake.turnE1(1);
+  fake.pushE1();
+  fake.tick();
+  await settle();
+  s = notes.filter((n) => n.name === 'STATE').at(-1);
+  assert.deepEqual([s.selectedRow, s.editing, s.pickup], [1, true, 0b10], 'K1 picked up; row 2 selected and being edited');
+
+  await client.setParameter(s.effectIndex, 0, 1, 0.2); // Mix, on K1
+  s = await client.getState();
+  assert.equal(s.pickup, 0b11, 'the app set K1’s parameter, so K1 waits again');
+
+  fake.setSoundMenuOpen(true);
+  s = await client.getState();
+  assert.deepEqual([s.selectedRow, s.editing], [255, false], 'no selection with the sound menu open');
+});
+
+test('a chain control on a display row the pedal does not show is refused', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  const { configuration } = await getConfiguration(client);
+  const entry = configuration.chains[2];
+  const controls = entry.chain.controls.map((c, i) => (i ? c : { ...c, displayRow: 8 }));
+  await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] })), ErrorCode.BAD_PAYLOAD);
+  assert.equal(fake.stored.current, null);
 });

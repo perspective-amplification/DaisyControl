@@ -234,6 +234,7 @@ function stateFlags(flags) {
     metronome: (flags & StateFlag.METRONOME) !== 0,
     expressionVolume: (flags & StateFlag.EXPRESSION_VOLUME) !== 0,
     edited: (flags & StateFlag.EDITED) !== 0,
+    editing: (flags & StateFlag.EDITING) !== 0,
   };
 }
 
@@ -427,6 +428,7 @@ const pedalCodecs = {
     encode: (w, m) => {
       w.u8(m.mode, 'mode').u8(m.effectIndex, 'effect index').u8(m.soundIndex, 'sound index').u8(m.flags, 'flags')
         .u8(m.soundCount, 'sound count');
+      if (m.selectedRow !== undefined && m.selectedRow !== null) w.u8(m.selectedRow, 'selected row').u8(m.pickup, 'pickup');
     },
     decode: (r) => {
       const mode = r.u8('mode');
@@ -434,7 +436,12 @@ const pedalCodecs = {
       const soundIndex = r.u8('sound index');
       const flags = r.u8('flags');
       const soundCount = r.u8('sound count');
-      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount };
+      // From protocol version 13: the row E1 has selected (255 for none) and
+      // the knobs waiting to be picked up, a bit each. Later fields are ignored.
+      const more = r.remaining >= 2;
+      const selectedRow = more ? r.u8('selected row') : null;
+      const pickup = more ? r.u8('pickup') : null;
+      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount, selectedRow, pickup };
     },
   },
   [MsgType.EFFECT_LIST]: {

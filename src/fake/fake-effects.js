@@ -93,9 +93,10 @@ const tremolo = {
 /** Every primitive fake effect type, by key, in key order. @type {Readonly<Record<string, FakeEffectType>>} */
 /**
  * The fake pedal's panel, as DaisyFX's INFO gives it (docs/protocol.md,
- * version 13): 6 knobs, 2 encoders, 4 footswitches and 9 display rows.
+ * version 13): 6 knobs, 2 encoders, 4 footswitches and 8 display rows (those
+ * above the status line).
  */
-export const DEMO_PANEL = Object.freeze({ knobs: 6, encoders: 2, footswitches: 4, displayRows: 9 });
+export const DEMO_PANEL = Object.freeze({ knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 });
 
 export const DEMO_TYPES = Object.freeze({
   demo_delay: delay,

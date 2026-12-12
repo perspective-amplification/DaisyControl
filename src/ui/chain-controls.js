@@ -372,7 +372,7 @@ export class ControlsPart {
       }, v === 'row' ? 'Shown on row 1.' : v === 'hidden' ? 'Not shown on the display.' : 'Shown on the next free row.')),
     );
     if (rowValue === 'row') {
-      rowFields.append(this.number('Row (1 is the top)', 'rownum', c.row + 1, { min: 1, max: 254, step: 1 }, (v, x) => { x.row = v - 1; }, (v) => `Shown on row ${v}.`));
+      rowFields.append(this.number('Row (1 is the top)', 'rownum', c.row + 1, { min: 1, max: this.editor.host.session.panel?.displayRows ?? 254, step: 1 }, (v, x) => { x.row = v - 1; }, (v) => `Shown on row ${v}.`));
     }
     const scaled = 'scale' in c;
     const scaleRow = fields(this.check('Show the value scaled', 'scaled', scaled, (v) => this.change((x) => { if (v) x.scale = 1; else delete x.scale; }, v ? 'The display shows the value × the scale.' : 'The display shows the value as it is.')));

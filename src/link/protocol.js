@@ -145,6 +145,8 @@ export const StateFlag = Object.freeze({
   METRONOME: 1 << 2,
   EXPRESSION_VOLUME: 1 << 3,
   EDITED: 1 << 4,
+  /** Version 13: E2 is editing the selected row. */
+  EDITING: 1 << 5,
 });
 
 /** EFFECT_LIST entry flags bits. */
