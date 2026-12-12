@@ -3,7 +3,7 @@
 // @ts-check
 
 import {
-  cannotControl, controlFromParam, displayList, knobUse, putOnKnob, recalledPanel, setDisplayOrder,
+  cannotControl, controlFromParam, displayList, knobUse, putOnKnob, recalledPanel, setDisplayOrder, suggestControls,
 } from '../model/chain-panel.js';
 import { nodeKind } from '../model/chain-model.js';
 import { knobLabel } from '../model/panel.js';
@@ -41,8 +41,17 @@ export class PanelPart {
     this.root = make('div', undefined, 'chain-part chain-panel');
     this.root.append(make('h4', 'On the pedal'));
     this.source = make('p', '', 'hint');
+    this.suggest = button('Suggest controls', () => this.suggestControls());
+    this.suggest.dataset.focus = 'suggest';
+    this.suggestHint = make('p', '', 'hint');
+    this.suggestHint.id = 'suggest-hint';
+    this.suggest.setAttribute('aria-describedby', this.suggestHint.id);
+    const suggestRow = make('div', undefined, 'buttons');
+    suggestRow.append(this.suggest);
+    this.suggestBox = make('div');
+    this.suggestBox.append(suggestRow, this.suggestHint);
     this.body = make('div');
-    this.root.append(this.source, this.body);
+    this.root.append(this.source, this.suggestBox, this.body);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
@@ -67,6 +76,7 @@ export class PanelPart {
   render() {
     const found = this.panel();
     this.root.hidden = false;
+    this.suggestBox.hidden = !found;
     if (!found) {
       this.source.textContent = 'Connect a pedal once to see its knobs and display here; the editor then remembers them on this device. Until then, put controls on knobs in each control’s form below.';
       this.body.replaceChildren();
@@ -76,6 +86,11 @@ export class PanelPart {
     this.source.textContent = live
       ? `This pedal: ${panel.knobs} knobs and ${panel.displayRows} display rows. Drag a control or an effect’s parameter (by its handle ⠿) onto a knob, or drag the display’s rows into order; the menus and buttons do the same. Esc cancels a drag.`
       : `No pedal is connected, so this shows the last pedal seen on this device: ${panel.knobs} knobs and ${panel.displayRows} display rows.`;
+    const roles = panel.roleKnobs.filter((k) => k !== 255).length;
+    this.suggest.disabled = !roles;
+    this.suggestHint.textContent = roles
+      ? `Puts each macro role’s control on the knob the pedal gives that role (${this.roleText(panel)}), and moves any other control off that knob. A control with no role takes one from what it maps to if no control has it. Undo reverses it.`
+      : 'Not available: the pedal does not say which knob goes with each macro role (it needs protocol version 14).';
     const face = make('div', undefined, 'panel-editor');
     face.append(this.knobs(panel), this.display(panel));
     this.body.replaceChildren(face, this.params(panel));
@@ -83,6 +98,26 @@ export class PanelPart {
       /** @type {HTMLElement | null} */ (this.root.querySelector(`[data-focus="${CSS.escape(this.focusNext)}"]`))?.focus();
       this.focusNext = null;
     }
+  }
+
+  /** "Mix K1, Depth K2, …" @param {Panel} panel */
+  roleText(panel) {
+    const names = ['Mix', 'Depth', 'Rate', 'Feedback', 'Subdivision'];
+    return panel.roleKnobs.slice(0, names.length).map((k, i) => (k === 255 ? `${names[i]} no knob` : `${names[i]} ${knobLabel(k)}`)).join(', ');
+  }
+
+  suggestControls() {
+    const found = this.panel();
+    if (!found) return;
+    const types = this.editor.host.catalogue.types;
+    const trial = suggestControls(this.chain, found.panel, types);
+    this.focusNext = 'suggest';
+    if (!trial.changed) {
+      this.editor.host.say(`Nothing to change. ${trial.lines.join(' ')}`);
+      this.editor.render();
+      return;
+    }
+    this.editor.edit((ch) => suggestControls(ch, found.panel, types).chain, `Suggested controls. ${trial.lines.join(' ')}`);
   }
 
   // ------------------------------------------------------------ knobs

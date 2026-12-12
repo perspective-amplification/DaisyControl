@@ -10,7 +10,7 @@
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 13;
+export const APP_PROTOCOL_VERSION = 14;
 
 /** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
 export const MsgType = Object.freeze({

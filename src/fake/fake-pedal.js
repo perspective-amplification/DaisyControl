@@ -344,7 +344,7 @@ export class EffectInstance {
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
  * @property {string} [firmwareVersion] Default 'v0.0.0-fake'
- * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 8 rows)
+ * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 8 rows, roles on K1 to K5)
  * @property {Readonly<Record<string, FakeEffectType>>} [types] Primitive effect types
  * @property {Configuration} [configuration] The built-in configuration
  * @property {Sound[]} [sounds] A stored sound list; default none, so the configuration's sounds are used
@@ -367,7 +367,7 @@ export class FakePedal {
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
     this.firmwareName = options.firmwareName ?? 'FakePedal';
     this.firmwareVersion = options.firmwareVersion ?? 'v0.0.0-fake';
-    this.panel = options.panel ?? { ...DEMO_PANEL };
+    this.panel = options.panel ?? { ...DEMO_PANEL, roleKnobs: [...DEMO_PANEL.roleKnobs] };
     this.types = options.types ?? DEMO_TYPES;
     this.builtIn = options.configuration ?? DEMO_CONFIGURATION;
     this.maxItemsPerPage = Math.min(255, options.maxItemsPerPage ?? 255);
@@ -739,7 +739,8 @@ export class FakePedal {
           protocolVersion: this.protocolVersion, platform: this.platform, bootloader: this.bootloader,
           maxPayload: this.maxPayload, firmwareName: this.firmwareName, firmwareVersion: this.firmwareVersion,
           // Version 13's counts; the fake leaves them out when told to speak an older version.
-          panel: this.protocolVersion >= 13 ? this.panel : null,
+          panel: this.protocolVersion >= 14 ? this.panel
+            : this.protocolVersion >= 13 ? { ...this.panel, roleKnobs: undefined } : null,
         });
         this.flushLogs();
         return;

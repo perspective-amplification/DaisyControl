@@ -227,6 +227,22 @@ function readDescriptionRecords(r, count) {
 }
 
 /** @param {number} flags */
+/**
+ * INFO's panel: the counts (version 13), then the knob for each macro role
+ * (version 14), from role 1, 255 for none. A pedal before version 14 has no
+ * role knobs (null). The count must fit the payload.
+ * @param {ByteReader} r
+ */
+function decodePanel(r) {
+  const panel = { knobs: r.u8('knobs'), encoders: r.u8('encoders'), footswitches: r.u8('footswitches'), displayRows: r.u8('display rows') };
+  if (!r.remaining) return { ...panel, roleKnobs: null };
+  const count = r.u8('role count');
+  /** @type {number[]} */
+  const roleKnobs = [];
+  for (let i = 0; i < count; i++) roleKnobs.push(r.u8('role knob'));
+  return { ...panel, roleKnobs };
+}
+
 function stateFlags(flags) {
   return {
     bypassed: (flags & StateFlag.BYPASSED) !== 0,
@@ -401,6 +417,10 @@ const pedalCodecs = {
       if (m.panel) {
         w.u8(m.panel.knobs, 'knobs').u8(m.panel.encoders, 'encoders').u8(m.panel.footswitches, 'footswitches')
           .u8(m.panel.displayRows, 'display rows');
+        if (m.panel.roleKnobs) {
+          w.u8(m.panel.roleKnobs.length, 'role count');
+          for (const k of m.panel.roleKnobs) w.u8(k, 'role knob');
+        }
       }
     },
     decode: (r) => ({
@@ -412,9 +432,7 @@ const pedalCodecs = {
       firmwareVersion: r.str8('firmware version'),
       // From protocol version 13; a pedal on an older version leaves them out,
       // and any later fields are ignored.
-      panel: r.remaining >= 4
-        ? { knobs: r.u8('knobs'), encoders: r.u8('encoders'), footswitches: r.u8('footswitches'), displayRows: r.u8('display rows') }
-        : null,
+      panel: r.remaining >= 4 ? decodePanel(r) : null,
     }),
   },
   [MsgType.PONG]: requestCodecs[MsgType.PING],

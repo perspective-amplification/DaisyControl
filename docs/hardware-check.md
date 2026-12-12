@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app and the firmware must speak the same protocol version. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX v0.6.0 or later (protocol version 13), from the app's firmware update. Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
+- The app and the firmware must speak the same protocol version. The app in this repository now speaks version 14 (phase 8d), which DaisyFX 9df7128 (after v0.6.0) speaks; sections 8 and 9 were run with version 13 (DaisyFX v0.6.0 and the app at 9a5d8f2), and need a version 14 firmware to be run again. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX v0.6.0 or later (protocol version 13), from the app's firmware update. Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
@@ -92,6 +92,18 @@ Back up the sounds (2.3) and the configuration (5.1) first: step 5 replaces the 
 5. Upload to pedal (**changes the pedal**). Sends `PUT_CONFIGURATION` after the confirmation; the pedal restarts. Play a sound on the chain. Look for, on the pedal: the knobs moving the controls the editor put on them (both controls on the shared knob, each taking over when the knob reaches its value); the display's rows in the editor's order; the new control's knob moving its parameter across the parameter's whole range. "The pedal" in the Effect section should show the same.
 6. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
 
+## 10. Protocol version 14 and Suggest controls (phase 8d)
+
+Flash a DaisyFX build with protocol version 14 first (DaisyFX 9df7128 or later, after v0.6.0). Back up the sounds (2.3) and the configuration (5.1): step 5 replaces the configuration.
+
+1. Connect. Sends what section 1 sends. Look for: protocol version 14 and no message to update the firmware; every section filled in; "The pedal" in the Effect section as in section 8.
+2. Edit running configuration, then Edit chain on a factory chain. Look for: under "On the pedal", the Suggest controls button enabled, with its hint naming Mix K1, Depth K2, Rate K3, Feedback K4 and Subdivision K5.
+3. Put a control with a macro role on another knob (with its knob menu), and another control on that role's knob. Press Suggest controls. Sends nothing. Look for: the status line saying, role by role, which control went on which knob, which took a role from what it maps to, and which was taken off a knob; the knobs in "On the pedal" matching; no shared-knob warning in the checks. Press it again: "Nothing to change". Undo: the chain as it was before.
+4. Press it again, and read what it did to each control that took a role from what it maps to. Write down any that does not belong on that role's knob: the rule (a control with no role takes the role of the parameter it maps to first) is the owner's, and this is where it is tried on real chains.
+5. Upload to pedal (**changes the pedal**). Sends `PUT_CONFIGURATION` after the confirmation; the pedal restarts. Play a sound on the chain. Look for: each role's control moving on its knob on the pedal (Mix on K1 and so on), and "The pedal" in the Effect section showing the same.
+6. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
+7. On an amp build, repeat 1 and 2.
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10): what passed, on which build, firmware and browser, and anything that did not.

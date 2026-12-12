@@ -503,7 +503,7 @@ test('fault injection: dropped and corrupted replies', async () => {
 test('INFO gives the panel, and a knob moves every control on it', async () => {
   const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
   const info = await client.hello();
-  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 });
+  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] });
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
   const controls = entry.chain.controls.map((c) => (c.id === 2 ? { ...c, binding: 1, control: 0 } : c)); // Depth on K1 with Mix

@@ -5,7 +5,7 @@
 import { MAX_NAME_LENGTH, ParamKind } from '../link/protocol.js';
 import { ChainJsonLimits } from './chain-json.js';
 import { nextControlId, nodeKind, walk } from './chain-model.js';
-import { panelFrom } from './panel.js';
+import { knobLabel, panelFrom, roleKnob } from './panel.js';
 
 /**
  * The chain editor's picture of the pedal (phase 8c): which controls are on
@@ -33,9 +33,9 @@ export const LAST_PANEL_KEY = 'daisycontrol.lastPanel';
  * @param {Panel} panel
  */
 export function rememberPanel(storage, panel) {
-  const { knobs, encoders, footswitches, displayRows } = panel;
+  const { knobs, encoders, footswitches, displayRows, roleKnobs } = panel;
   try {
-    storage.setItem(LAST_PANEL_KEY, JSON.stringify({ knobs, encoders, footswitches, displayRows }));
+    storage.setItem(LAST_PANEL_KEY, JSON.stringify({ knobs, encoders, footswitches, displayRows, roleKnobs }));
   } catch {
     // Storage full or refused: the picture is then shown only with a pedal.
   }
@@ -213,4 +213,81 @@ export function controlFromParam(chain, node, p, knob) {
   const out = structuredClone(chain);
   (out.controls ?? (out.controls = [])).push(c);
   return { chain: out, id };
+}
+
+// ---------------------------------------------------------------- suggest controls
+
+/** The JSON form's macro role names, by protocol code (DaisyFX chain-json.md). */
+export const ROLE_NAMES = Object.freeze(['none', 'mix', 'depth', 'rate', 'feedback', 'subdivision']);
+
+/** @param {number} role */
+const roleWord = (role) => ROLE_NAMES[role][0].toUpperCase() + ROLE_NAMES[role].slice(1);
+
+/**
+ * "Suggest controls" (phase 8d): puts each macro role's control on the knob
+ * the pedal gives that role (INFO, protocol version 14), as one edit.
+ *
+ * For each role with a knob, in role order: the control with that role and
+ * primary (the JSON default), else the first with that role; failing that, a
+ * control with no role whose first mapping targets a parameter that has the
+ * role in its effect type's description takes the role. The control goes on
+ * the role's knob, keeping its curve; another control on that knob goes to
+ * no knob. A role with no knob or no control is left, and said so.
+ * @param {ChainJson} chain
+ * @param {Panel} panel
+ * @param {Map<string, { params: Map<number, ParamRecord> }>} types Described effect types, by key
+ * @returns {{ chain: ChainJson, lines: string[], changed: boolean }}
+ */
+export function suggestControls(chain, panel, types) {
+  const out = structuredClone(chain);
+  /** @type {Record<string, any>[]} */
+  const controls = out.controls ?? [];
+  const effectOf = new Map(walk(out).filter((e) => nodeKind(e.node) === 'effect').map((e) => [e.name, e.node.effect]));
+  /** The role a parameter has in its type's description, or 0. @param {Record<string, any>} m */
+  const mappedRole = (m) => types.get(effectOf.get(m?.to))?.params.get(m?.id)?.macroRole ?? 0;
+  const name = (/** @type {Record<string, any>} */ c) => `“${c.name}”`;
+  /** @type {string[]} */
+  const lines = [];
+  /** Controls placed in this run, which no later role moves. */
+  const placed = new Set();
+  /** Controls taken off a knob, by ID, with the knob. @type {Map<number, number>} */
+  const displaced = new Map();
+  let changed = false;
+
+  for (let role = 1; role < ROLE_NAMES.length; role++) {
+    const word = roleWord(role);
+    const knob = roleKnob(panel, role);
+    if (knob === null) { lines.push(`${word}: the pedal gives it no knob.`); continue; }
+    const free = controls.filter((c) => !placed.has(c.id));
+    const withRole = free.filter((c) => c.macro === ROLE_NAMES[role]);
+    let c = withRole.find((x) => x.primary !== false) ?? withRole[0];
+    let gave = false;
+    if (!c && !controls.some((x) => x.macro === ROLE_NAMES[role])) {
+      c = free.find((x) => (x.macro ?? 'none') === 'none' && mappedRole((x.map ?? [])[0]) === role);
+      if (c) { c.macro = ROLE_NAMES[role]; gave = true; changed = true; }
+    }
+    if (!c) { lines.push(`${word}: no control has it.`); continue; }
+    placed.add(c.id);
+    for (const other of controls) {
+      if (other === c || placed.has(other.id) || other.knob?.index !== knob) continue;
+      delete other.knob;
+      displaced.set(other.id, knob);
+      changed = true;
+    }
+    const was = Number.isInteger(c.knob?.index) ? c.knob.index : null;
+    const how = gave ? ', taking the role from what it maps to' : '';
+    if (was === knob) {
+      lines.push(`${word}: ${name(c)} is already on ${knobLabel(knob)}${how}.`);
+    } else {
+      c.knob = { ...(c.knob ?? {}), index: knob };
+      displaced.delete(c.id);
+      changed = true;
+      lines.push(`${word}: ${name(c)} put on ${knobLabel(knob)}${was === null ? '' : ` (it was on ${knobLabel(was)})`}${how}.`);
+    }
+  }
+  for (const [id, knob] of displaced) {
+    const c = controls.find((x) => x.id === id);
+    if (c && !Number.isInteger(c.knob?.index)) lines.push(`${name(c)} taken off ${knobLabel(knob)}.`);
+  }
+  return { chain: changed ? out : chain, lines, changed };
 }

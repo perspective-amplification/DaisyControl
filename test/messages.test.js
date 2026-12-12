@@ -94,12 +94,16 @@ test('INFO, with extra fields at the end ignored', () => {
   assert.equal(m.panel, null, 'fewer than four bytes after the version: no counts');
 });
 
-test('INFO from version 13 gives the panel, and encodes back to the same bytes', () => {
-  const payload = bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 8], [0xcc]);
+test('INFO gives the panel and, from version 14, the role knobs, and encodes back to the same bytes', () => {
+  const v13 = decodePedalMessage(MsgType.INFO, bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 8]));
+  assert.deepEqual(v13.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: null });
+
+  const payload = bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1, 2, 3, 4], [0xcc]);
   const m = decodePedalMessage(MsgType.INFO, payload);
-  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 });
-  const again = decodePedalMessage(MsgType.INFO, encodePedalMessage(m));
-  assert.deepEqual(again.panel, m.panel);
+  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] });
+  assert.deepEqual(encodePedalMessage(m), payload.slice(0, -1), 'the unknown byte at the end is ignored');
+
+  assert.throws(() => decodePedalMessage(MsgType.INFO, bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1])), /role knob/, 'a count past the end');
 });
 
 test('LOG, STATE and ERROR', () => {

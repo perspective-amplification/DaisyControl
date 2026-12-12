@@ -8,10 +8,10 @@ import { compileChain } from '../src/model/chain-json.js';
 import { chainProblems, sharedKnobWarnings } from '../src/model/chain-model.js';
 import {
   LAST_PANEL_KEY, cannotControl, controlFromParam, displayList, effectiveRows, knobUse, putOnKnob, recalledPanel,
-  rememberPanel, setDisplayOrder,
+  rememberPanel, setDisplayOrder, suggestControls,
 } from '../src/model/chain-panel.js';
 
-const PANEL = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
+const PANEL = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] };
 
 const chain = () => ({
   key: 'pd',
@@ -116,4 +116,48 @@ test('a parameter the chain already sets, or cannot set, gets no control', () =>
   assert.throws(() => controlFromParam(c, 'right', param({ id: 2 }), 0), /fixes/);
   assert.throws(() => controlFromParam(c, 'branch', param({ id: 2 }), 0), /no effect called branch/);
   assert.throws(() => controlFromParam(c, 'trem', param({ id: 3, kind: ParamKind.ENUM, options: ['Only'] }), 0), /fewer than two/);
+});
+
+test('Suggest controls puts each role’s control on the pedal’s knob for it', () => {
+  const c = {
+    key: 'sc', name: 'Suggest',
+    tree: { series: [{ effect: 'demo_tremolo', as: 'trem' }, { effect: 'demo_delay', as: 'dly' }] },
+    controls: [
+      { id: 0, name: 'Level', min: 0, max: 1, default: 1, knob: { index: 0 } },
+      { id: 1, name: 'Mix', min: 0, max: 1, default: 0.5, macro: 'mix', knob: { index: 2, curve: 'log' }, map: [{ to: 'dly', id: 1 }] },
+      { id: 2, name: 'Echo fb', min: 0, max: 0.9, default: 0.3, macro: 'feedback', primary: false, map: [{ to: 'dly', id: 2 }] },
+      { id: 3, name: 'Main fb', min: 0, max: 0.9, default: 0.3, macro: 'feedback', knob: { index: 5 } },
+      { id: 4, name: 'Wobble', min: 0, max: 1, default: 0.5, knob: { index: 1 }, map: [{ to: 'trem', id: 1 }] },
+    ],
+  };
+  // As DESCRIBE_TYPE gives them: the tremolo's Depth has the depth role.
+  const types = new Map([['demo_tremolo', { params: new Map([[1, param({ id: 1, name: 'Depth', macroRole: 2 })], [2, param({ id: 2, name: 'Rate', macroRole: 3 })]]) }]]);
+  const r = suggestControls(c, PANEL, types);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.lines, [
+    'Mix: “Mix” put on K1 (it was on K3).',
+    'Depth: “Wobble” is already on K2, taking the role from what it maps to.',
+    'Rate: no control has it.',
+    'Feedback: “Main fb” put on K4 (it was on K6).',
+    'Subdivision: no control has it.',
+    '“Level” taken off K1.',
+  ]);
+  assert.deepEqual(r.chain.controls.map((x) => [x.name, x.knob ?? null, x.macro ?? 'none']), [
+    ['Level', null, 'none'],
+    ['Mix', { index: 0, curve: 'log' }, 'mix'],
+    ['Echo fb', null, 'feedback'],
+    ['Main fb', { index: 3 }, 'feedback'],
+    ['Wobble', { index: 1 }, 'depth'],
+  ]);
+  valid(r.chain);
+  assert.deepEqual(sharedKnobWarnings(r.chain), []);
+  assert.equal(c.controls[1].knob.index, 2, 'the old chain is untouched');
+
+  const again = suggestControls(r.chain, PANEL, types);
+  assert.equal(again.changed, false, 'a second time changes nothing');
+  assert.equal(again.chain, r.chain);
+
+  const none = suggestControls(c, { ...PANEL, roleKnobs: [] }, types);
+  assert.deepEqual([none.changed, none.lines[0]], [false, 'Mix: the pedal gives it no knob.']);
+  assert.equal(suggestControls(c, PANEL, new Map()).chain.controls[4].macro, undefined, 'no role taken from an undescribed type');
 });

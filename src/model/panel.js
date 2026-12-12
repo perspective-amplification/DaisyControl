@@ -15,6 +15,9 @@
  * @property {number} encoders Each with a push button
  * @property {number} footswitches Never bound to a parameter
  * @property {number} displayRows Parameter rows below the title
+ * @property {number[]} roleKnobs The knob for each macro role, from role 1
+ *   (mix) at index 0, NONE (255) for a role with no knob (version 14); empty
+ *   from a pedal that does not say
  */
 
 /** Most knobs the chain editor offers when no pedal says how many it has. */
@@ -23,16 +26,33 @@ export const UNKNOWN_PANEL_KNOBS = 16;
 /** Largest count of each kind the app accepts from a pedal. */
 const MAX_COUNT = 32;
 
+/** A role with no knob. */
+export const NO_KNOB = 255;
+
 /**
- * The panel from INFO's counts, or null if a count is out of the range the
- * app accepts (INFO is untrusted input).
- * @param {{ knobs: number, encoders: number, footswitches: number, displayRows: number }} counts
+ * The panel from INFO's counts and role knobs, or null if a count is out of
+ * the range the app accepts (INFO is untrusted input). A role knob the panel
+ * does not have counts as none; roles past MAX_COUNT are dropped.
+ * @param {{ knobs: number, encoders: number, footswitches: number, displayRows: number, roleKnobs?: number[] | null }} counts
  * @returns {Panel | null}
  */
 export function panelFrom(counts) {
-  const ok = [counts.knobs, counts.encoders, counts.footswitches, counts.displayRows]
+  const { knobs, encoders, footswitches, displayRows } = counts;
+  const ok = [knobs, encoders, footswitches, displayRows]
     .every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_COUNT);
-  return ok ? { ...counts } : null;
+  if (!ok) return null;
+  const raw = Array.isArray(counts.roleKnobs) ? counts.roleKnobs.slice(0, MAX_COUNT) : [];
+  const roleKnobs = raw.map((k) => (Number.isInteger(k) && k >= 0 && k < knobs ? k : NO_KNOB));
+  return { knobs, encoders, footswitches, displayRows, roleKnobs };
+}
+
+/**
+ * The knob for a macro role (1 mix … 5 subdivision), or null for none.
+ * @param {Panel} panel @param {number} role
+ */
+export function roleKnob(panel, role) {
+  const k = panel.roleKnobs[role - 1];
+  return k === undefined || k === NO_KNOB ? null : k;
 }
 
 /** @param {number} index Knob index from 0 */

@@ -199,7 +199,7 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
   assert.equal(session.canAct, true);
 });
 
-for (const version of [4, 12, 14]) {
+for (const version of [4, 13, 15]) {
   test(`a pedal on protocol version ${version} is not read`, async () => {
     const { session, made } = await setup({ protocolVersion: version });
     await settle(10);
