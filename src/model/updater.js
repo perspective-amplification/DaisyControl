@@ -533,7 +533,7 @@ export class Updater {
 /** @param {unknown} err @param {string} what */
 function describeFetchError(err, what) {
   if (err instanceof FirmwareError) return err.message;
-  if (err instanceof TypeError) return `Could not fetch ${what}: check the internet connection.`;
+  if (err instanceof TypeError) return `Could not fetch ${what}: check the internet connection. Without one, a firmware file already on this device can still be written with Choose a .bin file.`;
   return `Could not fetch ${what}: ${/** @type {Error} */ (err)?.message ?? err}`;
 }
 

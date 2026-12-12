@@ -32,7 +32,8 @@ jobs:
       - name: Collect the site files
         run: |
           mkdir -p site
-          cp index.html style.css site/
+          cp index.html style.css manifest.webmanifest sw.js site/
+          cp -r icons site/icons
           cp -r src site/src
           if [ -d vendor ]; then cp -r vendor site/vendor; fi
 

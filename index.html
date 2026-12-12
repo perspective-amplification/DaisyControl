@@ -7,6 +7,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DaisyControl</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <meta name="theme-color" content="#22242a">
   <!-- webdfu (vendored, ISC): plain scripts defining the globals dfu and dfuse, for firmware update -->
   <script src="vendor/webdfu/dfu.js"></script>
   <script src="vendor/webdfu/dfuse.js"></script>
@@ -17,6 +20,10 @@
     <h1>DaisyControl</h1>
     <p>Control app for Daisy Seed effects pedals: choose, edit, organise and back up the pedal’s sounds, change its settings, update its firmware, and see its log.</p>
   </header>
+  <div id="app-update" class="banner" role="status" hidden>
+    <span id="app-update-text"></span>
+    <button type="button" id="app-update-reload">Reload</button>
+  </div>
 
   <main>
     <section aria-labelledby="pedal-heading">

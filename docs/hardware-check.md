@@ -116,6 +116,16 @@ This trial finds out what the tablet's browser can do; nothing in the app is mad
 
 Report: the tablet, Android and browser versions, and for each step what happened. Web Serial missing or not finding the pedal in step 3 means 9b (a WebUSB link) is needed.
 
+## 12. Installing and offline use (phase 9d)
+
+On the computer, in Chrome or Edge, with the published app (https://perspective-amplification.github.io/DaisyControl/), which must include phase 9d. No pedal is needed until step 4.
+
+1. Open the app and reload it once. Look for: the browser offering to install it (an install icon in the address bar, or Install DaisyControl in the menu). Install it. Look for: the app opening in its own window with the knob icon.
+2. Turn off the network (Wi-Fi off or cable out) and close the app. Open it again. Look for: the page opening as before; Try demo working; no "A new version" banner.
+3. Still offline, under Recover a pedal choose a Build and press Find releases (nothing is written). Look for: a message that the internet connection is needed and that a firmware file already on this device can still be written.
+4. Still offline, connect the pedal. Look for: it connecting and working as online (play a sound, turn a parameter).
+5. Turn the network back on. After the next change to the app is published, open it. Look for: "A new version of DaisyControl is ready" with a Reload button, and nothing changing until Reload is pressed; then the page reloads, disconnecting the pedal.
+
 ## Results
 
 Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10): what passed, on which build, firmware and browser, and anything that did not.

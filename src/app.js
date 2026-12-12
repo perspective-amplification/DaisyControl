@@ -22,6 +22,7 @@ import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
 import { createFakeDfu } from './fake/fake-dfu.js';
+import { startAppUpdate } from './ui/app-update.js';
 import { browserReport, checkSupport, connectNote, osFamily, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -291,3 +292,8 @@ function main() {
 }
 
 main();
+startAppUpdate({
+  box: el('app-update'),
+  text: el('app-update-text'),
+  reload: /** @type {HTMLButtonElement} */ (el('app-update-reload')),
+});

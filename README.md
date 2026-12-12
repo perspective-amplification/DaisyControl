@@ -27,7 +27,7 @@ There is no build step: the app is plain HTML, CSS and JavaScript modules. The b
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Then open http://localhost:8000/ in Chrome or Edge. Stop the server with Ctrl+C, and reload with Ctrl+Shift+R after a change so the browser does not use a cached copy. `npm run serve` does the same.
+Then open http://localhost:8000/ in Chrome or Edge. Stop the server with Ctrl+C, and reload with Ctrl+Shift+R after a change so the browser does not use a cached copy. `npm run serve` does the same. On localhost the app does not keep itself for offline use unless the address ends in `?sw` (see [architecture.md](docs/design/architecture.md#installing-and-offline-use)).
 
 Tests need only [Node.js](https://nodejs.org/) (current LTS, version 22 or later); there are no packages to install:
 
