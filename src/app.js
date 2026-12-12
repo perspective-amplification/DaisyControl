@@ -10,6 +10,7 @@ import { ConfigurationStore } from './model/configuration.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
+import { PedalPicture } from './ui/pedal-picture.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { ConfigurationPanel } from './ui/configuration-panel.js';
@@ -57,6 +58,15 @@ function main() {
     bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
     chain: el('effect-chain'),
     tree: el('effect-tree'),
+  }, session);
+  new PedalPicture({
+    box: el('pedal-picture'),
+    // The Effect section's control for a parameter, as effect-panel.js names it.
+    rowId: (key) => {
+      const index = session.effect?.index;
+      const id = index === undefined ? '' : `param-${index}-${key.replace(':', '-')}`;
+      return id && document.getElementById(id) ? id : null;
+    },
   }, session);
   const sounds = new SoundStore(conn, session);
   new SoundsPanel({
@@ -240,6 +250,8 @@ function main() {
   });
   el('demo-knob-1').addEventListener('click', () => demo?.turnKnob(0));
   el('demo-knob-2').addEventListener('click', () => demo?.turnKnob(1));
+  el('demo-e1-turn').addEventListener('click', () => demo?.turnE1());
+  el('demo-e1-push').addEventListener('click', () => demo?.pushE1());
   el('demo-next').addEventListener('click', () => demo?.nextSound());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
   el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());

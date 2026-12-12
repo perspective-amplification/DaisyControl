@@ -42,6 +42,20 @@ export function demoControls(fake) {
       }
       fake.turnKnob(control, param.min + Math.random() * (param.max - param.min));
     },
+    /** Moves E1's selection down a row, back to the top after the last. */
+    turnE1() {
+      const inst = fake.current();
+      if (!inst || !fake.selectionShown() || fake.editing) {
+        fake.log(LogLevel.INFO, 'Demo pedal: E1 selects a row only while playing a sound and not editing.');
+        return;
+      }
+      const rows = fake.rows(inst);
+      fake.turnE1(rows.at(-1) === fake.selectedRow ? -rows.length : 1);
+    },
+    /** Starts or ends editing the selected row, as E1's push does. */
+    pushE1() {
+      fake.pushE1();
+    },
     /** Steps to the next sound, as footswitch 1 does. */
     nextSound() {
       fake.stepSound(1);

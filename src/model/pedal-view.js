@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+// @ts-check
+
+import { Binding, Mode, NONE_U8 } from '../link/protocol.js';
+import { displayOrder, formatValue } from './effect.js';
+import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
+
+/**
+ * What the pedal's controls show for the current sound (phase 8b): each knob
+ * and what it drives, the display's rows with E1's selection, the encoders'
+ * and footswitches' jobs, the expression pedal, and the parameters only the
+ * app reaches. Built from INFO's panel, the current effect and STATE, with no
+ * DOM, so Node can test it.
+ *
+ * The footswitches' and encoders' jobs are those in DaisyFX docs/protocol.md
+ * (the fixed controls table, protocol version 13). The short labels printed
+ * by the footswitches (Up, Dn, BP, TT) are from DaisyPlatform's
+ * mechanical/Panel.dxf, matched to the jobs by meaning.
+ */
+
+/** @typedef {import('./panel.js').Panel} Panel */
+/** @typedef {import('./effect.js').Effect} Effect */
+/** @typedef {import('./effect.js').EffectParam} EffectParam */
+
+/**
+ * The fields of a decoded STATE this view uses.
+ * @typedef {object} PedalState
+ * @property {number} mode
+ * @property {boolean} invalidSound
+ * @property {boolean} bypassed
+ * @property {boolean} metronome
+ * @property {boolean} edited
+ * @property {boolean} editing
+ * @property {number | null} selectedRow 255 for none; null from a pedal before version 13
+ * @property {number | null} pickup
+ */
+
+/**
+ * A parameter as a control shows it.
+ * @typedef {object} ViewParam
+ * @property {string} key paramKey(node, id), to find its row in the Effect section
+ * @property {string} name
+ * @property {string} displayName As on the pedal's display
+ * @property {string} value Formatted
+ */
+
+/**
+ * @typedef {object} ViewKnob
+ * @property {number} index From 0
+ * @property {string} label K1...
+ * @property {ViewParam[]} params What it drives; empty if nothing
+ * @property {boolean} waiting Waiting to be picked up (STATE's pickup bit)
+ */
+
+/**
+ * @typedef {object} ViewRow
+ * @property {number} row From 0
+ * @property {ViewParam} param
+ * @property {boolean} selected E1's selection
+ * @property {boolean} editing E2 is editing it
+ */
+
+/**
+ * @typedef {object} ViewControl
+ * @property {string} label E1, B1...
+ * @property {string} [short] The label printed by a footswitch (Up, Dn, BP, TT)
+ * @property {string} press What a press (or an encoder's push) does
+ * @property {string} [turn] An encoder's turn
+ * @property {string} [hold] A footswitch's hold
+ * @property {boolean} [lit] On now: bypass while bypassed, the metronome while on
+ */
+
+/**
+ * @typedef {object} PedalView
+ * @property {boolean} playing Playing a valid sound; otherwise only the
+ *   footswitches and the mode are worth showing
+ * @property {string} title The sound's display: the effect's name
+ * @property {boolean} edited The values differ from the saved sound (`*`)
+ * @property {ViewKnob[]} knobs
+ * @property {ViewRow[]} rows The display's parameter rows, in order
+ * @property {number} displayRows INFO's rows for parameters
+ * @property {ViewControl[]} encoders
+ * @property {ViewControl[]} footswitches
+ * @property {ViewParam[]} expression On the expression pedal
+ * @property {ViewParam[]} offPanel Node 0's parameters on no knob, no row and
+ *   not the expression pedal: only the app reaches them
+ * @property {number} innerCount A chain's inner parameters the app can set
+ *   (not derived), which the pedal's controls never reach
+ */
+
+/**
+ * The fixed jobs, from the protocol document's table, by protocol index.
+ * Hold is about a second.
+ */
+const FOOTSWITCH_JOBS = [
+  { short: 'Up', press: 'Next sound', hold: 'Opens the sound menu' },
+  { short: 'Dn', press: 'Previous sound', hold: 'The tuner' },
+  { short: 'BP', press: 'Bypass', hold: 'Expression pedal controls volume, where allowed' },
+  { short: 'TT', press: 'Tap tempo', hold: 'Metronome' },
+];
+const ENCODER_JOBS = [
+  { turn: 'Selects a row', press: 'Starts or ends editing the selected row' },
+  { turn: 'Edits the selected row while editing', press: 'Switches a selected time between time and tempo' },
+];
+
+/** @param {EffectParam} p @returns {ViewParam} */
+function viewParam(p) {
+  return { key: p.key, name: p.name, displayName: p.displayName || p.name, value: formatValue(p, p.value) };
+}
+
+/**
+ * Builds the view. Anything out of range (a knob the panel lacks, a row past
+ * its rows) is left out, as the pedal cannot show it.
+ * @param {object} from
+ * @param {Panel} from.panel From INFO
+ * @param {Effect | null} from.effect The current effect, or null for none
+ * @param {PedalState | null} from.state STATE, or null before one arrives
+ * @returns {PedalView}
+ */
+export function pedalView({ panel, effect, state }) {
+  const playing = !!effect && !!state && state.mode === Mode.PLAYING && !state.invalidSound;
+  const root = effect?.root.params ?? [];
+  const pickup = state?.pickup ?? 0;
+  const selectedRow = state?.selectedRow ?? NONE_U8;
+
+  const knobs = Array.from({ length: panel.knobs }, (_, index) => ({
+    index,
+    label: knobLabel(index),
+    params: playing ? root.filter((p) => p.binding === Binding.KNOB && p.control === index).map(viewParam) : [],
+    waiting: playing && (pickup & (1 << index)) !== 0,
+  }));
+
+  const rows = playing
+    ? displayOrder(root).shown.filter((p) => p.displayRow < panel.displayRows).map((p) => ({
+      row: p.displayRow,
+      param: viewParam(p),
+      selected: p.displayRow === selectedRow,
+      editing: p.displayRow === selectedRow && !!state?.editing,
+    }))
+    : [];
+
+  const onKnob = (/** @type {EffectParam} */ p) => p.binding === Binding.KNOB && p.control < panel.knobs;
+  const onRow = (/** @type {EffectParam} */ p) => p.displayRow < panel.displayRows;
+  const onExpression = (/** @type {EffectParam} */ p) => p.binding === Binding.EXPRESSION;
+
+  return {
+    playing,
+    title: effect?.root.name ?? '',
+    edited: !!state?.edited,
+    knobs,
+    rows,
+    displayRows: panel.displayRows,
+    encoders: Array.from({ length: panel.encoders }, (_, i) => ({ label: encoderLabel(i), ...(ENCODER_JOBS[i] ?? { press: 'Not known' }) })),
+    footswitches: Array.from({ length: panel.footswitches }, (_, i) => ({
+      label: footswitchLabel(i),
+      ...(FOOTSWITCH_JOBS[i] ?? { press: 'Not known' }),
+      ...(i === 2 ? { lit: !!state?.bypassed } : i === 3 ? { lit: !!state?.metronome } : {}),
+    })),
+    expression: playing ? root.filter(onExpression).map(viewParam) : [],
+    offPanel: playing ? root.filter((p) => !p.derived && !onKnob(p) && !onRow(p) && !onExpression(p)).map(viewParam) : [],
+    innerCount: playing && effect ? effect.nodes.slice(1).reduce((n, node) => n + node.params.filter((p) => p.editable).length, 0) : 0,
+  };
+}
+
+/**
+ * A knob as one line for a screen reader or a tooltip: "K1, Mix 0.54" or
+ * "K3, nothing in this sound"; a waiting knob says so.
+ * @param {ViewKnob} k
+ */
+export function knobText(k) {
+  if (!k.params.length) return `${k.label}, nothing in this sound`;
+  const what = k.params.map((p) => `${p.displayName} ${p.value}`).join(' and ');
+  return `${k.label}, ${what}${k.waiting ? `, waiting: turn it to ${k.params.length > 1 ? 'a value' : 'the value'} to take over` : ''}`;
+}

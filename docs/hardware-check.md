@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app and the firmware must speak the same protocol version. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX ff367de or later (protocol version 13). Stereo build first; repeat the marked steps on an amp build.
+- The app and the firmware must speak the same protocol version. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX ff367de or later (protocol version 13). Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
@@ -65,6 +65,22 @@ Back up the sounds (2.3) and the configuration (5.1) first: these steps replace 
 9. If a touch screen is to hand: drag a node in the chain editor by its handle with a finger. Look for: the drop line, and the node moving. The app's own checks could not try touch.
 10. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
 
+## 8. The pedal picture (protocol version 13)
+
+Sends only what connecting sends (section 1), and `SELECT_SOUND`, `SET_PARAMETER` and `SET_BYPASS` where a step says so. Watch "The pedal" at the top of the Effect section beside the pedal itself.
+
+1. Connect. Look for: protocol version 13; "The pedal" showing K1 to K6, E1, E2, Up, Dn, BP and TT, and 8 display rows above the status line; the pedal's display with its status line on a row of its own.
+2. Play a sound on a single effect, then one on a chain. Sends `SELECT_SOUND`. Look for, each time: every knob listed with the parameters the pedal's knob moves and "—" for the others; the display rows in the same order and with the same names as the pedal's display; the title with `*` only after an edit; the knobs the sound uses marked "Waiting for pickup".
+3. Turn a knob slowly through its parameter's value. Look for: "Waiting for pickup" going when the pedal takes the knob over, not before, and the value following the knob after that.
+4. Change that parameter in the Effect section below. Sends `SET_PARAMETER`. Look for: the knob waiting for pickup again.
+5. Turn E1 through the rows, then push E1, turn E2 and push E1 again. Look for: the outlined row following the pedal's highlight; the row filled in while editing, and the value changing with E2; the fill going when editing ends.
+6. Select a delay's Time with E1 and push E2. Look for: Time changing between milliseconds and tempo on both the pedal and the page.
+7. Press BP, then hold TT. Sends nothing from the app. Look for: BP lit while bypassed, TT lit while the metronome is on; both clearing when switched off again.
+8. Hold Dn for the tuner, then leave it; hold Up for the sound menu, then leave it. Look for: "No sound to show" with no row selected while in the tuner or the menu, and the picture coming back afterwards.
+9. Play a sound with an effect on the expression pedal (the wah), with a pedal plugged into EP if one is to hand. Look for: the note "On the expression pedal (EP)" naming its parameter, and its value following the pedal.
+10. Play a sound with a parameter on no knob and no row, or a chain with inner parameters. Look for: the notes below the picture naming them or counting them, and each link going to its row below.
+11. On an amp build, repeat 1, 2 and 5.
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8): what passed, on which build, firmware and browser, and anything that did not.

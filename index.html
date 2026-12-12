@@ -33,8 +33,10 @@
       <div id="demo-controls" hidden>
         <p>Simulate the pedal’s own controls, to see the page follow them:</p>
         <div class="buttons">
-          <button type="button" id="demo-knob-1">Turn knob 1</button>
-          <button type="button" id="demo-knob-2">Turn knob 2</button>
+          <button type="button" id="demo-knob-1">Turn K1</button>
+          <button type="button" id="demo-knob-2">Turn K2</button>
+          <button type="button" id="demo-e1-turn">Turn E1</button>
+          <button type="button" id="demo-e1-push">Push E1</button>
           <button type="button" id="demo-next">Next sound</button>
           <button type="button" id="demo-tuner">Tuner on or off</button>
           <button type="button" id="demo-menu">Sound menu open or closed</button>
@@ -86,6 +88,7 @@
       </div>
       <p id="effect-note" class="message" hidden></p>
       <p id="effect-message" class="message problem" role="alert" hidden></p>
+      <div id="pedal-picture" class="pedal" hidden></div>
       <div id="effect-chain"></div>
       <div id="effect-tree"></div>
     </section>
