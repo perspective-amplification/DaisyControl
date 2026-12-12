@@ -11,6 +11,7 @@ import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transp
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
 import { PedalPicture } from './ui/pedal-picture.js';
+import { rememberPanel } from './model/chain-panel.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { ConfigurationPanel } from './ui/configuration-panel.js';
@@ -238,6 +239,11 @@ function main() {
   const demoPanel = el('demo-controls');
   const showDemoPanel = () => { demoPanel.hidden = !(demo && conn.kind === 'demo' && conn.isConnected); };
   conn.on('state', showDemoPanel);
+  // The chain editor shows the last real pedal's panel when none is connected.
+  session.on('change', ({ what }) => {
+    const p = session.panel;
+    if (what === 'live' && p && conn.kind !== 'demo') rememberPanel(window.localStorage, p);
+  });
   panel.demo.addEventListener('click', () => {
     /** The demo pedal, kept when it restarts so what it stored stays. @type {import('./fake/fake-pedal.js').FakePedal | undefined} */
     let fake;

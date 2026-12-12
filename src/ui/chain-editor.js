@@ -12,6 +12,7 @@ import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
 import { button, make } from './dom.js';
 import { ControlsPart } from './chain-controls.js';
+import { PanelPart } from './chain-panel-part.js';
 import { DescriptionPart, ValuesPart } from './chain-values.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
@@ -79,6 +80,7 @@ export class ChainEditor {
     for (const line of [
       'In the tree, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. The buttons above the tree do the same, and more.',
       'Drag a node by its handle (⠿), with a mouse, pen or touch, to move it, or an effect type from the list to add it. Esc cancels a drag.',
+      'In On the pedal, drag a control onto a knob or into the display’s rows, or a selected effect’s parameter onto a knob to make a control for it. Each knob’s menu, and the rows’ buttons, do the same from the keyboard.',
       'A change in a form is applied when you leave the field. A control with a problem is held in its form, with the problem shown, until it is put right.',
       'Sounds keep their values as nodes move; values on a node or control you delete are dropped, and the status line and the upload confirmation say how many.',
       'Raise the schema version only when saved sounds should no longer apply: sounds with values on this chain then show as Invalid on the pedal.',
@@ -133,11 +135,12 @@ export class ChainEditor {
 
     const checksHead = make('h4', 'Checks for this chain');
     this.checks = make('ul');
+    this.panel = new PanelPart(this);
     this.controls = new ControlsPart(this);
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
     c.append(this.heading, top, help, this.fields, schemaHint, treeHead, this.selectedText, this.toolbar, this.treeBox, dragHint,
-      paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
+      paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
@@ -568,6 +571,7 @@ export class ChainEditor {
       panel: pedal?.panel ?? this.host.session.panel,
     });
     const warnings = sharedKnobWarnings(chain);
+    this.panel.render();
     this.controls.render();
     this.values.render();
     this.description.render();

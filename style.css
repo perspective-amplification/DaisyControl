@@ -685,3 +685,144 @@ body.editing main > section:not(#editor-section) {
     grid-template-columns: 1fr;
   }
 }
+
+/* The chain editor's On the pedal part (phase 8c). */
+.panel-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.panel-knobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.panel-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border: 1px dashed transparent;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+
+.panel-knob .dial {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  font-weight: 600;
+}
+
+.panel-knob.unused .dial {
+  color: GrayText;
+}
+
+.panel-knob.shared .dial {
+  border-color: darkorange;
+}
+
+.panel-knob select {
+  max-width: 100%;
+}
+
+.on-knob,
+.panel-hidden ul,
+.panel-params ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.on-knob li,
+.panel-hidden li,
+.panel-params li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.panel-params li.taken {
+  color: GrayText;
+}
+
+.shared-note {
+  font-size: 0.75rem;
+  text-align: center;
+  background: color-mix(in srgb, darkorange 20%, transparent);
+  border-radius: 0.25rem;
+  padding-inline: 0.25rem;
+}
+
+.panel-display {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  background: color-mix(in srgb, CanvasText 88%, Canvas);
+  color: Canvas;
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+}
+
+.panel-display p {
+  margin: 0;
+}
+
+.panel-display .display-rows li {
+  align-items: center;
+}
+
+.panel-display .row-name {
+  flex: 1;
+}
+
+.panel-display .row-tools button {
+  font-size: 0.75rem;
+  padding: 0 0.375rem;
+}
+
+.panel-hidden {
+  margin-top: 0.5rem;
+  padding: 0.375rem;
+  border: 1px dashed color-mix(in srgb, GrayText 50%, transparent);
+  border-radius: 0.375rem;
+}
+
+.chain-panel .drop-target {
+  outline: 2px solid Highlight;
+  outline-offset: 1px;
+  background: color-mix(in srgb, Highlight 15%, transparent);
+}
+
+.chain-panel.dragging {
+  user-select: none;
+}
+
+.drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10;
+  padding: 0.125rem 0.375rem;
+  background: Canvas;
+  border: 1px solid Highlight;
+  border-radius: 0.25rem;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 50rem) {
+  .panel-editor {
+    grid-template-columns: 1fr;
+  }
+}

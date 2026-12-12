@@ -81,6 +81,17 @@ Sends only what connecting sends (section 1), and `SELECT_SOUND`, `SET_PARAMETER
 10. Play a sound with a parameter on no knob and no row, or a chain with inner parameters. Look for: the notes below the picture naming them or counting them, and each link going to its row below.
 11. On an amp build, repeat 1, 2 and 5.
 
+## 9. Putting controls on knobs in the chain editor (phase 8c)
+
+Back up the sounds (2.3) and the configuration (5.1) first: step 5 replaces the configuration. Needs DaisyFX v0.6.0 or later.
+
+1. Connect, Edit running configuration, Edit chain on a factory chain, then Disconnect with the editor still open. Sends what 7.1 sends, then nothing. Look for: "On the pedal" saying "This pedal" while connected, and after disconnecting that it shows the last pedal seen on this device, with 6 knobs and 8 rows. Connect again.
+2. With the factory chain open, look for: each knob listing the controls the chain puts on it, and the display's rows in the order the pedal shows them for a sound on that chain (compare with "The pedal" in the Effect section).
+3. Using only the keyboard (Tab, the knob menus, the row buttons): put a control on a free knob, move a row up, hide a row and show it again, then Undo each. Sends nothing. Look for: each change and each Undo announced in the status line, the focus staying on the menu or button used, and the chain as it was after the last Undo.
+4. With a mouse (and, if a touch screen is to hand, a finger): drag a control onto another knob that has one, drag a row to the top, and select an effect in the tree and drag one of its free parameters onto a free knob. Sends nothing. Look for: the shared-knob warning in the checks; the new control in Controls with the parameter's name and range and one mapping; no problems in the checks; parameters the chain already sets explaining why they cannot be dragged.
+5. Upload to pedal (**changes the pedal**). Sends `PUT_CONFIGURATION` after the confirmation; the pedal restarts. Play a sound on the chain. Look for, on the pedal: the knobs moving the controls the editor put on them (both controls on the shared knob, each taking over when the knob reaches its value); the display's rows in the editor's order; the new control's knob moving its parameter across the parameter's whole range. "The pedal" in the Effect section should show the same.
+6. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9): what passed, on which build, firmware and browser, and anything that did not.
