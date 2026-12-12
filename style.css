@@ -832,3 +832,55 @@ body.editing main > section:not(#editor-section) {
     grid-template-columns: 1fr;
   }
 }
+
+/* Touch screens (phase 9c): every control at least 44 CSS pixels each way,
+   so a finger can hit it. Links in running text are left as they are. */
+@media (pointer: coarse) {
+  button,
+  select,
+  input[type="text"],
+  input[type="number"],
+  input[type="search"],
+  textarea {
+    min-height: 44px;
+  }
+
+  button {
+    min-width: 44px;
+  }
+
+  /* Padding rather than flex, which would drop the disclosure triangle. */
+  summary {
+    min-height: 0;
+    padding-block: 10px;
+  }
+
+  input[type="range"] {
+    height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 24px;
+    height: 24px;
+    margin: 10px;
+  }
+
+  .drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .tree-row {
+    min-height: 44px;
+  }
+
+  .buttons,
+  .log-controls {
+    gap: 0.6rem;
+  }
+}

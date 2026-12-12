@@ -11,6 +11,7 @@ import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
 import { button, make } from './dom.js';
+import { EdgeScroll } from './edge-scroll.js';
 import { ControlsPart } from './chain-controls.js';
 import { PanelPart } from './chain-panel-part.js';
 import { DescriptionPart, ValuesPart } from './chain-values.js';
@@ -145,6 +146,7 @@ export class ChainEditor {
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', () => this.endDrag(null));
+    this.edge = new EdgeScroll((x, y) => this.onPointerMove(/** @type {PointerEvent} */ (/** @type {unknown} */ ({ pointerId: this.drag?.pointerId, clientX: x, clientY: y, preventDefault() {} }))));
     window.addEventListener('keydown', (e) => { if (this.drag?.started && e.key === 'Escape') { e.preventDefault(); this.endDrag('Drag cancelled.'); } }, true);
   }
 
@@ -443,10 +445,13 @@ export class ChainEditor {
     if (!d.started) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD) return;
       d.started = true;
-      d.source.setPointerCapture?.(e.pointerId);
+      // Capture keeps the drag if the pointer leaves the window; a browser
+      // may refuse it (a pointer it no longer tracks), and the drag goes on.
+      try { d.source.setPointerCapture?.(e.pointerId); } catch { /* not captured */ }
       this.treeBox.classList.add('dragging');
     }
     e.preventDefault();
+    this.edge.move(e.clientX, e.clientY);
     const rows = this.layout();
     d.place = dropPlace(rows, e.clientY, d.from);
     this.showMarker(rows, d.place);
@@ -479,6 +484,7 @@ export class ChainEditor {
   endDrag(said) {
     if (!this.drag) return;
     this.drag = null;
+    this.edge.stop();
     this.marker.hidden = true;
     this.treeBox.classList.remove('dragging');
     for (const r of this.tree.querySelectorAll('.drop-into')) r.classList.remove('drop-into');

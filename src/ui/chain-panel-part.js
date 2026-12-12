@@ -8,6 +8,7 @@ import {
 import { nodeKind } from '../model/chain-model.js';
 import { knobLabel } from '../model/panel.js';
 import { button, make } from './dom.js';
+import { EdgeScroll } from './edge-scroll.js';
 
 /** @typedef {import('./chain-editor.js').ChainEditor} ChainEditor */
 /** @typedef {import('../model/panel.js').Panel} Panel */
@@ -56,6 +57,7 @@ export class PanelPart {
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', () => this.endDrag(null));
+    this.edge = new EdgeScroll((x, y) => this.onPointerMove(/** @type {PointerEvent} */ (/** @type {unknown} */ ({ pointerId: this.drag?.pointerId, clientX: x, clientY: y, preventDefault() {} }))));
     window.addEventListener('keydown', (e) => { if (this.drag?.started && e.key === 'Escape') { e.preventDefault(); this.endDrag('Drag cancelled.'); } }, true);
   }
 
@@ -352,13 +354,16 @@ export class PanelPart {
     if (!d.started) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD) return;
       d.started = true;
-      d.source.setPointerCapture?.(e.pointerId);
+      // Capture keeps the drag if the pointer leaves the window; a browser
+      // may refuse it (a pointer it no longer tracks), and the drag goes on.
+      try { d.source.setPointerCapture?.(e.pointerId); } catch { /* not captured */ }
       this.root.classList.add('dragging');
       const label = d.source.parentElement?.querySelector('span:not(.drag-handle)')?.textContent ?? '';
       d.ghost = make('div', label, 'drag-ghost');
       document.body.append(d.ghost);
     }
     e.preventDefault();
+    this.edge.move(e.clientX, e.clientY);
     if (d.ghost) {
       d.ghost.style.left = `${e.clientX + 12}px`;
       d.ghost.style.top = `${e.clientY + 8}px`;
@@ -411,6 +416,7 @@ export class PanelPart {
     if (!this.drag) return;
     this.drag.ghost?.remove();
     this.drag = null;
+    this.edge.stop();
     this.root.classList.remove('dragging');
     for (const x of this.root.querySelectorAll('.drop-target')) x.classList.remove('drop-target');
     if (said) this.editor.host.say(said);
