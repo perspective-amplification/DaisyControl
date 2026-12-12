@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app and the firmware must speak the same protocol version. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX ff367de or later (protocol version 13). Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
+- The app and the firmware must speak the same protocol version. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX v0.6.0 or later (protocol version 13), from the app's firmware update. Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
