@@ -51,19 +51,18 @@ export function modeName(mode) {
 }
 
 /**
- * Plain-language reason a request failed, given the pedal's mode.
+ * Plain-language reason a request failed, given the pedal's last STATE.
  * @param {unknown} err
- * @param {number | null} mode
+ * @param {{ mode: number, soundMenu?: boolean } | null} state
  * @param {string} action What was being done, for example 'change the effect'
  */
-export function explainRefusal(err, mode, action) {
+export function explainRefusal(err, state, action) {
   if (err instanceof PedalError) {
     if (err.code === ErrorCode.BAD_STATE) {
-      if (mode === Mode.TUNER) return `The pedal is in tuner mode, so it cannot ${action} now.`;
-      if (mode === Mode.SETTINGS) return `The pedal is in its settings, so it cannot ${action} now.`;
-      // STATE does not say whether the sound menu is open, so this is a guess
-      // (roadmap, "Protocol document issues").
-      return `The pedal cannot ${action} now. Its sound menu may be open: close it on the pedal and try again.`;
+      if (state?.mode === Mode.TUNER) return `The pedal is in tuner mode, so it cannot ${action} now.`;
+      if (state?.mode === Mode.SETTINGS) return `The pedal is in its settings, so it cannot ${action} now.`;
+      if (state?.soundMenu) return `The pedal’s sound menu is open, so it cannot ${action} now. Close it on the pedal and try again.`;
+      return `The pedal cannot ${action} now.`;
     }
     if (err.code === ErrorCode.NOT_SUPPORTED) {
       if (action === 'change this parameter') return 'The pedal refused: its chain sets this parameter itself.';
@@ -158,9 +157,9 @@ export class PedalSession {
     return p ? panelFrom(p) : null;
   }
 
-  /** Whether parameters can be edited now: playing a valid sound. */
+  /** Whether parameters can be edited now: playing a valid sound, with the sound menu closed. */
   get canEdit() {
-    return this.canAct && !this.state?.invalidSound && !!this.effect && this.loadingIndex === null;
+    return this.canAct && !this.state?.soundMenu && !this.state?.invalidSound && !!this.effect && this.loadingIndex === null;
   }
 
   /** Whether effect and bypass actions are allowed in the pedal's mode. */
@@ -370,9 +369,10 @@ export class PedalSession {
         // Even if unchanged, the page should show the pedal's value again.
         this.emit('values', keys.includes(key) ? keys : [...keys, key]);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         if (token !== this.loadToken) return;
-        this.message(explainRefusal(err, this.state?.mode ?? null, 'change this parameter'));
+        await this.stateAfterRefusal(err);
+        this.message(explainRefusal(err, this.state ?? null, 'change this parameter'));
         this.emit('values', [key]);
       })
       .finally(() => {
@@ -403,8 +403,25 @@ export class PedalSession {
       this.applyState(await send(client));
       return true;
     } catch (err) {
-      this.message(explainRefusal(err, this.state?.mode ?? null, action));
+      await this.stateAfterRefusal(err);
+      this.message(explainRefusal(err, this.state ?? null, action));
       return false;
+    }
+  }
+
+  /**
+   * After a BAD_STATE, reads STATE so the reason can be named: the refusal
+   * can arrive before the STATE notification that says the sound menu
+   * opened. Errors reading it are ignored.
+   * @param {unknown} err
+   */
+  async stateAfterRefusal(err) {
+    const client = this.conn.client;
+    if (!client || !(err instanceof PedalError) || err.code !== ErrorCode.BAD_STATE) return;
+    try {
+      this.applyState(await client.getState());
+    } catch {
+      // The message then says less
     }
   }
 

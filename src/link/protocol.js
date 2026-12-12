@@ -10,7 +10,7 @@
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 14;
+export const APP_PROTOCOL_VERSION = 15;
 
 /** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
 export const MsgType = Object.freeze({
@@ -110,6 +110,8 @@ export const ErrorCode = Object.freeze({
   NOT_SUPPORTED: 5,
   BAD_STATE: 6,
   STORAGE_FAILED: 7,
+  /** Version 15: what the request replaces changed since it was read (PUT_SOUNDS). */
+  CHANGED: 8,
 });
 
 /** @type {Map<number, string>} */
@@ -147,6 +149,8 @@ export const StateFlag = Object.freeze({
   EDITED: 1 << 4,
   /** Version 13: E2 is editing the selected row. */
   EDITING: 1 << 5,
+  /** Version 15: the sound menu is open. */
+  SOUND_MENU: 1 << 6,
 });
 
 /** EFFECT_LIST entry flags bits. */

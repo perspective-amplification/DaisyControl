@@ -168,7 +168,10 @@ test('actions: select and bypass, with refusals explained', async () => {
 
   made.fake.setSoundMenuOpen(true);
   assert.equal(await session.selectSound(0), false);
-  assert.match(messages.at(-1), /sound menu may be open/);
+  assert.match(messages.at(-1), /sound menu is open/, 'STATE read after the refusal names it');
+  assert.equal(session.state.soundMenu, true);
+  assert.equal(session.canEdit, false);
+  assert.equal(session.canAct, true, 'bypass still works');
 
   // Once the pedal moves to another sound, the refusal is cleared.
   const cleared = [];
@@ -181,8 +184,9 @@ test('actions: select and bypass, with refusals explained', async () => {
 
 test('refusal messages name the mode', () => {
   const badState = new PedalError(ErrorCode.BAD_STATE, MsgType.SELECT_EFFECT);
-  assert.equal(explainRefusal(badState, Mode.TUNER, 'change the sound'), 'The pedal is in tuner mode, so it cannot change the sound now.');
-  assert.match(explainRefusal(badState, Mode.PLAYING, 'change this parameter'), /sound menu may be open/);
+  assert.equal(explainRefusal(badState, { mode: Mode.TUNER }, 'change the sound'), 'The pedal is in tuner mode, so it cannot change the sound now.');
+  assert.match(explainRefusal(badState, { mode: Mode.PLAYING, soundMenu: true }, 'change this parameter'), /sound menu is open/);
+  assert.equal(explainRefusal(badState, { mode: Mode.PLAYING, soundMenu: false }, 'change this parameter'), 'The pedal cannot change this parameter now.');
 });
 
 test('an invalid sound: no effect to show, nothing to edit, bypass still allowed', async () => {
@@ -199,7 +203,7 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
   assert.equal(session.canAct, true);
 });
 
-for (const version of [4, 13, 15]) {
+for (const version of [4, 14, 16]) {
   test(`a pedal on protocol version ${version} is not read`, async () => {
     const { session, made } = await setup({ protocolVersion: version });
     await settle(10);
@@ -246,7 +250,7 @@ test('a chain’s free inner parameters are edited; the sound is marked edited',
 
 test('a refusal of a derived parameter says the chain sets it', () => {
   const notSupported = new PedalError(ErrorCode.NOT_SUPPORTED, MsgType.SET_PARAMETER);
-  assert.match(explainRefusal(notSupported, Mode.PLAYING, 'change this parameter'), /chain sets this parameter itself/);
+  assert.match(explainRefusal(notSupported, { mode: Mode.PLAYING }, 'change this parameter'), /chain sets this parameter itself/);
 });
 
 test('the chain record is read once per connection, and only for chains', async () => {

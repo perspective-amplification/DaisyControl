@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePedalMessage, decodeRequest, encodePedalMessage, encodeRequest } from '../src/link/messages.js';
-import { MsgType, ParamKind } from '../src/link/protocol.js';
+import { ErrorCode, MsgType, ParamKind } from '../src/link/protocol.js';
 import { DecodeError } from '../src/link/bytes.js';
 
 // Payloads below are written out by hand from the tables in the protocol
@@ -49,7 +49,7 @@ test('request payloads match the document', () => {
     [{ type: MsgType.SUBSCRIBE, on: false }, [0]],
     [{ type: MsgType.SELECT_SOUND, soundIndex: 63 }, [63]],
     [{ type: MsgType.SET_SETTING, id: 0, value: 440 }, [0, ...F440]],
-    [{ type: MsgType.PUT_SOUNDS, start: 504, total: 600, bytes: Uint8Array.of(7, 8, 9) }, [0xf8, 0x01, 0x58, 0x02, 7, 8, 9]],
+    [{ type: MsgType.PUT_SOUNDS, listVersion: 0x1234, start: 504, total: 600, bytes: Uint8Array.of(7, 8, 9) }, [0x34, 0x12, 0xf8, 0x01, 0x58, 0x02, 7, 8, 9]],
     [{ type: MsgType.SAVE_SOUND }, []],
     [{ type: MsgType.PUT_CONFIGURATION, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0, 0, 1, 0, 1]],
   ];
@@ -72,12 +72,13 @@ test('decodeRequest is strict about length, flag values and empty upload pages',
   assert.throws(() => decodeRequest(MsgType.SELECT_SOUND, Uint8Array.of()), DecodeError);
   assert.throws(() => decodeRequest(MsgType.SELECT_SOUND, Uint8Array.of(1, 2)), DecodeError);
   assert.throws(() => decodeRequest(MsgType.SET_BYPASS, Uint8Array.of(2)), DecodeError);
-  assert.throws(() => decodeRequest(MsgType.PUT_SOUNDS, Uint8Array.of(0, 0, 1, 0)), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.PUT_SOUNDS, Uint8Array.of(1, 0, 0, 0, 1, 0)), DecodeError);
   assert.throws(() => decodeRequest(MsgType.SAVE_SOUND, Uint8Array.of(0)), DecodeError);
 });
 
 test('encodeRequest refuses an empty upload page and out-of-range fields', () => {
-  assert.throws(() => encodeRequest({ type: MsgType.PUT_SOUNDS, start: 0, total: 1, bytes: new Uint8Array(0) }), RangeError);
+  assert.throws(() => encodeRequest({ type: MsgType.PUT_SOUNDS, listVersion: 1, start: 0, total: 1, bytes: new Uint8Array(0) }), RangeError);
+  assert.throws(() => encodeRequest({ type: MsgType.PUT_SOUNDS, start: 0, total: 1, bytes: Uint8Array.of(1) }), RangeError, 'no list version');
   assert.throws(() => encodeRequest({ type: MsgType.SELECT_SOUND, soundIndex: 256 }), RangeError);
   assert.throws(() => encodeRequest({ type: MsgType.ACK }), RangeError);
 });
@@ -284,6 +285,7 @@ test('every pedal message round trips through encode and decode', () => {
     { type: MsgType.SOUNDS, listVersion: 9, total: 3, start: 1, bytes: Uint8Array.of(2, 3) },
     { type: MsgType.CONFIGURATION, source: 1, total: 1, start: 0, bytes: Uint8Array.of(1) },
     { type: MsgType.ERROR, code: 4, requestType: 0x33 },
+    { type: MsgType.ERROR, code: ErrorCode.CHANGED, requestType: 0x33 },
   ];
   for (const m of msgs) {
     const back = decodePedalMessage(m.type, encodePedalMessage(m));

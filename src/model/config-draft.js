@@ -487,10 +487,11 @@ export function draftProblems(d, pedal) {
 /**
  * Sounds whose values on a chain's controls (node 0) no longer fit them, for a
  * chain held as JSON with the sound's schema version: an unknown control, or
- * a value outside its range or not whole where it must be. The protocol says
- * `PUT_SOUNDS` refuses such a sound; it does not say what a configuration
- * upload does with one, so this is a warning. Values on effects inside the
- * chain are not checked here.
+ * a value outside its range or not whole where it must be. `PUT_SOUNDS`
+ * refuses such a sound; a configuration upload stores it, and from protocol
+ * version 15 the pedal keeps it as invalid (shown Invalid, audio passed
+ * through), so this is a warning. Values on effects inside the chain are not
+ * checked here.
  * @param {Draft} d
  * @returns {string[]}
  */
@@ -516,7 +517,7 @@ export function soundFitWarnings(d) {
       }
     }
     if (bad.length) {
-      out.push(`Sound “${s.name || chain.name}” has values that no longer fit ${chain.name}: ${bad.join('; ')}. Change the control back, or raise the chain’s schema version so the pedal keeps the sound as Invalid.`);
+      out.push(`Sound “${s.name || chain.name}” has values that no longer fit ${chain.name}: ${bad.join('; ')}. The pedal keeps the sound but shows it as Invalid and passes the signal through unchanged. Change the control back if the sound should still play.`);
     }
   }
   return out;

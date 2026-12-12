@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { PedalClient, PedalError } from '../src/link/client.js';
 import { encodeFrame } from '../src/link/frame.js';
 import {
-  ConfigSource, CostTable, ErrorCode, LogLevel, Mode, MsgType, NO_EFFECT, Platform,
+  ConfigSource, CostTable, ErrorCode, LogLevel, Mode, MsgType, NO_EFFECT, Platform, StateFlag,
 } from '../src/link/protocol.js';
 import {
   describeEffect, getConfiguration, getCosts, getSettings, getSounds, putConfiguration, putSounds,
@@ -310,7 +310,7 @@ test('PUT_SOUNDS replaces the list and checks it as the document says', async ()
     sound({ chain: 'demo_gone', name: 'Kept invalid', values: [{ node: 0, id: 1, value: 9 }] }),
     sound({ schemaVersion: 7, name: 'Other schema', values: [{ node: 0, id: 99, value: 1 }] }),
   ];
-  await putSounds(client, encodeSoundList(list));
+  await putSounds(client, encodeSoundList(list), fake.listVersion);
   assert.ok(fake.sent.filter((m) => m.type === MsgType.ACK).length > 1, 'sent in several pages');
   assert.deepEqual(fake.sounds.map((s) => s.name), ['One', 'Two', 'Kept invalid', 'Other schema']);
   assert.equal(fake.soundIndex, 3, 'the last sound, as the list is shorter');
@@ -322,20 +322,68 @@ test('PUT_SOUNDS replaces the list and checks it as the document says', async ()
     [sound({ values: [{ node: 0, id: 4, value: 0.5 }] })], // not whole for an enum
     [sound({ chain: 'demo_chain', values: [{ node: 4, id: 3, value: 300 }] })], // derived
   ];
-  for (const l of bad) await refusedWith(putSounds(client, encodeSoundList(l)), ErrorCode.BAD_PAYLOAD);
-  await refusedWith(putSounds(client, Uint8Array.of(1, 0)), ErrorCode.BAD_PAYLOAD); // empty list
+  for (const l of bad) await refusedWith(putSounds(client, encodeSoundList(l), fake.listVersion), ErrorCode.BAD_PAYLOAD);
+  await refusedWith(putSounds(client, Uint8Array.of(1, 0), fake.listVersion), ErrorCode.BAD_PAYLOAD); // empty list
   assert.equal(fake.sounds.length, 4, 'nothing replaced');
 
   // A page that does not continue the upload in progress.
-  await client.putPage(MsgType.PUT_SOUNDS, 0, 10, Uint8Array.of(1, 1, 0), false);
-  await refusedWith(client.putPage(MsgType.PUT_SOUNDS, 4, 10, Uint8Array.of(0), false), ErrorCode.BAD_PAYLOAD);
+  await client.putPage(MsgType.PUT_SOUNDS, 0, 10, Uint8Array.of(1, 1, 0), false, fake.listVersion);
+  await refusedWith(client.putPage(MsgType.PUT_SOUNDS, 4, 10, Uint8Array.of(0), false, fake.listVersion), ErrorCode.BAD_PAYLOAD);
 
   fake.faults.storageFails = true;
-  await refusedWith(putSounds(client, encodeSoundList([sound()])), ErrorCode.STORAGE_FAILED);
+  await refusedWith(putSounds(client, encodeSoundList([sound()]), fake.listVersion), ErrorCode.STORAGE_FAILED);
   fake.faults.storageFails = false;
   assert.equal(fake.sounds.length, 4);
   fake.setMode(Mode.TUNER);
-  await refusedWith(putSounds(client, encodeSoundList([sound()])), ErrorCode.BAD_STATE);
+  await refusedWith(putSounds(client, encodeSoundList([sound()]), fake.listVersion), ErrorCode.BAD_STATE);
+});
+
+test('PUT_SOUNDS is refused with CHANGED when the list version is not the pedal’s (version 15)', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  client.info.maxPayload = 12; // several pages
+  const before = structuredClone(fake.sounds);
+  const version = fake.listVersion;
+  await refusedWith(putSounds(client, encodeSoundList([sound({ name: 'Stale' })]), version - 1), ErrorCode.CHANGED);
+  assert.deepEqual(fake.sounds, before, 'first page: nothing written');
+
+  // A change on the pedal partway through: the next page is refused, and
+  // the upload is discarded.
+  const record = encodeSoundList([sound({ name: 'A' }), sound({ name: 'B' })]);
+  await client.putPage(MsgType.PUT_SOUNDS, 0, record.length, record.subarray(0, 6), false, version);
+  fake.saveOnPedal();
+  await refusedWith(client.putPage(MsgType.PUT_SOUNDS, 6, record.length, record.subarray(6), true, version), ErrorCode.CHANGED);
+  assert.equal(fake.listVersion, version + 1);
+  await refusedWith(client.putPage(MsgType.PUT_SOUNDS, 6, record.length, record.subarray(6), true, fake.listVersion), ErrorCode.BAD_PAYLOAD,
+    'the upload in progress was discarded');
+  assert.notEqual(fake.sounds[0].name, 'A');
+
+  await putSounds(client, record, fake.listVersion);
+  assert.deepEqual(fake.sounds.map((s) => s.name), ['A', 'B']);
+});
+
+test('STATE flag bit 6 says the sound menu is open (version 15)', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  assert.equal((await client.getState()).soundMenu, false);
+  fake.setSoundMenuOpen(true);
+  const st = await client.getState();
+  assert.equal(st.soundMenu, true);
+  assert.equal(st.flags & StateFlag.SOUND_MENU, StateFlag.SOUND_MENU);
+  assert.equal(st.mode, Mode.PLAYING);
+  await refusedWith(client.selectSound(0), ErrorCode.BAD_STATE);
+});
+
+test('a stored sound whose values do not fit its chain is invalid at start-up (version 15)', async () => {
+  const unfit = sound({ name: 'Too much', values: [{ node: 0, id: 1, value: 5 }] });
+  const { client, fake } = await connect({ pedal: { sounds: [unfit, sound({ name: 'Fine' })] } });
+  await client.hello();
+  const st = await client.getState();
+  assert.equal(st.soundIndex, 0);
+  assert.equal(st.invalidSound, true);
+  assert.equal(st.effectIndex, NO_EFFECT);
+  assert.ok(fake.sent.some((m) => m.type === MsgType.LOG && /Sound 1 \(demo_delay\): invalid/.test(m.text)), 'logged');
+  assert.equal((await client.selectSound(1)).invalidSound, false);
 });
 
 test('GET_CONFIGURATION is the running configuration with the current sounds', async () => {

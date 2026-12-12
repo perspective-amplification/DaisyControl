@@ -186,7 +186,9 @@ export class SoundsPanel {
     if (busy === 'saving') return 'Saving the sound…';
     if (busy === 'writing') return this.progress ?? 'Writing the list to the pedal…';
     const where = this.store.draft ? 'in your changed list' : 'on the pedal';
-    return `${count} of ${MAX_SOUNDS} sounds ${where}.`;
+    const menu = this.session.state?.soundMenu && this.session.live
+      ? ' The pedal’s sound menu is open: sounds can be played, saved and written when it is closed.' : '';
+    return `${count} of ${MAX_SOUNDS} sounds ${where}.${menu}`;
   }
 
   /**
@@ -359,6 +361,7 @@ export class SoundsPanel {
     if (plan.listChanged) {
       lines.push('The pedal’s list has changed since you started (a sound was saved or moved on the pedal, perhaps). Writing replaces it with yours, and that change is lost. Use Discard changes and Refresh to start again from the pedal’s list instead.');
     }
+    lines.push('If the pedal’s list changes while this question is open, the pedal refuses the list and nothing is written.');
     lines.push('The pedal’s whole list is replaced. Audio passes through dry while it is written, and unsaved edits to the sound playing are lost.');
     lines.push(plan.changes.length ? 'Changes:' : 'The list is the same as the pedal’s.');
     const answer = await askConfirm({

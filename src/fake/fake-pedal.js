@@ -490,6 +490,9 @@ export class FakePedal {
 
     if (!this.storedSounds) this.storedSounds = structuredClone(this.configuration.sounds.slice(0, MAX_SOUNDS));
     this.sounds = this.storedSounds;
+    this.sounds.forEach((s, i) => {
+      if (this.soundEffect(s) < 0) this.log(LogLevel.WARNING, `Sound ${i + 1} (${s.chain}): invalid`);
+    });
     const startOnLast = this.settingValues.get(7) === 1;
     this.soundIndex = NO_EFFECT;
     this.effectIndex = NO_EFFECT;
@@ -635,14 +638,16 @@ export class FakePedal {
 
   /**
    * The effect a sound plays, or -1 if it is invalid: its chain is not built,
-   * or its values were saved with another schema version (a sound with no
-   * values fits any).
+   * its values were saved with another schema version (a sound with no
+   * values fits any), or, from version 15, its values do not fit the chain
+   * (as a configuration can store).
    * @param {Sound} sound
    */
   soundEffect(sound) {
     const index = this.effectKeys.indexOf(sound.chain);
     if (index < 0) return -1;
     if (sound.values.length && sound.schemaVersion !== this.instances[index].schemaVersion) return -1;
+    if (this.instances[index].soundProblems(sound).length) return -1;
     return index;
   }
 
@@ -694,6 +699,7 @@ export class FakePedal {
     if (this.expressionVolume) flags |= StateFlag.EXPRESSION_VOLUME;
     if (this.edited()) flags |= StateFlag.EDITED;
     if (this.editing && this.selectionShown()) flags |= StateFlag.EDITING;
+    if (this.soundMenuOpen) flags |= StateFlag.SOUND_MENU;
     return {
       mode: this.mode, effectIndex: this.effectIndex, soundIndex: this.soundIndex, flags, soundCount: this.sounds.length,
       selectedRow: this.selectionShown() ? this.selectedRow : NONE_U8,
@@ -862,6 +868,12 @@ export class FakePedal {
       }
 
       case MsgType.PUT_SOUNDS:
+        // Version 15: every page names the list version it replaces.
+        if (req.listVersion !== this.listVersion) {
+          this.uploads.delete(req.type);
+          this.log(LogLevel.WARNING, 'Sounds: upload refused, the list changed since it was read');
+          throw refuse(ErrorCode.CHANGED);
+        }
         this.requirePlaying();
         this.upload(seq, req, (bytes) => this.replaceSounds(bytes));
         return;

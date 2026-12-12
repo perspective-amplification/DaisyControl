@@ -251,6 +251,7 @@ function stateFlags(flags) {
     expressionVolume: (flags & StateFlag.EXPRESSION_VOLUME) !== 0,
     edited: (flags & StateFlag.EDITED) !== 0,
     editing: (flags & StateFlag.EDITING) !== 0,
+    soundMenu: (flags & StateFlag.SOUND_MENU) !== 0,
   };
 }
 
@@ -291,7 +292,20 @@ const indexAndStart = {
   decode: (r) => ({ effectIndex: r.u8('effect index'), start: r.u16('start') }),
 };
 
-/** A page of a paged upload (PUT_SOUNDS, PUT_CONFIGURATION). @type {Codec} */
+/**
+ * A PUT_SOUNDS page: from version 15 it starts with the list version of the
+ * list it replaces.
+ * @type {Codec}
+ */
+const soundsPage = {
+  encode: (w, m) => {
+    w.u16(m.listVersion, 'list version');
+    uploadPage.encode(w, m);
+  },
+  decode: (r) => ({ listVersion: r.u16('list version'), ...uploadPage.decode(r) }),
+};
+
+/** A page of a paged upload (PUT_CONFIGURATION, and PUT_SOUNDS after its list version). @type {Codec} */
 const uploadPage = {
   encode: (w, m) => {
     if (!(m.bytes instanceof Uint8Array) || m.bytes.length < 1) throw new RangeError('an upload page needs at least 1 byte');
@@ -365,7 +379,7 @@ const requestCodecs = {
     encode: (w, m) => { w.u8(m.id, 'setting id').f32(m.value, 'value'); },
     decode: (r) => ({ id: r.u8('setting id'), value: r.f32('value') }),
   },
-  [MsgType.PUT_SOUNDS]: uploadPage,
+  [MsgType.PUT_SOUNDS]: soundsPage,
   [MsgType.SAVE_SOUND]: empty,
   [MsgType.PUT_CONFIGURATION]: uploadPage,
 };

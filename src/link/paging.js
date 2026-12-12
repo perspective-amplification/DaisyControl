@@ -279,16 +279,19 @@ export function uploadPageSize(maxPayload) {
 
 /**
  * Replaces the sound list (PUT_SOUNDS). Changes the pedal: call only after the
- * user confirms.
+ * user confirms. If the pedal's list version is no longer `listVersion`, the
+ * pedal refuses with CHANGED and writes nothing.
  * @param {PedalClient} client
  * @param {Uint8Array} record An encoded sound list record
+ * @param {number} listVersion The list version of the list this replaces, as read
  * @param {(sent: number, total: number) => void} [onProgress]
  */
-export function putSounds(client, record, onProgress) {
+export function putSounds(client, record, listVersion, onProgress) {
   return writeBytePages(
-    (start, total, bytes, last) => client.putPage(MsgType.PUT_SOUNDS, start, total, bytes, last),
+    (start, total, bytes, last) => client.putPage(MsgType.PUT_SOUNDS, start, total, bytes, last, listVersion),
     record,
-    uploadPageSize(client.info?.maxPayload ?? 508),
+    // Two bytes fewer than a configuration page, for the list version
+    Math.max(1, uploadPageSize(client.info?.maxPayload ?? 508) - 2),
     onProgress,
   );
 }

@@ -4,7 +4,7 @@
 
 import { PedalError, TimeoutError } from '../link/client.js';
 import { describeEffect, getSounds, putSounds } from '../link/paging.js';
-import { ErrorCode, MAX_NAME_LENGTH, MAX_SOUNDS, Mode, ParamKind } from '../link/protocol.js';
+import { ErrorCode, MAX_NAME_LENGTH, MAX_SOUNDS, Mode, MsgType, ParamKind } from '../link/protocol.js';
 import { encodeSoundList, soundProblems } from '../link/records.js';
 import { buildEffect, paramKey } from './effect.js';
 
@@ -224,15 +224,19 @@ function longestIncreasing(a) {
 /**
  * Plain-language reason a sound request failed.
  * @param {unknown} err
- * @param {number | null} mode
+ * @param {{ mode: number, soundMenu?: boolean } | null} state The pedal's last STATE
  * @param {string} action For example 'save the sound'
  */
-export function explainSoundError(err, mode, action) {
+export function explainSoundError(err, state, action) {
   if (err instanceof PedalError) {
     if (err.code === ErrorCode.BAD_STATE) {
-      if (mode === Mode.TUNER) return `The pedal is in tuner mode, so it cannot ${action} now.`;
-      if (mode === Mode.SETTINGS) return `The pedal is in its settings, so it cannot ${action} now.`;
-      return `The pedal cannot ${action} now. Its sound menu may be open, or the sound may be invalid.`;
+      if (state?.mode === Mode.TUNER) return `The pedal is in tuner mode, so it cannot ${action} now.`;
+      if (state?.mode === Mode.SETTINGS) return `The pedal is in its settings, so it cannot ${action} now.`;
+      if (state?.soundMenu) return `The pedal’s sound menu is open, so it cannot ${action} now. Close it on the pedal and try again.`;
+      return `The pedal cannot ${action} now. The sound may be invalid.`;
+    }
+    if (err.code === ErrorCode.CHANGED) {
+      return `The pedal’s sounds changed after they were read (a sound saved or moved on the pedal, perhaps), so it did not ${action}. Its list has been read again; your changes are kept. Write again to replace it, or discard your changes.`;
     }
     if (err.code === ErrorCode.STORAGE_FAILED) {
       return `The pedal could not write to its memory, so it did not ${action}. It keeps what it had before.`;
@@ -275,6 +279,8 @@ export class SoundStore {
     this.draft = null;
     /** List version the draft was made from. @type {number | null} */
     this.draftBase = null;
+    /** List version read just before the last confirmation: what a write replaces. @type {number | null} */
+    this.writeBase = null;
     /** File the draft was read from, if any. @type {string | null} */
     this.draftFile = null;
     /** What is happening, for the page: null, 'reading', 'saving' or 'writing'. @type {string | null} */
@@ -333,9 +339,9 @@ export class SoundStore {
     return this.session.effects ?? [];
   }
 
-  /** Whether the pedal is in a mode that takes sound requests (the sound menu cannot be seen). */
+  /** Whether the pedal takes sound requests now: playing, with the sound menu closed. */
   get canAct() {
-    return this.session.canAct && !this.busy;
+    return this.session.canAct && !this.session.state?.soundMenu && !this.busy;
   }
 
   clear() {
@@ -355,6 +361,20 @@ export class SoundStore {
   setBusy(busy) {
     this.busy = busy;
     this.changed('busy');
+  }
+
+  /**
+   * Whether a request that changes the sounds can be sent now; if not, says
+   * why (the pedal's mode or sound menu may have changed while the page asked
+   * for confirmation).
+   * @param {number} type The request, for the message
+   * @param {string} action For example 'save the sound'
+   */
+  ready(type, action) {
+    if (this.canAct) return true;
+    if (this.busy || !this.session.live) return false;
+    this.message(explainSoundError(new PedalError(ErrorCode.BAD_STATE, type), this.session.state ?? null, action));
+    return false;
   }
 
   /** Reads the list from the pedal. */
@@ -413,14 +433,15 @@ export class SoundStore {
    */
   async save() {
     const client = this.conn.client;
-    if (!client || !this.canAct) return false;
+    if (!client || !this.ready(MsgType.SAVE_SOUND, 'save the sound')) return false;
     this.message(null);
     this.setBusy('saving');
     try {
       await client.saveSound();
       return true;
     } catch (err) {
-      this.message(explainSoundError(err, this.session.state?.mode ?? null, 'save the sound'));
+      await this.session.stateAfterRefusal(err);
+      this.message(explainSoundError(err, this.session.state ?? null, 'save the sound'));
       return false;
     } finally {
       this.setBusy(null);
@@ -523,6 +544,7 @@ export class SoundStore {
       if (checked.list) problems.push(checked.list);
       checked.sounds.forEach((p, i) => { if (p) problems.push(`Sound ${i + 1}, “${shownName(draft[i].sound, this.effects)}”: ${p}`); });
       const now = await getSounds(client);
+      this.writeBase = now.listVersion;
       return {
         changes: describeChanges(before, draft, this.effects, this.draftFile),
         problems,
@@ -543,17 +565,20 @@ export class SoundStore {
    */
   async write(onProgress) {
     const client = this.conn.client;
-    if (!client || !this.draft || !this.canAct) return false;
+    if (!client || !this.draft || this.writeBase === null || !this.ready(MsgType.PUT_SOUNDS, 'replace the sound list')) return false;
     const record = encodeSoundList(this.draft.map((d) => d.sound));
+    const base = this.writeBase;
+    this.writeBase = null;
     this.message(null);
     this.setBusy('writing');
     let ok = false;
     try {
-      await putSounds(client, record, onProgress);
+      await putSounds(client, record, base, onProgress);
       ok = true;
       this.discard();
     } catch (err) {
-      this.message(explainSoundError(err, this.session.state?.mode ?? null, 'replace the sound list'));
+      await this.session.stateAfterRefusal(err);
+      this.message(explainSoundError(err, this.session.state ?? null, 'replace the sound list'));
     } finally {
       this.setBusy(null);
     }

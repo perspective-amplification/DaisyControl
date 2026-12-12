@@ -159,7 +159,7 @@ test('saving the current sound reads the list back; refusals are explained', asy
 
   made.fake.setSoundMenuOpen(true);
   assert.equal(await store.save(), false);
-  assert.match(messages.at(-1), /sound menu may be open/);
+  assert.match(messages.at(-1), /sound menu is open/);
   await conn.disconnect();
 });
 
@@ -223,10 +223,43 @@ test('writing is refused in the tuner and explained', async () => {
   assert.equal(acks(), before);
   made.fake.setMode(Mode.PLAYING);
   await tick();
-  made.fake.setSoundMenuOpen(true);
+  await store.prepareWrite();
+  made.fake.setSoundMenuOpen(true); // while the confirmation is open
   assert.equal(await store.write(), false);
-  assert.match(messages.at(-1), /sound menu may be open/);
+  assert.match(messages.at(-1), /sound menu is open/);
   assert.notEqual(store.draft, null, 'the draft is kept');
+  assert.equal(store.canAct, false, 'nothing more until the menu closes');
+  await store.prepareWrite();
+  assert.equal(await store.write(), false, 'not sent with the menu known to be open');
+  assert.match(messages.at(-1), /sound menu is open/, 'and the page says why');
+  await conn.disconnect();
+});
+
+test('writing needs the version read before the confirmation', async () => {
+  const { store, made, conn } = await setup();
+  store.edit((d) => draftOps.rename(d, 0, 'Mine'));
+  const before = made.fake.sent.length;
+  assert.equal(await store.write(), false, 'no confirmation, nothing sent');
+  assert.equal(made.fake.sent.length, before);
+  await conn.disconnect();
+});
+
+test('a change on the pedal during the confirmation is refused with CHANGED; the draft is kept', async () => {
+  const { store, made, messages, conn } = await setup();
+  store.edit((d) => draftOps.rename(d, 0, 'Mine'));
+  const plan = await store.prepareWrite();
+  assert.equal(plan.listChanged, false);
+  made.fake.saveOnPedal(); // while the confirmation is open
+  const onPedal = structuredClone(made.fake.sounds);
+  assert.equal(await store.write(), false);
+  assert.match(messages.at(-1), /changed after they were read/);
+  assert.deepEqual(made.fake.sounds, onPedal, 'nothing written');
+  assert.notEqual(store.draft, null, 'the draft is kept');
+  assert.equal(store.listVersion, made.fake.listVersion, 'the list is read again');
+  // Asked again, the write goes through.
+  assert.equal((await store.prepareWrite()).listChanged, true);
+  assert.equal(await store.write(), true);
+  assert.equal(made.fake.sounds[0].name, 'Mine');
   await conn.disconnect();
 });
 

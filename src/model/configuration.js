@@ -284,9 +284,9 @@ export class ConfigurationStore {
     return this.session.live && !!this.session.features?.supported && this.phase === 'idle';
   }
 
-  /** Whether a configuration can be sent now: connected and playing. */
+  /** Whether a configuration can be sent now: connected and playing, with the sound menu closed. */
   get canUpload() {
-    return this.session.canAct && this.phase === 'idle';
+    return this.session.canAct && !this.session.state?.soundMenu && this.phase === 'idle';
   }
 
   /** Forgets what was read from the pedal (on disconnecting), unless waiting for it to restart. */

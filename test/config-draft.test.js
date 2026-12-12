@@ -151,7 +151,7 @@ test('sounds’ values on controls follow a new ID, go with a deleted control, a
   assert.deepEqual([soft(r.draft), r.droppedValues], [['0:5=0.25'], 0]);
   assert.deepEqual(soundFitWarnings(r.draft), []);
   const narrow = editChain(r.draft, 1, (c) => replaceControl(c, 5, { ...c.controls[0], min: 0.5, default: 0.5 })).draft;
-  assert.deepEqual(soundFitWarnings(narrow), ['Sound “Soft” has values that no longer fit Pair: Mix (0.25, now 0.5 to 1). Change the control back, or raise the chain’s schema version so the pedal keeps the sound as Invalid.']);
+  assert.deepEqual(soundFitWarnings(narrow), ['Sound “Soft” has values that no longer fit Pair: Mix (0.25, now 0.5 to 1). The pedal keeps the sound but shows it as Invalid and passes the signal through unchanged. Change the control back if the sound should still play.']);
   const raised = editChain(narrow, 1, (c) => ({ ...c, schema: 2 }), { renumber: false }).draft;
   assert.deepEqual(soundFitWarnings(raised), [], 'a sound on another schema version is the pedal’s to mark Invalid');
   r = editChain(narrow, 1, (c) => removeControl(c, 5).chain);

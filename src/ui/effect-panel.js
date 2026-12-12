@@ -35,8 +35,9 @@ export function effectNote(s) {
   if (!st) return null;
   if (st.mode === Mode.TUNER) return 'The pedal is in tuner mode. Effects can be changed again when it leaves the tuner.';
   if (st.mode === Mode.SETTINGS) return 'The pedal is in its settings. Effects can be changed again when it leaves them.';
+  if (st.soundMenu) return 'The pedal’s sound menu is open. Parameters and sounds can be changed again when it is closed; bypass still works.';
   if (st.invalidSound) {
-    return `Sound ${st.soundIndex + 1} is invalid: its effect is not on the pedal, or it was saved for another version of the effect. The pedal passes the signal through unchanged.`;
+    return `Sound ${st.soundIndex + 1} is invalid: its effect is not on the pedal, it was saved for another version of the effect, or its values do not fit the effect. The pedal passes the signal through unchanged.`;
   }
   return null;
 }
@@ -56,6 +57,7 @@ export function stateSummary(st) {
  */
 export function stateFlags(st) {
   const out = [];
+  if (st.soundMenu) out.push('sound menu open');
   if (st.edited) out.push('edited, not saved');
   if (st.bypassed) out.push('bypassed');
   if (st.metronome) out.push('metronome on');
