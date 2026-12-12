@@ -104,6 +104,18 @@ Flash a DaisyFX build with protocol version 14 first (DaisyFX v0.7.0 or later). 
 6. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
 7. On an amp build, repeat 1 and 2.
 
+## 11. Trial on an Android tablet (phase 9a)
+
+This trial finds out what the tablet's browser can do; nothing in the app is made for Android yet, so a step that fails is a result, not a fault. Use the published app, https://perspective-amplification.github.io/DaisyControl/, as Web Serial and WebUSB need a secure page and the tablet cannot open this computer's localhost. It must be published from `main` with phase 9a in it. Use Chrome, a pedal on DaisyFX v0.7.0, and a USB-C OTG cable or hub that carries data. Write down each result, including any message the browser shows.
+
+1. Open the app. Write down: the tablet's make and model, its Android version (Settings, About), and, from Browser support at the end of the page, what "This browser says it is" shows and whether Secure page, Web Serial and WebUSB are each available. Look for: no "Windows driver for update mode" in the Firmware section; if Web Serial is missing, a note by Connect saying so, with Connect and Choose port disabled.
+2. Try demo. Look for: the demo working as on the computer (turn K1, play a sound, open the chain editor). Note anything too small to touch or that cannot be done by touch; that is for 9c.
+3. Connect the pedal, then Connect (skip if Web Serial is missing). Sends what section 1 sends. Write down: whether the browser offers the pedal, and what happens. If it connects: play a sound, turn a parameter, and back up the sounds (2.3; note where the file goes). Then Disconnect, unplug the cable and plug it in again: note whether Connect finds the pedal without asking again.
+4. Firmware update mode (skip if WebUSB is missing; no firmware is written in this step). Put the pedal in update mode with the DaisyFX test page's Enter bootloader from a computer, then move the cable to the tablet. Press Select pedal in update mode. Write down: whether the browser offers the pedal (it shows as a DFU device) and what the page says. Close the picker without writing, then remove all power from the pedal and restore it to leave update mode.
+5. Only if the owner chooses to (**changes the pedal**): update the pedal to v0.7.0 from the tablet with Find releases, as section 6 does on the computer.
+
+Report: the tablet, Android and browser versions, and for each step what happened. Web Serial missing or not finding the pedal in step 3 means 9b (a WebUSB link) is needed.
+
 ## Results
 
 Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10): what passed, on which build, firmware and browser, and anything that did not.

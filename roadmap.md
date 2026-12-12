@@ -308,10 +308,15 @@ Not in phase 8: the expression pedal as a binding for chain controls (only the w
 
 ## Phase 9: Android tablets and offline use
 
-- [ ] Test wired Web Serial on the target tablet; add a WebUSB transport behind the transport interface if it does not work.
-- [ ] Touch-sized controls and layouts for a tablet.
-- [ ] Installable, cached app (web manifest and service worker). Never serve a stale firmware index or binary from the cache.
-- [ ] Test firmware update on a tablet separately.
+Planned 2026-12-12. The app runs on Android Chrome only if the tablet's browser gives it the device APIs, which only a trial on the owner's tablet can show: nothing here assumes Web Serial or WebUSB works there until 9a has been run. Windows Chrome and Edge must keep working as they do.
+
+- [ ] 9a: trial on the tablet (the owner, with the pedal; no app changes except the support line below). Done 2026-12-12 (tested in Node, and in the browser on Windows and with an Android phone emulated): Browser support at the end of the page, which already said whether Web Serial and WebUSB are available, now also shows what the browser says it is; a note by Connect says when the page cannot connect, and why; the Windows driver help, and the confirmation's line about it, show only on Windows (or when the system is unknown). The note itself was not seen in a browser without Web Serial, only in Node. To do: the owner's trial, [hardware-check.md](docs/hardware-check.md) section 11, with the published app. Then, on the tablet in Chrome with the published app over a USB-C OTG cable or hub: record the tablet, Android and Chrome versions; Try demo; Connect, and if it connects, play, edit, save a sound and back up the sounds; and, separately, put the pedal in update mode and see whether Select pedal in update mode finds it (no write unless the owner chooses to update). The results decide 9b.
+- [ ] 9b: WebUSB transport, only if 9a finds Web Serial missing or not working on the tablet. A second transport behind the same interface (`src/transport/web-usb.js`), speaking USB CDC ACM over WebUSB: the interfaces and endpoints read from the device's own descriptors at run time, not assumed; claim, bulk in and out, and close when the device goes away. Connect uses Web Serial where the browser has it and WebUSB otherwise. Tested in Node against a fake `USBDevice`, then on the tablet. The USB IDs are those in DaisyFX's protocol document.
+- [ ] 9c: touch. Controls at least 44 CSS pixels on a touch screen (`pointer: coarse`), knob and parameter drags that work with a finger without scrolling the page (the drag handles already set `touch-action: none`; check long-press and scrolling), and layouts for a tablet held either way (about 800 × 1280 and 1280 × 800). Checked in the browser with touch emulation against the demo, then on the tablet.
+- [ ] 9d: installable and offline. A web manifest and the app's own icons (made here, no third-party art); a service worker that keeps the app's own files so it opens without a network. Never from its cache: the firmware index and firmware files (DaisyFX's Pages site, same host as the app), which go straight to the network as they do now, and the Find releases button says so when offline. A new version of the app is offered with a Reload button (the owner's decision), never applied in the middle of an edit. Offline, the demo and a connected pedal work as online; a firmware file chosen from the device can still be written.
+- [ ] 9e: finish. Docs (architecture, design README's browser constraint, README), and a hardware-check section for the tablet: connect, edit, save and back up sounds, the chain editor by touch, install and open offline, and firmware update on the tablet, run by the owner.
+
+Decided by the owner (2026-12-12): 9a comes first; a new app version is offered with a Reload button; the app keeps no copy of the pedal's effect list, as the pedal gives it on every connection and the demo works offline. Still to record in 9a: which tablet.
 
 ## Protocol document issues
 
@@ -334,8 +339,7 @@ Resolved in versions 5 to 11 (raised at v0.4.0-1-g8e30c4b): `PRESET`'s sequence 
 ## Open questions
 
 - How the amp build's specifics (mono FX loop, cab simulator) appear in the app; the cab simulator's settings are shown in the Settings section (phase 6d).
-- Whether to keep a copy of the pedal's description between sessions so the app can show the effect list offline.
 
 ## Next task
 
-Phases 8a to 8d are done (8c's and 8d's hardware checks passed for the owner): DaisyFX v0.7.0 (tagged 2026-12-12 at 9df7128, after hardware-check section 10; published with the stereo and amp sizes of local builds of that commit, SHA-256 not compared) has protocol version 14, which this app speaks. Open hardware checks: the amp build (section 8 step 11, section 10 step 7, unless the owner ran them), and sections 1 to 7 (phases 6 and 7), which can now be run with v0.7.0. Next, plan the next phase from this roadmap. Do not connect to a pedal unless the owner asks.
+Phases 8a to 8d are done (8c's and 8d's hardware checks passed for the owner): DaisyFX v0.7.0 (tagged 2026-12-12 at 9df7128, after hardware-check section 10; published with the stereo and amp sizes of local builds of that commit, SHA-256 not compared) has protocol version 14, which this app speaks. Open hardware checks: the amp build (section 8 step 11, section 10 step 7, unless the owner ran them), and sections 1 to 7 (phases 6 and 7), which can now be run with v0.7.0. Phase 9 is planned and decided (2026-12-12), and 9a's support line is built; next, publish it and the owner runs hardware-check section 11 on the tablet, whose results decide 9b. Do not connect to a pedal unless the owner asks.

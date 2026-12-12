@@ -22,7 +22,7 @@ import { Updater } from './model/updater.js';
 import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
 import { createFakeDfu } from './fake/fake-dfu.js';
-import { checkSupport, showSupport } from './ui/support.js';
+import { browserReport, checkSupport, connectNote, osFamily, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
 import { LogPanel } from './ui/log-panel.js';
@@ -45,8 +45,17 @@ function el(id) {
 function main() {
   const checks = checkSupport(window);
   showSupport(el('support-summary'), el('support-list'), checks);
+  el('support-browser').textContent = browserReport(window) || 'Nothing.';
+  // The Windows driver help applies only to Windows (and is kept if unsure).
+  const os = osFamily(window);
+  el('driver-help').hidden = os !== 'windows' && os !== 'unknown';
   const serial = webSerial();
   const serialAvailable = serial !== null && window.isSecureContext;
+  // In the Pedal section, so a browser that cannot connect says so where Connect is.
+  const supportNote = el('support-note');
+  const note = connectNote(window.isSecureContext, serial !== null);
+  supportNote.hidden = note === null;
+  supportNote.textContent = note ?? '';
 
   const conn = new Connection();
   const session = new PedalSession(conn);

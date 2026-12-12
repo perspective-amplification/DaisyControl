@@ -116,6 +116,12 @@ select {
   margin: 0.5rem 0;
 }
 
+.browser-report {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .ok::before {
   content: "✔ ";
   color: green;

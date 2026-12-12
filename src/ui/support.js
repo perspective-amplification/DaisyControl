@@ -4,8 +4,11 @@
 
 /**
  * Whether the browser has what the app needs: a secure context, Web Serial
- * (control link) and WebUSB (firmware update).
+ * (control link) and WebUSB (firmware update), what the browser says it is,
+ * and which operating system it runs on, for the help that applies to one.
  */
+
+/** @typedef {'windows' | 'android' | 'other' | 'unknown'} OsFamily */
 
 /**
  * @typedef {object} SupportCheck
@@ -29,14 +32,56 @@ export function checkSupport(win) {
     {
       name: 'Web Serial',
       ok: 'serial' in nav,
-      needed: 'Needed to control the pedal. Use Chrome or Edge on a desktop computer.',
+      needed: 'Needed to control the pedal. Use Chrome or Edge on a computer.',
     },
     {
       name: 'WebUSB',
       ok: 'usb' in nav,
-      needed: 'Needed to update the pedal’s firmware. Use Chrome or Edge on a desktop computer.',
+      needed: 'Needed to update the pedal’s firmware. Use Chrome or Edge on a computer.',
     },
   ];
+}
+
+/**
+ * The operating system, from what the browser says (User-Agent Client Hints
+ * where it has them, else the user-agent string); 'unknown' if it says
+ * nothing. Used only to choose which help to show.
+ * @param {{ navigator: { userAgent?: string, userAgentData?: { platform?: string } } }} win
+ * @returns {OsFamily}
+ */
+export function osFamily(win) {
+  const hinted = win.navigator.userAgentData?.platform;
+  const text = hinted || win.navigator.userAgent || '';
+  if (!text) return 'unknown';
+  if (/windows/i.test(text)) return 'windows';
+  if (/android/i.test(text)) return 'android';
+  return 'other';
+}
+
+/**
+ * What the browser says it is, for a report of a trial on a new device:
+ * the user-agent string, and the brands and mobile flag from client hints
+ * where the browser gives them.
+ * @param {{ navigator: { userAgent?: string, userAgentData?: { brands?: { brand: string, version: string }[], mobile?: boolean, platform?: string } } }} win
+ */
+export function browserReport(win) {
+  const ua = win.navigator.userAgent ?? '';
+  const data = win.navigator.userAgentData;
+  if (!data) return ua;
+  const brands = (data.brands ?? []).filter((b) => !/not.?a.?brand/i.test(b.brand)).map((b) => `${b.brand} ${b.version}`).join(', ');
+  return [ua, [brands, data.platform, data.mobile ? 'mobile' : ''].filter(Boolean).join('; ')].filter(Boolean).join(' — ');
+}
+
+/**
+ * The note by Connect when the page cannot connect to a pedal, or null when
+ * it can.
+ * @param {boolean} secure @param {boolean} hasSerial
+ * @returns {string | null}
+ */
+export function connectNote(secure, hasSerial) {
+  if (!secure) return 'This page cannot connect to a pedal: it is not a secure page (HTTPS or localhost). The demo works. See Browser support at the end of the page.';
+  if (!hasSerial) return 'This browser cannot connect to a pedal: it has no Web Serial. The demo works. See Browser support at the end of the page.';
+  return null;
 }
 
 /**

@@ -158,7 +158,7 @@ export class FirmwarePanel {
     els.recoveryStart.disabled = !updater.canRecover;
     els.recoverySelect.disabled = !updater.canRecover;
     els.recoveryStop.hidden = !(recovering && updater.phase === 'waiting');
-    if (updater.driverHelp) els.driver.open = true;
+    if (updater.driverHelp && !els.driver.hidden) els.driver.open = true;
   }
 
   /** @param {HTMLElement} box */
@@ -231,7 +231,8 @@ export class FirmwarePanel {
           ? 'Demo: nothing is sent to a real pedal. The steps of an update are simulated.'
           : 'The pedal stops processing audio and restarts into update mode, then the new firmware is written and started. Do not unplug the pedal or close this page until the update is confirmed.',
         KEEP_NOTE,
-        ...(simulated ? [] : ['On Windows, update mode needs the WinUSB driver: see “Windows driver” below if this is the first update from this computer.']),
+        // The driver help is hidden where it does not apply (not Windows).
+        ...(simulated || els.driver.hidden ? [] : ['On Windows, update mode needs the WinUSB driver: see “Windows driver” below if this is the first update from this computer.']),
       ],
       // The demo note is already said above.
       list: updater.check?.warnings.filter((w) => !w.startsWith('Demo:')),
