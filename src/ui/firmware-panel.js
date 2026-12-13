@@ -218,7 +218,7 @@ export class FirmwarePanel {
   }
 
   async confirmUpdate() {
-    const { updater, conn } = this;
+    const { els, updater, conn } = this;
     const file = updater.file;
     const pedal = updater.connectedPedal();
     if (!updater.canUpdate || !file || !pedal) return;
