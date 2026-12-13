@@ -23,6 +23,7 @@ import { FirmwarePanel } from './ui/firmware-panel.js';
 import { webUsbDfu } from './firmware/dfu.js';
 import { createFakeDfu } from './fake/fake-dfu.js';
 import { startAppUpdate } from './ui/app-update.js';
+import { startTheme } from './ui/theme.js';
 import { browserReport, checkSupport, connectNote, osFamily, showSupport } from './ui/support.js';
 import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -291,9 +292,19 @@ function main() {
   });
 }
 
+startTheme(/** @type {HTMLSelectElement} */ (el('theme')), document.documentElement, safeStorage());
 main();
 startAppUpdate({
   box: el('app-update'),
   text: el('app-update-text'),
   reload: /** @type {HTMLButtonElement} */ (el('app-update-reload')),
 });
+
+/** The page's local storage, or null where the browser refuses it. */
+function safeStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}

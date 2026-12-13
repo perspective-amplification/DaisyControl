@@ -109,7 +109,7 @@ test('the list of app files matches the repository', () => {
     .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
   const expected = [
     'index.html', 'style.css', 'manifest.webmanifest',
-    ...walk('icons'), ...walk('vendor').filter((f) => f.endsWith('.js')), ...walk('src').filter((f) => f.endsWith('.js')),
+    ...walk('icons'), ...walk('vendor').filter((f) => /\.(js|css|woff2)$/.test(f)), ...walk('src').filter((f) => f.endsWith('.js')),
   ].sort();
   assert.deepEqual([...APP_FILES].sort(), expected);
   for (const f of APP_FILES) assert.ok(existsSync(join(root, f)), f);

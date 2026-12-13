@@ -31,6 +31,7 @@ The interface contract is the control protocol, [docs/protocol.md in DaisyFX](ht
 - Keep protocol code (framing, COBS, CRC, message encode and decode) free of DOM and browser device APIs, so Node can test it. The transport (Web Serial, later WebUSB) is a small separate module behind a simple interface, with an in-memory implementation for tests.
 - Add focused tests for pure logic (CRC check value `0x29B1` for `123456789`, COBS round trips, message encode and decode, paging, validation) in `test/`, using Node's built-in runner. Do not claim tests exist that do not.
 - Use JSDoc comments for types of public functions and messages. Keep the UI accessible: real buttons, labels for every control, keyboard operation and visible focus.
+- The look follows the [web app style standard](https://github.com/perspective-amplification/standards/blob/main/webapp-style/webapp-style-standard.md). Use the variables and components of `vendor/pa-style/pa-tokens.css` (a copy of the standard's, recorded in [docs/third-party.md](docs/third-party.md)) rather than inventing styles: no colours or fonts of the app's own in `style.css`. If something is missing, add it to the standard's tokens first, then copy the file here again.
 
 ## Build and verification
 

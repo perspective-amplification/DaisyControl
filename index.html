@@ -1,32 +1,47 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (c) 2026 Oliver Gardiner -->
-<html lang="en-GB">
+<html lang="en-GB" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DaisyControl</title>
+  <!-- The theme chosen before, set before the styles apply so the page does not flash (see src/ui/theme.js). -->
+  <script>try { const t = localStorage.getItem('daisycontrol-theme'); if (t === 'dark' || t === 'auto') document.documentElement.dataset.theme = t; } catch {}</script>
+  <!-- Perspective Amplification web app style: tokens and components (vendor/pa-style), then this app's styles. -->
+  <link rel="stylesheet" href="vendor/pa-style/pa-tokens.css">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
-  <meta name="theme-color" content="#22242a">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="theme-color" content="#17141F">
   <!-- webdfu (vendored, ISC): plain scripts defining the globals dfu and dfuse, for firmware update -->
   <script src="vendor/webdfu/dfu.js"></script>
   <script src="vendor/webdfu/dfuse.js"></script>
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <header>
-    <h1>DaisyControl</h1>
-    <p>Control app for Daisy Seed effects pedals: choose, edit, organise and back up the pedal’s sounds, change its settings, update its firmware, and see its log.</p>
+  <header class="pa-appbar">
+    <img src="icons/mark-on-dark.svg" alt="" width="32" height="32">
+    <h1 class="pa-appname">DaisyControl</h1>
+    <span class="pa-spacer"></span>
+    <label class="theme-choice">Theme
+      <select id="theme">
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="auto">As the system</option>
+      </select>
+    </label>
   </header>
   <div id="app-update" class="banner" role="status" hidden>
     <span id="app-update-text"></span>
     <button type="button" id="app-update-reload">Reload</button>
   </div>
 
-  <main>
-    <section aria-labelledby="pedal-heading">
+  <main class="pa-stack">
+    <p class="intro">Control app for Daisy Seed effects pedals: choose, edit, organise and back up the pedal’s sounds, change its settings, update its firmware, and see its log.</p>
+    <section class="pa-card" aria-labelledby="pedal-heading">
       <h2 id="pedal-heading">Pedal</h2>
       <p id="demo-banner" class="banner" hidden>Demo pedal: a simulation in this page. Its effects are made up, not those of real firmware.</p>
       <p id="connection-status" role="status">Not connected.</p>
@@ -57,7 +72,7 @@
       <noscript><p>This app needs JavaScript.</p></noscript>
     </section>
 
-    <section aria-labelledby="sounds-heading" id="sounds-section" hidden>
+    <section class="pa-card" aria-labelledby="sounds-heading" id="sounds-section" hidden>
       <h2 id="sounds-heading">Sounds</h2>
       <p class="hint">The pedal does not say when a sound is saved or moved on the pedal itself; use Refresh after doing that.</p>
       <div class="buttons">
@@ -88,7 +103,7 @@
       </div>
     </section>
 
-    <section aria-labelledby="effect-heading" id="effect-section" hidden>
+    <section class="pa-card" aria-labelledby="effect-heading" id="effect-section" hidden>
       <h2 id="effect-heading">Effect</h2>
       <p id="pedal-mode"></p>
       <div class="effect-controls">
@@ -101,7 +116,7 @@
       <div id="effect-tree"></div>
     </section>
 
-    <section aria-labelledby="settings-heading" id="settings-section" hidden>
+    <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
       <h2 id="settings-heading">Settings</h2>
       <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
       <p id="settings-note" class="message" hidden></p>
@@ -109,7 +124,7 @@
       <div id="settings-list" class="params"></div>
     </section>
 
-    <section aria-labelledby="configuration-heading" id="configuration-section" hidden>
+    <section class="pa-card" aria-labelledby="configuration-heading" id="configuration-section" hidden>
       <h2 id="configuration-heading">Configuration</h2>
       <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them, or the JSON they are made from.</p>
       <p>Running: <span id="configuration-source"></span></p>
@@ -150,7 +165,7 @@
       </div>
     </section>
 
-    <section aria-labelledby="editor-heading" id="editor-section" hidden>
+    <section class="pa-card" aria-labelledby="editor-heading" id="editor-section" hidden>
       <h2 id="editor-heading" tabindex="-1">Configuration editor</h2>
       <p id="editor-source" class="hint"></p>
       <p class="hint">Changes stay here until you save them to a file or upload them. Nothing is sent to the pedal except, after you confirm, an upload.</p>
@@ -212,7 +227,7 @@
       </div>
     </section>
 
-    <section aria-labelledby="firmware-heading">
+    <section class="pa-card" aria-labelledby="firmware-heading">
       <h2 id="firmware-heading">Firmware</h2>
       <dl id="firmware-info"></dl>
       <p id="firmware-empty">Connect to see the pedal’s firmware.</p>
@@ -228,7 +243,7 @@
         <div id="update-releases"></div>
         <div id="update-chosen"></div>
         <div class="buttons">
-          <button type="button" id="update-start" class="primary" disabled>Update pedal…</button>
+          <button type="button" id="update-start" class="primary pa-btn--primary" disabled>Update pedal…</button>
           <button type="button" id="update-select" hidden>Select pedal in update mode</button>
           <button type="button" id="update-stop" hidden>Stop waiting</button>
         </div>
@@ -259,7 +274,7 @@
         <div id="recovery-releases"></div>
         <div id="recovery-chosen"></div>
         <div class="buttons">
-          <button type="button" id="recovery-start" class="primary" disabled>Recover pedal…</button>
+          <button type="button" id="recovery-start" class="primary pa-btn--primary" disabled>Recover pedal…</button>
           <button type="button" id="recovery-select" disabled>Select pedal in update mode…</button>
           <button type="button" id="recovery-stop" hidden>Stop waiting</button>
         </div>
@@ -278,7 +293,7 @@
       </details>
     </section>
 
-    <section aria-labelledby="log-heading">
+    <section class="pa-card" aria-labelledby="log-heading">
       <h2 id="log-heading">Log</h2>
       <div class="log-controls">
         <label for="log-level">Pedal log level</label>
@@ -295,7 +310,7 @@
       </div>
     </section>
 
-    <section aria-labelledby="support-heading">
+    <section class="pa-card" aria-labelledby="support-heading">
       <h2 id="support-heading">Browser support</h2>
       <p id="support-summary">Checking…</p>
       <ul id="support-list"></ul>
@@ -303,8 +318,8 @@
     </section>
   </main>
 
-  <footer>
-    <p>GPL-3.0-or-later. <a href="https://github.com/perspective-amplification/DaisyControl">Source code</a>.</p>
+  <footer class="pa-footer">
+    <p>DaisyControl is free software, licensed under the <a href="https://github.com/perspective-amplification/DaisyControl/blob/main/LICENSE">GPL-3.0-or-later</a>. <a href="https://github.com/perspective-amplification/DaisyControl">Source on GitHub</a>.</p>
   </footer>
 </body>
 </html>

@@ -1,34 +1,183 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (c) 2026 Oliver Gardiner */
 
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-}
+/* The look follows Perspective Amplification's web app style standard: the
+   tokens and components in vendor/pa-style/pa-tokens.css, loaded first. This
+   file uses its variables, never colours of its own. */
+
+/* Fonts, self-hosted (vendor/fonts, SIL Open Font License). */
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url("vendor/fonts/inter/Inter-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("vendor/fonts/inter/Inter-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("vendor/fonts/inter/Inter-Bold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("vendor/fonts/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-style: normal; font-display: swap; src: url("vendor/fonts/jetbrains-mono/JetBrainsMono-Bold.woff2") format("woff2"); }
+
+/* Native controls and scroll bars follow the theme. */
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="auto"] { color-scheme: light dark; }
 
 body {
-  max-width: 56rem;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The app bar (pa-appbar), with the app's name as the page's heading. */
+.pa-appbar {
+  min-height: var(--pa-header-h);
+  flex-wrap: wrap;
+}
+
+.pa-appbar h1.pa-appname {
+  margin: 0;
+  font-size: var(--pa-text-lg);
+}
+
+.theme-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-2);
+  font-size: var(--pa-text-sm);
+}
+
+.theme-choice select {
+  min-height: 36px;
+  background: var(--pa-ink-raised);
+  color: var(--pa-on-ink);
+  border-color: var(--pa-on-ink-muted);
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 60rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: var(--pa-6) var(--pa-4);
 }
 
-section {
-  margin-block: 1.5rem;
+.intro {
+  color: var(--pa-text-muted);
 }
 
-a:focus-visible,
-button:focus-visible,
-select:focus-visible,
+h2 {
+  font-size: var(--pa-text-xl);
+}
+
+h3 {
+  font-size: var(--pa-text-lg);
+}
+
+/* The tokens give headings no space above; within a card, a heading starts a new part. */
+.pa-card h3,
+.pa-card h4 {
+  margin-top: var(--pa-6);
+}
+
+.pa-footer p {
+  max-width: 60rem;
+  margin: 0 auto;
+}
+
+/* Every interactive element gets the standard's focus ring (pa-tokens.css). */
+[role="treeitem"]:focus-visible > .tree-row,
 .log-scroll:focus-visible {
-  outline: 3px solid Highlight;
+  outline: 3px solid var(--pa-focus);
   outline-offset: 2px;
 }
 
-button,
-select {
+/* Controls, as the standard's buttons and fields (pa-btn, pa-input), for
+   every button and field, those the app makes included. */
+button {
+  font: 600 var(--pa-text-sm)/1.2 var(--pa-font-ui);
+  padding: 9px var(--pa-4);
+  min-height: 40px;
+  border-radius: var(--pa-radius-control);
+  border: 1px solid var(--pa-text);
+  background: var(--pa-card);
+  color: var(--pa-text);
+  cursor: pointer;
+}
+
+button:hover:not([disabled]) {
+  background: var(--pa-paper);
+}
+
+:root[data-theme="dark"] button {
+  border-color: var(--pa-on-ink-muted);
+}
+
+:root[data-theme="dark"] button:hover:not([disabled]) {
+  background: var(--pa-ink-raised);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] button { border-color: var(--pa-on-ink-muted); }
+  :root[data-theme="auto"] button:hover:not([disabled]) { background: var(--pa-ink-raised); }
+}
+
+button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The one main action where it applies: Update, Recover and a dialog's Confirm. */
+button.pa-btn--primary,
+button.confirm-action {
+  background: var(--pa-ink);
+  color: var(--pa-cream);
+  border-color: var(--pa-ink);
+}
+
+button.pa-btn--primary:hover:not([disabled]),
+button.confirm-action:hover:not([disabled]) {
+  background: var(--pa-ink-raised);
+  box-shadow: inset 0 -3px 0 var(--pa-amber);
+}
+
+:root[data-theme="dark"] button.pa-btn--primary,
+:root[data-theme="dark"] button.confirm-action {
+  background: var(--pa-amber);
+  color: var(--pa-ink);
+  border-color: var(--pa-amber);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] button.pa-btn--primary,
+  :root[data-theme="auto"] button.confirm-action {
+    background: var(--pa-amber);
+    color: var(--pa-ink);
+    border-color: var(--pa-amber);
+  }
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+textarea {
   font: inherit;
-  padding: 0.35rem 0.8rem;
+  padding: 6px var(--pa-3);
+  min-height: 40px;
+  border: 1px solid var(--pa-text-muted);
+  border-radius: var(--pa-radius-control);
+  background: var(--pa-card);
+  color: var(--pa-text);
+}
+
+input[type="number"] {
+  font-family: var(--pa-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--pa-error);
+  border-width: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color 0.12s, color 0.12s, box-shadow 0.12s; }
 }
 
 .buttons,
@@ -39,16 +188,32 @@ select {
   align-items: center;
 }
 
-.banner {
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid darkorange;
-  background: color-mix(in srgb, darkorange 15%, transparent);
+/* Notes, as the standard's pa-note: amber edge for a warning, the text colour
+   for information, red for a problem. */
+.banner,
+.message {
+  padding: var(--pa-3) var(--pa-4);
+  border: var(--pa-border);
+  border-left: 5px solid var(--pa-amber);
+  border-radius: var(--pa-radius-control);
+  background: var(--pa-card);
 }
 
 .message {
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid steelblue;
-  background: color-mix(in srgb, steelblue 12%, transparent);
+  border-left-color: var(--pa-text);
+}
+
+#app-update {
+  max-width: 60rem;
+  margin: var(--pa-4) auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pa-3);
+  align-items: center;
+}
+
+#app-update[hidden] {
+  display: none;
 }
 
 #firmware-info {
@@ -69,15 +234,16 @@ select {
   margin-top: 0.5rem;
   height: 18rem;
   overflow-y: auto;
-  border: 1px solid GrayText;
-  border-radius: 4px;
+  border: var(--pa-border);
+  border-radius: var(--pa-radius-control);
+  background: var(--pa-card);
 }
 
 #log-list {
   margin: 0;
   padding: 0.25rem 0.5rem;
   list-style: none;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--pa-font-mono);
   font-size: 0.875rem;
 }
 
@@ -89,7 +255,8 @@ select {
 
 .log-time {
   min-width: 6.5rem;
-  color: GrayText;
+  color: var(--pa-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .log-level {
@@ -102,10 +269,11 @@ select {
   overflow-wrap: anywhere;
 }
 
-#log-list .level-0 .log-level { color: firebrick; }
-#log-list .level-1 .log-level { color: darkorange; }
+#log-list .level-0 .log-level { color: var(--pa-error); }
+/* A warning's word is plain text: amber is not used for text on a light page. */
+#log-list .level-1 .log-level { box-shadow: inset 3px 0 0 var(--pa-amber); padding-left: 0.4rem; }
 #log-list .source-app { font-style: italic; }
-#log-list .dropped { color: firebrick; font-style: italic; }
+#log-list .dropped { color: var(--pa-error); font-style: italic; }
 
 #support-list {
   padding-left: 0;
@@ -117,19 +285,20 @@ select {
 }
 
 .browser-report {
-  font-family: monospace;
+  font-family: var(--pa-font-mono);
+  font-size: 0.9em;
   overflow-wrap: anywhere;
   user-select: all;
 }
 
 .ok::before {
   content: "✔ ";
-  color: green;
+  color: var(--pa-ok);
 }
 
 .missing::before {
   content: "✘ ";
-  color: firebrick;
+  color: var(--pa-error);
 }
 
 /* Effect section */
@@ -142,8 +311,9 @@ select {
 }
 
 #bypass[aria-pressed="true"] {
-  background: color-mix(in srgb, darkorange 35%, Canvas);
-  font-weight: 600;
+  background: var(--pa-amber);
+  color: var(--pa-ink);
+  border-color: var(--pa-amber);
 }
 
 .hint,
@@ -152,20 +322,19 @@ select {
 .param-default,
 .derived-note,
 .tempo-note {
-  color: GrayText;
-  font-size: 0.875rem;
+  color: var(--pa-text-muted);
+  font-size: var(--pa-text-sm);
 }
 
 .problem {
-  border-left-color: firebrick;
-  background: color-mix(in srgb, firebrick 12%, transparent);
+  border-left-color: var(--pa-error);
 }
 
 .node {
   margin-block: 0.75rem;
   padding: 0.25rem 0.75rem 0.5rem;
-  border: 1px solid color-mix(in srgb, GrayText 50%, transparent);
-  border-radius: 6px;
+  border: var(--pa-border);
+  border-radius: var(--pa-radius-control);
 }
 
 .node h3,
@@ -179,7 +348,7 @@ select {
   font-size: 0.8rem;
   font-weight: normal;
   padding: 0.05rem 0.4rem;
-  border: 1px solid GrayText;
+  border: 1px solid var(--pa-text-muted);
   border-radius: 999px;
 }
 
@@ -193,7 +362,7 @@ select {
   gap: 0.25rem 1rem;
   align-items: center;
   padding: 0.35rem 0;
-  border-top: 1px solid color-mix(in srgb, GrayText 25%, transparent);
+  border-top: var(--pa-border);
 }
 
 .param-head {
@@ -217,7 +386,7 @@ select {
 }
 
 .param-number {
-  width: 6rem;
+  width: 7rem;
 }
 
 .param.pending .param-control {
@@ -226,12 +395,6 @@ select {
 
 .loading {
   font-style: italic;
-}
-
-input:focus-visible,
-summary:focus-visible {
-  outline: 3px solid Highlight;
-  outline-offset: 2px;
 }
 
 @media (max-width: 40rem) {
@@ -268,12 +431,21 @@ table.slots td,
 .restore td {
   text-align: left;
   padding: 0.3rem 0.5rem;
-  border-top: 1px solid color-mix(in srgb, GrayText 25%, transparent);
+  border-top: var(--pa-border);
   vertical-align: middle;
 }
 
+table.slots th,
+.restore th {
+  font-size: var(--pa-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pa-text-muted);
+}
+
 td.problem {
-  color: firebrick;
+  color: var(--pa-error);
 }
 
 td .hint {
@@ -283,12 +455,14 @@ td .hint {
 .draft {
   margin-block: 0.5rem;
   padding: 0.25rem 0.75rem;
-  border-left: 4px solid Highlight;
-  background: color-mix(in srgb, Highlight 8%, transparent);
+  border-left: 5px solid var(--pa-amber);
+  background: var(--pa-paper);
 }
 
+/* The sound playing: the current thing, marked in amber. */
 tr.playing {
-  background: color-mix(in srgb, Highlight 12%, transparent);
+  box-shadow: inset 4px 0 0 var(--pa-amber);
+  background: var(--pa-paper);
 }
 
 .slot-actions {
@@ -302,8 +476,8 @@ tr.playing {
 .restore {
   margin-block: 0.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid GrayText;
-  border-radius: 6px;
+  border: var(--pa-border);
+  border-radius: var(--pa-radius-control);
 }
 
 .restore h3:focus {
@@ -311,22 +485,26 @@ tr.playing {
 }
 
 .restore .cannot {
-  color: firebrick;
+  color: var(--pa-error);
 }
 
 .restore .done {
-  color: green;
+  color: var(--pa-ok);
 }
 
+/* A dialog is a card (pa-card) over a dimmed page. */
 dialog.confirm {
   max-width: 34rem;
-  border: 1px solid GrayText;
-  border-radius: 8px;
-  padding: 1rem 1.25rem;
+  background: var(--pa-card);
+  color: var(--pa-text);
+  border: var(--pa-border);
+  border-top: var(--pa-card-accent);
+  border-radius: var(--pa-radius-card);
+  padding: var(--pa-5);
 }
 
 dialog.confirm::backdrop {
-  background: rgb(0 0 0 / 40%);
+  background: color-mix(in srgb, var(--pa-ink) 55%, transparent);
 }
 
 dialog.confirm h2 {
@@ -339,19 +517,9 @@ dialog.confirm input[type="text"] {
 }
 
 .field-problem {
-  color: firebrick;
+  color: var(--pa-error);
   min-height: 1.2em;
-  font-size: 0.875rem;
-}
-
-.confirm-action {
-  font-weight: 600;
-}
-
-button:focus-visible,
-select:focus-visible {
-  outline: 3px solid Highlight;
-  outline-offset: 2px;
+  font-size: var(--pa-text-sm);
 }
 
 /* Firmware update */
@@ -375,17 +543,14 @@ ul.releases li {
 
 .problem-text,
 .check-errors {
-  color: firebrick;
-}
-
-button.primary {
-  font-weight: 600;
+  color: var(--pa-error);
 }
 
 #update-progress {
   width: 100%;
   max-width: 30rem;
   height: 1.25rem;
+  accent-color: var(--pa-amber);
 }
 
 details > summary {
@@ -399,8 +564,8 @@ details > summary {
 .chain-view {
   margin-block: 0.75rem;
   padding: 0.25rem 0.75rem;
-  border: 1px solid color-mix(in srgb, GrayText 50%, transparent);
-  border-radius: 6px;
+  border: var(--pa-border);
+  border-radius: var(--pa-radius-control);
 }
 
 .chain-view h4 {
@@ -424,7 +589,7 @@ body.editing main > section:not(#editor-section) {
 .entries .entry {
   margin-block: 0.5rem;
   padding: 0.25rem 0.5rem;
-  border-top: 1px solid color-mix(in srgb, GrayText 25%, transparent);
+  border-top: var(--pa-border);
 }
 
 .entries .entry p {
@@ -440,7 +605,7 @@ body.editing main > section:not(#editor-section) {
 
 #editor-problems li.problem,
 #editor-heap.problem {
-  color: firebrick;
+  color: var(--pa-error);
 }
 
 /* The chain editor's tree. */
@@ -468,13 +633,9 @@ body.editing main > section:not(#editor-section) {
 }
 
 .tree-row.selected {
-  background: color-mix(in srgb, Highlight 15%, transparent);
-  outline: 1px solid Highlight;
-}
-
-[role="treeitem"]:focus-visible > .tree-row {
-  outline: 3px solid Highlight;
-  outline-offset: 1px;
+  background: var(--pa-paper);
+  box-shadow: inset 4px 0 0 var(--pa-amber);
+  outline: 1px solid var(--pa-rule);
 }
 
 [role="treeitem"]:focus {
@@ -500,13 +661,13 @@ body.editing main > section:not(#editor-section) {
 }
 
 .tree-row.drop-into {
-  outline: 2px dashed Highlight;
+  outline: 2px dashed var(--pa-amber);
 }
 
 .drop-marker {
   position: absolute;
   height: 3px;
-  background: Highlight;
+  background: var(--pa-amber);
   pointer-events: none;
 }
 
@@ -526,7 +687,7 @@ body.editing main > section:not(#editor-section) {
 }
 
 .control-form {
-  border-left: 3px solid Highlight;
+  border-left: 3px solid var(--pa-amber);
   padding: 0.5rem 0 0.5rem 1rem;
   margin: 0.5rem 0 1rem;
 }
@@ -548,8 +709,8 @@ body.editing main > section:not(#editor-section) {
   gap: 1rem;
   align-items: start;
   padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, GrayText 50%, transparent);
-  border-radius: 0.5rem;
+  border: var(--pa-border);
+  border-radius: var(--pa-radius-control);
 }
 
 .pedal-face ul {
@@ -606,17 +767,19 @@ body.editing main > section:not(#editor-section) {
 }
 
 .pedal-knob.unused {
-  color: GrayText;
+  color: var(--pa-text-muted);
 }
 
 .pedal-knob.waiting .dial {
   border-style: dashed;
-  border-color: darkorange;
+  border-color: var(--pa-amber);
 }
 
+/* Amber behind ink text, as the standard allows. */
 .waiting-note {
-  font-size: 0.75rem;
-  background: color-mix(in srgb, darkorange 20%, transparent);
+  font-size: var(--pa-text-xs);
+  background: var(--pa-amber);
+  color: var(--pa-ink);
   padding-inline: 0.25rem;
   border-radius: 0.25rem;
 }
@@ -632,14 +795,17 @@ body.editing main > section:not(#editor-section) {
 }
 
 .pedal-switch.lit .switch-name {
-  background: color-mix(in srgb, darkorange 35%, Canvas);
+  background: var(--pa-amber);
+  color: var(--pa-ink);
+  border-color: var(--pa-amber);
 }
 
+/* The pedal's display: cream on ink, in both themes. */
 .pedal-display {
-  font-family: ui-monospace, monospace;
+  font-family: var(--pa-font-mono);
   font-size: 0.85rem;
-  background: color-mix(in srgb, CanvasText 88%, Canvas);
-  color: Canvas;
+  background: var(--pa-ink);
+  color: var(--pa-cream);
   border-radius: 0.375rem;
   padding: 0.5rem;
 }
@@ -650,7 +816,7 @@ body.editing main > section:not(#editor-section) {
 
 .display-title {
   font-weight: 700;
-  border-bottom: 1px solid color-mix(in srgb, Canvas 40%, transparent);
+  border-bottom: 1px solid var(--pa-on-ink-muted);
 }
 
 .display-rows {
@@ -668,16 +834,16 @@ body.editing main > section:not(#editor-section) {
 }
 
 .display-rows li.selected {
-  outline: 1px solid Canvas;
+  outline: 1px solid var(--pa-cream);
 }
 
 .display-rows li.editing {
-  background: Canvas;
-  color: CanvasText;
+  background: var(--pa-cream);
+  color: var(--pa-ink);
 }
 
 .display-status {
-  border-top: 1px solid color-mix(in srgb, Canvas 40%, transparent);
+  border-top: 1px solid var(--pa-on-ink-muted);
   opacity: 0.7;
   font-style: italic;
 }
@@ -732,11 +898,11 @@ body.editing main > section:not(#editor-section) {
 }
 
 .panel-knob.unused .dial {
-  color: GrayText;
+  color: var(--pa-text-muted);
 }
 
 .panel-knob.shared .dial {
-  border-color: darkorange;
+  border-color: var(--pa-amber);
 }
 
 .panel-knob select {
@@ -762,22 +928,23 @@ body.editing main > section:not(#editor-section) {
 }
 
 .panel-params li.taken {
-  color: GrayText;
+  color: var(--pa-text-muted);
 }
 
 .shared-note {
-  font-size: 0.75rem;
+  font-size: var(--pa-text-xs);
   text-align: center;
-  background: color-mix(in srgb, darkorange 20%, transparent);
+  background: var(--pa-amber);
+  color: var(--pa-ink);
   border-radius: 0.25rem;
   padding-inline: 0.25rem;
 }
 
 .panel-display {
-  font-family: ui-monospace, monospace;
+  font-family: var(--pa-font-mono);
   font-size: 0.85rem;
-  background: color-mix(in srgb, CanvasText 88%, Canvas);
-  color: Canvas;
+  background: var(--pa-ink);
+  color: var(--pa-cream);
   border-radius: 0.375rem;
   padding: 0.5rem;
 }
@@ -795,21 +962,30 @@ body.editing main > section:not(#editor-section) {
 }
 
 .panel-display .row-tools button {
-  font-size: 0.75rem;
+  font-size: var(--pa-text-xs);
   padding: 0 0.375rem;
+  background: var(--pa-ink-raised);
+  color: var(--pa-cream);
+  border-color: var(--pa-on-ink-muted);
+}
+
+/* Small enough to sit in a display row with a mouse; touch keeps 44 px (below). */
+@media not (pointer: coarse) {
+  .panel-display .row-tools button {
+    min-height: 0;
+  }
 }
 
 .panel-hidden {
   margin-top: 0.5rem;
   padding: 0.375rem;
-  border: 1px dashed color-mix(in srgb, GrayText 50%, transparent);
+  border: 1px dashed var(--pa-rule);
   border-radius: 0.375rem;
 }
 
 .chain-panel .drop-target {
-  outline: 2px solid Highlight;
+  outline: 2px solid var(--pa-amber);
   outline-offset: 1px;
-  background: color-mix(in srgb, Highlight 15%, transparent);
 }
 
 .chain-panel.dragging {
@@ -821,8 +997,9 @@ body.editing main > section:not(#editor-section) {
   pointer-events: none;
   z-index: 10;
   padding: 0.125rem 0.375rem;
-  background: Canvas;
-  border: 1px solid Highlight;
+  background: var(--pa-card);
+  color: var(--pa-text);
+  border: 1px solid var(--pa-amber);
   border-radius: 0.25rem;
   font-size: 0.85rem;
 }
