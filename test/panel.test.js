@@ -12,7 +12,10 @@ test('people see controls from 1; the protocol counts from 0', () => {
 
 test('INFO’s counts are checked before use', () => {
   const ok = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
-  assert.deepEqual(panelFrom(ok), { ...ok, roleKnobs: [] }, 'no role knobs before version 14');
+  assert.deepEqual(panelFrom(ok), { ...ok, rowLimit: 8, roleKnobs: [] }, 'no role knobs before version 14, no scrolling before 17');
+  assert.equal(panelFrom({ ...ok, rowLimit: 32 })?.rowLimit, 32);
+  assert.equal(panelFrom({ ...ok, rowLimit: 7 }), null, 'fewer rows than the display shows');
+  assert.equal(panelFrom({ ...ok, rowLimit: 255 }), null, 'rows 254 and 255 are auto and hidden');
   const roles = panelFrom({ ...ok, roleKnobs: [0, 1, 255, 9, 4, 2.5] });
   assert.deepEqual(roles.roleKnobs, [0, 1, 255, 255, 4, 255], 'a knob the pedal lacks is none');
   assert.deepEqual([roleKnob(roles, 1), roleKnob(roles, 3), roleKnob(roles, 5), roleKnob(roles, 9)], [0, null, 4, null]);

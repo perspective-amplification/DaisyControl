@@ -50,7 +50,7 @@ import {
  * @property {number} control 255 for none
  * @property {number} knobCurve
  * @property {number} macroRole
- * @property {number} displayRow 255 hidden, 254 the next free row
+ * @property {number} displayRow 255 hidden, 254 the row after the highest in use
  * @property {number} min
  * @property {number} max
  * @property {number} defaultValue

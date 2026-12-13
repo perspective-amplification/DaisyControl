@@ -10,9 +10,13 @@
  */
 
 /** The protocol version this app implements and sends in HELLO. */
-export const APP_PROTOCOL_VERSION = 16;
+export const APP_PROTOCOL_VERSION = 17;
 
-/** Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal. */
+/**
+ * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
+ * 0x23, 0x30-0x32 and 0xA0, the preset messages of version 4, are retired
+ * (version 17): reserved, never sent and never reused.
+ */
 export const MsgType = Object.freeze({
   HELLO: 0x01,
   PING: 0x02,
@@ -194,7 +198,7 @@ export const CostTable = Object.freeze({ EFFECT_TYPES: 0, CHAINS: 1 });
 export const NO_EFFECT = 255;
 /** Parent of node 0, display row of a hidden parameter, control or mode toggle meaning "none". */
 export const NONE_U8 = 255;
-/** A chain control's display row meaning "the next free row". */
+/** A chain control's display row meaning "the row after the highest in use" (the document's auto row). */
 export const NEXT_FREE_ROW = 254;
 /** A cost that was not measured. */
 export const NOT_MEASURED = 65535;

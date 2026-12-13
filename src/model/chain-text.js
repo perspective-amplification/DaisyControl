@@ -222,7 +222,7 @@ function controlText(c, n) {
   if (c.binding === Binding.KNOB && reach.length) reach[0] += `, ${CURVE_NAMES[c.knobCurve] ?? `curve ${c.knobCurve}`} curve`;
   parts.push(...reach);
   if (c.displayRow === NONE_U8) parts.push('not on the display');
-  else if (c.displayRow === NEXT_FREE_ROW) parts.push('on the next free display row');
+  else if (c.displayRow === NEXT_FREE_ROW) parts.push('on the display row after the last in use');
   else parts.push(`display row ${c.displayRow + 1}`);
   if (c.flags & ControlFlag.SCALED_DISPLAY) parts.push(`the display shows the value × ${tidy(c.displayScale)}`);
   if (c.flags & ControlFlag.ENUM_WRAPS) parts.push('wraps round');

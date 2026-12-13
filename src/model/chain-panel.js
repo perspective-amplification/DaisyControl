@@ -33,9 +33,9 @@ export const LAST_PANEL_KEY = 'daisycontrol.lastPanel';
  * @param {Panel} panel
  */
 export function rememberPanel(storage, panel) {
-  const { knobs, encoders, footswitches, displayRows, roleKnobs } = panel;
+  const { knobs, encoders, footswitches, displayRows, rowLimit, roleKnobs } = panel;
   try {
-    storage.setItem(LAST_PANEL_KEY, JSON.stringify({ knobs, encoders, footswitches, displayRows, roleKnobs }));
+    storage.setItem(LAST_PANEL_KEY, JSON.stringify({ knobs, encoders, footswitches, displayRows, rowLimit, roleKnobs }));
   } catch {
     // Storage full or refused: the picture is then shown only with a pedal.
   }
@@ -60,12 +60,13 @@ export function recalledPanel(storage) {
 /**
  * The row each control is shown on, as the pedal places them: explicit rows
  * as given, auto rows after the highest explicit one in the controls' order,
- * and none (null) for hidden ones or auto rows past the display.
+ * and none (null) for hidden ones or rows at or past the row limit (INFO,
+ * version 17: the display scrolls through the rows below it).
  * @param {ChainJson} chain
- * @param {number} displayRows
+ * @param {number} rowLimit
  * @returns {Map<number, number | null>} By control ID
  */
-export function effectiveRows(chain, displayRows) {
+export function effectiveRows(chain, rowLimit) {
   const controls = chain.controls ?? [];
   const explicit = controls.map((/** @type {any} */ c) => c.row).filter((r) => Number.isInteger(r));
   let next = explicit.length ? Math.max(...explicit) + 1 : 0;
@@ -74,19 +75,19 @@ export function effectiveRows(chain, displayRows) {
   for (const c of controls) {
     const row = c.row ?? 'auto';
     if (row === 'hidden') out.set(c.id, null);
-    else if (row === 'auto') out.set(c.id, next < displayRows ? next++ : null);
-    else out.set(c.id, row < displayRows ? row : null);
+    else if (row === 'auto') out.set(c.id, next < rowLimit ? next++ : null);
+    else out.set(c.id, row < rowLimit ? row : null);
   }
   return out;
 }
 
 /**
  * The controls on the display, in row order, and the rest.
- * @param {ChainJson} chain @param {number} displayRows
+ * @param {ChainJson} chain @param {number} rowLimit
  * @returns {{ shown: { id: number, row: number }[], hidden: number[] }}
  */
-export function displayList(chain, displayRows) {
-  const rows = effectiveRows(chain, displayRows);
+export function displayList(chain, rowLimit) {
+  const rows = effectiveRows(chain, rowLimit);
   const shown = [...rows].filter(([, r]) => r !== null).map(([id, r]) => ({ id, row: /** @type {number} */ (r) }));
   shown.sort((a, b) => a.row - b.row);
   return { shown, hidden: [...rows].filter(([, r]) => r === null).map(([id]) => id) };

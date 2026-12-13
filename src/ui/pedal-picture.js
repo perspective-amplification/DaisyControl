@@ -134,7 +134,11 @@ export class PedalPicture {
     return side;
   }
 
-  /** The display: the title, a line per parameter row, and the status line. @param {PedalView} v */
+  /**
+   * The display: the title, a line per parameter row in the view, a scroll
+   * bar when there are rows past it (version 17), and the status line.
+   * @param {PedalView} v
+   */
   display(v) {
     const box = document.createElement('div');
     box.className = 'pedal-display';
@@ -147,7 +151,7 @@ export class PedalPicture {
     rows.className = 'display-rows';
     rows.setAttribute('aria-label', 'Parameter rows');
     const byRow = new Map(v.rows.map((r) => [r.row, r]));
-    for (let i = 0; i < v.displayRows; i++) {
+    for (let i = v.firstRow; i < v.firstRow + v.displayRows; i++) {
       const li = document.createElement('li');
       const r = byRow.get(i);
       if (!r) {
@@ -170,10 +174,26 @@ export class PedalPicture {
       }
       rows.append(li);
     }
+    const view = document.createElement('div');
+    view.className = 'display-view';
+    view.append(rows);
+    if (v.scroll) {
+      const { first, visible, total } = v.scroll;
+      rows.setAttribute('aria-label', `Parameter rows ${first + 1} to ${first + visible} of ${total}`);
+      const bar = document.createElement('div');
+      bar.className = 'display-scroll';
+      bar.setAttribute('aria-hidden', 'true');
+      const thumb = document.createElement('div');
+      thumb.className = 'display-scroll-thumb';
+      thumb.style.top = `${(100 * first) / total}%`;
+      thumb.style.height = `${(100 * visible) / total}%`;
+      bar.append(thumb);
+      view.append(bar);
+    }
     const status = document.createElement('p');
     status.className = 'display-status';
     status.textContent = 'Status line';
-    box.append(title, rows, status);
+    box.append(title, view, status);
     return box;
   }
 
@@ -199,6 +219,7 @@ export class PedalPicture {
       });
       out.push(p);
     };
+    line('On rows E1 scrolls to: ', v.offView);
     line('On the expression pedal (EP): ', v.expression);
     line('Only this app reaches: ', v.offPanel);
     if (v.innerCount) {

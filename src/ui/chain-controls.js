@@ -367,12 +367,12 @@ export class ControlsPart {
     const rowFields = fields(
       this.select('Macro role', 'macro', MACROS, macro, (v) => this.change((x) => { if (v === 'none') { delete x.macro; delete x.primary; } else x.macro = v; }, `Macro role: ${v}.`)),
       primary,
-      this.select('Display', 'row', [['auto', 'Next free row'], ['hidden', 'Hidden'], ['row', 'A given row']], rowValue, (v) => this.change((x) => {
+      this.select('Display', 'row', [['auto', 'After the last row in use'], ['hidden', 'Hidden'], ['row', 'A given row']], rowValue, (v) => this.change((x) => {
         if (v === 'auto') delete x.row; else if (v === 'hidden') x.row = 'hidden'; else x.row = 0;
-      }, v === 'row' ? 'Shown on row 1.' : v === 'hidden' ? 'Not shown on the display.' : 'Shown on the next free row.')),
+      }, v === 'row' ? 'Shown on row 1.' : v === 'hidden' ? 'Not shown on the display.' : 'Shown on the row after the last in use.')),
     );
     if (rowValue === 'row') {
-      rowFields.append(this.number('Row (1 is the top)', 'rownum', c.row + 1, { min: 1, max: this.editor.host.session.panel?.displayRows ?? 254, step: 1 }, (v, x) => { x.row = v - 1; }, (v) => `Shown on row ${v}.`));
+      rowFields.append(this.number('Row (1 is the top)', 'rownum', c.row + 1, { min: 1, max: this.editor.host.session.panel?.rowLimit ?? 254, step: 1 }, (v, x) => { x.row = v - 1; }, (v) => `Shown on row ${v}.`));
     }
     const scaled = 'scale' in c;
     const scaleRow = fields(this.check('Show the value scaled', 'scaled', scaled, (v) => this.change((x) => { if (v) x.scale = 1; else delete x.scale; }, v ? 'The display shows the value × the scale.' : 'The display shows the value as it is.')));

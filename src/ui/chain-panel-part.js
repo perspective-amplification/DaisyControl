@@ -86,8 +86,8 @@ export class PanelPart {
     }
     const { panel, live } = found;
     this.source.textContent = live
-      ? `This pedal: ${panel.knobs} knobs and ${panel.displayRows} display rows. Drag a control or an effect’s parameter (by its handle ⠿) onto a knob, or drag the display’s rows into order; the menus and buttons do the same. Esc cancels a drag.`
-      : `No pedal is connected, so this shows the last pedal seen on this device: ${panel.knobs} knobs and ${panel.displayRows} display rows.`;
+      ? `This pedal: ${panel.knobs} knobs, and ${panel.rowLimit} display rows, ${panel.displayRows} shown at a time. Drag a control or an effect’s parameter (by its handle ⠿) onto a knob, or drag the display’s rows into order; the menus and buttons do the same. Esc cancels a drag.`
+      : `No pedal is connected, so this shows the last pedal seen on this device: ${panel.knobs} knobs, and ${panel.rowLimit} display rows, ${panel.displayRows} shown at a time.`;
     const roles = panel.roleKnobs.filter((k) => k !== 255).length;
     this.suggest.disabled = !roles;
     this.suggestHint.textContent = roles
@@ -193,7 +193,7 @@ export class PanelPart {
   display(panel) {
     const chain = this.chain;
     const byId = new Map((/** @type {Json[]} */ (chain.controls ?? [])).map((c) => [c.id, c]));
-    const { shown, hidden } = displayList(chain, panel.displayRows);
+    const { shown, hidden } = displayList(chain, panel.rowLimit);
     const order = shown.map((s) => s.id);
     const box = make('div', undefined, 'panel-display');
     box.setAttribute('role', 'group');
@@ -204,7 +204,10 @@ export class PanelPart {
     rows.dataset.drop = 'rows';
     shown.forEach(({ id, row }, i) => {
       const c = byId.get(id);
-      const li = make('li');
+      // Rows past the first screen are reached by scrolling (version 17): a
+      // line before the first of them
+      const first = row >= panel.displayRows && (i === 0 || shown[i - 1].row < panel.displayRows);
+      const li = make('li', undefined, first ? 'scrolled' : undefined);
       li.dataset.at = String(i);
       const gap = row !== i ? ` (row ${row + 1})` : '';
       li.append(this.handle({ control: id }, `Drag ${this.name(c)}`), make('span', `${this.name(c)}${gap}`, 'row-name'));
@@ -227,6 +230,9 @@ export class PanelPart {
       rows.append(li);
     }
     box.append(rows, make('p', 'Status line', 'display-status'));
+    if (shown.some((s) => s.row >= panel.displayRows)) {
+      box.append(make('p', `The pedal shows ${panel.displayRows} rows at a time: those after the dashed line are reached by scrolling with E1.`, 'hint'));
+    }
 
     const off = make('div', undefined, 'panel-hidden');
     off.dataset.drop = 'hidden';
@@ -237,7 +243,7 @@ export class PanelPart {
       const li = make('li');
       li.append(this.handle({ control: id }, `Drag ${this.name(c)}`), make('span', this.name(c)));
       const show = button('Show', () => {
-        if (order.length >= panel.displayRows) { this.editor.host.say(`Not shown: all ${panel.displayRows} rows are in use. Hide one first.`); return; }
+        if (order.length >= panel.rowLimit) { this.editor.host.say(`Not shown: all ${panel.rowLimit} rows are in use. Hide one first.`); return; }
         this.order([...order, id], `Put ${this.name(c)} on row ${order.length + 1}.`, `up:${id}`);
       }, `Show ${this.name(c)} on the display`);
       show.dataset.focus = hidden.indexOf(id) === 0 ? 'show-first' : `show:${id}`;
@@ -394,7 +400,7 @@ export class PanelPart {
     }
     const found = this.panel();
     if (!found) return;
-    const order = displayList(this.chain, found.panel.displayRows).shown.map((s) => s.id);
+    const order = displayList(this.chain, found.panel.rowLimit).shown.map((s) => s.id);
     const c = (this.chain.controls ?? []).find((/** @type {Json} */ x) => x.id === id);
     if ('hidden' in t) {
       if (!order.includes(id)) { this.editor.host.say('Not moved: it is already off the display.'); return; }
@@ -403,8 +409,8 @@ export class PanelPart {
     }
     const without = order.filter((x) => x !== id);
     const at = Math.min(/** @type {number} */ (t.at), without.length);
-    if (!order.includes(id) && order.length >= found.panel.displayRows) {
-      this.editor.host.say(`Not shown: all ${found.panel.displayRows} rows are in use. Hide one first.`);
+    if (!order.includes(id) && order.length >= found.panel.rowLimit) {
+      this.editor.host.say(`Not shown: all ${found.panel.rowLimit} rows are in use. Hide one first.`);
       return;
     }
     without.splice(at, 0, id);

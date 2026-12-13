@@ -864,10 +864,10 @@ export function chainProblems(chain, ctx = {}) {
   }
 
   if (ctx.panel) {
-    const { knobs, displayRows } = ctx.panel;
+    const { knobs, rowLimit } = ctx.panel;
     for (const c of rec.controls) {
-      if (c.displayRow < 254 && c.displayRow >= displayRows) {
-        fail(`${c.name}: it is on display row ${c.displayRow + 1}, but the pedal shows ${displayRows} row${displayRows === 1 ? '' : 's'} of parameters`, { control: c.id });
+      if (c.displayRow < 254 && c.displayRow >= rowLimit) {
+        fail(`${c.name}: it is on display row ${c.displayRow + 1}, but the pedal has ${rowLimit} row${rowLimit === 1 ? '' : 's'} of parameters`, { control: c.id });
       }
       if (c.binding === 1 && c.control >= knobs) {
         fail(`${c.name}: it is on ${knobLabel(c.control)}, but the pedal has ${knobs} knob${knobs === 1 ? '' : 's'}${knobs ? ` (${knobLabel(0)} to ${knobLabel(knobs - 1)})` : ''}`, { control: c.id });

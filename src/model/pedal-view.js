@@ -34,6 +34,7 @@ import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
  * @property {boolean} editing
  * @property {number | null} selectedRow 255 for none; null from a pedal before version 13
  * @property {number | null} pickup
+ * @property {number | null} [firstRow] The row at the top of the view (version 17)
  */
 
 /**
@@ -78,8 +79,13 @@ import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
  * @property {string} title The sound's display: the effect's name
  * @property {boolean} edited The values differ from the saved sound (`*`)
  * @property {ViewKnob[]} knobs
- * @property {ViewRow[]} rows The display's parameter rows, in order
- * @property {number} displayRows INFO's rows for parameters
+ * @property {ViewRow[]} rows The parameter rows in the display's view, in order
+ * @property {number} displayRows INFO's rows shown at a time
+ * @property {number} firstRow The row at the top of the view (version 17)
+ * @property {{ first: number, visible: number, total: number } | null} scroll
+ *   Where the view is among the rows in use, when there are more than fit
+ *   (the pedal's scroll bar); null otherwise
+ * @property {ViewParam[]} offView On rows outside the view: E1 scrolls to them
  * @property {ViewControl[]} encoders
  * @property {ViewControl[]} footswitches
  * @property {ViewParam[]} expression On the expression pedal
@@ -100,7 +106,7 @@ const FOOTSWITCH_JOBS = [
   { short: 'TT', press: 'Tap tempo', hold: 'Metronome' },
 ];
 const ENCODER_JOBS = [
-  { turn: 'Selects a row', press: 'Starts or ends editing the selected row' },
+  { turn: 'Selects a row, scrolling the display to it', press: 'Starts or ends editing the selected row' },
   { turn: 'Edits the selected row while editing', press: 'Switches a selected time between time and tempo' },
 ];
 
@@ -131,17 +137,25 @@ export function pedalView({ panel, effect, state }) {
     waiting: playing && (pickup & (1 << index)) !== 0,
   }));
 
-  const rows = playing
-    ? displayOrder(root).shown.filter((p) => p.displayRow < panel.displayRows).map((p) => ({
-      row: p.displayRow,
-      param: viewParam(p),
-      selected: p.displayRow === selectedRow,
-      editing: p.displayRow === selectedRow && !!state?.editing,
-    }))
-    : [];
+  // Version 17: the display shows displayRows of the rows below the row
+  // limit, from the first row STATE gives (untrusted: 0 if out of range).
+  const reported = state?.firstRow ?? 0;
+  const firstRow = Number.isInteger(reported) && reported >= 0 && reported < panel.rowLimit ? reported : 0;
+  const inView = (/** @type {number} */ row) => row >= firstRow && row < firstRow + panel.displayRows;
+  const onRow = (/** @type {EffectParam} */ p) => p.displayRow < panel.rowLimit;
+  const rowParams = playing ? displayOrder(root).shown.filter(onRow) : [];
+  const rows = rowParams.filter((p) => inView(p.displayRow)).map((p) => ({
+    row: p.displayRow,
+    param: viewParam(p),
+    selected: p.displayRow === selectedRow,
+    editing: p.displayRow === selectedRow && !!state?.editing,
+  }));
+  const rowsUsed = rowParams.reduce((n, p) => Math.max(n, p.displayRow + 1), 0);
+  const scroll = rowsUsed > panel.displayRows
+    ? { first: firstRow, visible: panel.displayRows, total: Math.max(rowsUsed, firstRow + panel.displayRows) }
+    : null;
 
   const onKnob = (/** @type {EffectParam} */ p) => p.binding === Binding.KNOB && p.control < panel.knobs;
-  const onRow = (/** @type {EffectParam} */ p) => p.displayRow < panel.displayRows;
   const onExpression = (/** @type {EffectParam} */ p) => p.binding === Binding.EXPRESSION;
 
   return {
@@ -151,6 +165,9 @@ export function pedalView({ panel, effect, state }) {
     knobs,
     rows,
     displayRows: panel.displayRows,
+    firstRow,
+    scroll,
+    offView: rowParams.filter((p) => !inView(p.displayRow)).map(viewParam),
     encoders: Array.from({ length: panel.encoders }, (_, i) => ({ label: encoderLabel(i), ...(ENCODER_JOBS[i] ?? { press: 'Not known' }) })),
     footswitches: Array.from({ length: panel.footswitches }, (_, i) => ({
       label: footswitchLabel(i),

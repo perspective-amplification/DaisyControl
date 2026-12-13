@@ -11,7 +11,7 @@ import {
   rememberPanel, setDisplayOrder, suggestControls,
 } from '../src/model/chain-panel.js';
 
-const PANEL = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] };
+const PANEL = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, rowLimit: 32, roleKnobs: [0, 1, 2, 3, 4] };
 
 const chain = () => ({
   key: 'pd',
@@ -47,6 +47,8 @@ test('the last pedal’s panel is remembered, checked, and survives a broken sto
   assert.equal(recalledPanel(storage), null);
   rememberPanel(storage, PANEL);
   assert.deepEqual(recalledPanel(storage), PANEL);
+  store.set(LAST_PANEL_KEY, JSON.stringify({ ...PANEL, rowLimit: undefined }));
+  assert.equal(recalledPanel(storage)?.rowLimit, 8, 'one remembered before version 17 does not scroll');
   store.set(LAST_PANEL_KEY, '{"knobs": 99}');
   assert.equal(recalledPanel(storage), null, 'out of range or incomplete');
   store.set(LAST_PANEL_KEY, 'not json');
@@ -89,7 +91,8 @@ test('a control made from a parameter copies it and maps to it one to one', () =
   const { chain: c, id } = controlFromParam(chain(), 'trem', param({ id: 2, name: 'Rate', min: 0.1, max: 12, defaultValue: 4, step: 0.1 }), 4);
   assert.equal(id, 4);
   assert.deepEqual(c.controls.at(-1), { id: 4, name: 'Rate', min: 0.1, max: 12, default: 4, step: 0.1, knob: { index: 4 }, map: [{ to: 'trem', id: 2 }] });
-  assert.equal(effectiveRows(c, 8).get(4), null, 'auto, after row 7, so hidden on an 8-row pedal');
+  assert.equal(effectiveRows(c, 8).get(4), null, 'auto, after row 7, so hidden with a row limit of 8');
+  assert.equal(effectiveRows(c, 32).get(4), 8, 'version 17: row 9, reached by scrolling');
   valid(c);
 
   const e = controlFromParam(chain(), 'trem', param({

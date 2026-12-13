@@ -97,11 +97,15 @@ test('INFO, with extra fields at the end ignored', () => {
 
 test('INFO gives the panel and, from version 14, the role knobs, and encodes back to the same bytes', () => {
   const v13 = decodePedalMessage(MsgType.INFO, bytes(u16(13), [1, 3], u16(508), str('DaisyFX'), str('v0.6.0'), [6, 2, 4, 8]));
-  assert.deepEqual(v13.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: null });
+  assert.deepEqual(v13.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: null, rowLimit: null });
 
-  const payload = bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1, 2, 3, 4], [0xcc]);
+  const v14 = decodePedalMessage(MsgType.INFO, bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1, 2, 3, 4]));
+  assert.deepEqual(v14.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4], rowLimit: null });
+
+  // Version 17: the row limit after the role knobs.
+  const payload = bytes(u16(17), [1, 3], u16(508), str('DaisyFX'), str('v0.10.0'), [6, 2, 4, 8], [5, 0, 1, 2, 3, 4], [32], [0xcc]);
   const m = decodePedalMessage(MsgType.INFO, payload);
-  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] });
+  assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4], rowLimit: 32 });
   assert.deepEqual(encodePedalMessage(m), payload.slice(0, -1), 'the unknown byte at the end is ignored');
 
   assert.throws(() => decodePedalMessage(MsgType.INFO, bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1])), /role knob/, 'a count past the end');
@@ -124,9 +128,14 @@ test('LOG, STATE and ERROR', () => {
   assert.deepEqual([state.editing, state.selectedRow, state.pickup], [false, null, null], 'before version 13');
 
   // Version 13: E2 editing (bit 5), the selected row and the knobs waiting for pickup.
-  const v13 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0b100000, 24, 3, 0b100101, 0xee]));
-  assert.deepEqual([v13.editing, v13.selectedRow, v13.pickup], [true, 3, 0b100101]);
+  const v13 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0b100000, 24, 3, 0b100101]));
+  assert.deepEqual([v13.editing, v13.selectedRow, v13.pickup, v13.firstRow], [true, 3, 0b100101, null]);
   assert.deepEqual(encodePedalMessage(v13), bytes([0, 2, 7, 0b100000, 24, 3, 0b100101]));
+
+  // Version 17: the first row in view, then any later field is ignored.
+  const v17 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0, 24, 12, 0, 5, 0xee]));
+  assert.deepEqual([v17.selectedRow, v17.firstRow], [12, 5]);
+  assert.deepEqual(encodePedalMessage(v17), bytes([0, 2, 7, 0, 24, 12, 0, 5]));
 
   const err = decodePedalMessage(MsgType.ERROR, bytes([6, 0x20]));
   assert.equal(err.code, 6);

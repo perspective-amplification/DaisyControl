@@ -68,11 +68,12 @@ test('a shared knob, the expression pedal, rows past the display, a chain’s in
   const p = (id) => effect.params.get(`0:${id}`);
   Object.assign(p(3), { binding: Binding.KNOB, control: 0 }); // Time on K1 with Mix
   Object.assign(p(6), { binding: Binding.EXPRESSION, control: 0 });
-  const v = pedalView({ panel: { ...DEMO_PANEL, displayRows: 3 }, effect, state });
+  const v = pedalView({ panel: { ...DEMO_PANEL, displayRows: 3, rowLimit: 3 }, effect, state });
   assert.equal(knobText(v.knobs[0]), 'K1, K1 Mix 0.35 and Time 400 ms, waiting: turn it to a value to take over');
   assert.deepEqual(v.expression.map((x) => x.name), ['Repeat limit']);
   assert.deepEqual(v.rows.map((r) => r.row), [0, 1, 2], 'only the rows the pedal has');
-  assert.deepEqual(v.offPanel.map((x) => x.name), ['Subdivision', 'Tempo mode'], 'past the rows, so only the app reaches them');
+  assert.deepEqual(v.offPanel.map((x) => x.name), ['Subdivision', 'Tempo mode'], 'past the row limit, so only the app reaches them');
+  assert.equal(v.scroll, null);
 
   const chain = await current(3); // a demo_chain sound
   assert.ok(chain.effect.nodes.length > 1, 'sound 4 is the demo chain');
@@ -91,4 +92,43 @@ test('nothing to show but the footswitches outside playing a valid sound', () =>
     assert.equal(v.footswitches.length, 4);
   }
   assert.equal(pedalView({ panel: DEMO_PANEL, effect: null, state: { ...base, mode: Mode.TUNER } }).footswitches[3].lit, true, 'the metronome is on');
+});
+
+test('version 17: the display scrolls with E1, and the view shows where it is', async () => {
+  const panel = { ...DEMO_PANEL, displayRows: 3 };
+  const { client, fake } = await connect({ pedal: { panel } });
+  await client.hello();
+  await client.selectSound(0); // demo_delay: rows 0 to 4
+  const read = async () => {
+    const state = await client.getState();
+    const effect = buildEffect(state.effectIndex, await describeEffect(client, state.effectIndex));
+    return { state, v: pedalView({ panel, effect, state }) };
+  };
+  let { state, v } = await read();
+  assert.equal(state.firstRow, 0);
+  assert.deepEqual(v.rows.map((r) => r.row), [0, 1, 2]);
+  assert.deepEqual(v.scroll, { first: 0, visible: 3, total: 5 });
+  assert.deepEqual(v.offView.map((p) => p.name), ['Subdivision', 'Tempo mode'], 'reached by scrolling');
+  assert.deepEqual(v.offPanel.map((p) => p.name), ['Repeat limit']);
+
+  for (let i = 0; i < 3; i++) fake.turnE1(1); // to row 3: the view moves one row
+  ({ state, v } = await read());
+  assert.deepEqual([state.selectedRow, state.firstRow], [3, 1]);
+  assert.deepEqual(v.rows.map((r) => [r.row, r.selected]), [[1, false], [2, false], [3, true]]);
+  fake.turnE1(1);
+  fake.turnE1(1); // past row 4, back to the top
+  ({ state, v } = await read());
+  assert.deepEqual([state.selectedRow, state.firstRow], [0, 0], 'wrapping brings the view back to the top');
+  fake.turnE1(-1);
+  ({ state } = await read());
+  assert.deepEqual([state.selectedRow, state.firstRow], [4, 2], 'and back again to the bottom');
+
+  await client.selectSound(1);
+  await client.selectSound(0);
+  ({ state } = await read());
+  assert.deepEqual([state.selectedRow, state.firstRow], [0, 0], 'a new sound starts at the top');
+
+  // A first row that makes no sense is not trusted.
+  v = pedalView({ panel, effect: (await read()).v && buildEffect(0, await describeEffect(client, 0)), state: { ...state, firstRow: 200 } });
+  assert.equal(v.firstRow, 0);
 });

@@ -842,6 +842,28 @@ body.editing main > section:not(#editor-section) {
   color: var(--pa-ink);
 }
 
+.display-view {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.display-view .display-rows {
+  flex: 1;
+}
+
+/* Version 17: the pedal's scroll bar, beside the rows. */
+.display-scroll {
+  position: relative;
+  width: 3px;
+  background: var(--pa-on-ink-muted);
+}
+
+.display-scroll-thumb {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--pa-cream);
+}
+
 .display-status {
   border-top: 1px solid var(--pa-on-ink-muted);
   opacity: 0.7;
@@ -951,6 +973,10 @@ body.editing main > section:not(#editor-section) {
 
 .panel-display p {
   margin: 0;
+}
+
+.panel-display .display-rows li.scrolled {
+  border-top: 1px dashed var(--pa-on-ink-muted);
 }
 
 .panel-display .display-rows li {

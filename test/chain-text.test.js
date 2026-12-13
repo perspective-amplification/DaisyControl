@@ -55,7 +55,7 @@ test('fixed values, starting values, controls and the LED, in plain words', () =
     'Mix: 0 to 1; default 0.5; Knob K1, linear curve; Mix role (primary); display row 1.',
     'Depth: 0 to 1; default 0.3; Knob K2, squared curve; Depth role (primary); display row 2.',
     'Time: 100 to 1000 ms; default 300 ms; display row 3.',
-    'Spread: one of Narrow, Wide; default Narrow; on the next free display row; wraps round.',
+    'Spread: one of Narrow, Wide; default Narrow; on the display row after the last in use; wraps round.',
   ]);
   assert.deepEqual(t.other, ['The LED shows the envelope of Demo Tremolo.']);
 });

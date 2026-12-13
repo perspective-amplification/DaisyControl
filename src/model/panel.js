@@ -14,7 +14,10 @@
  * @property {number} knobs
  * @property {number} encoders Each with a push button
  * @property {number} footswitches Never bound to a parameter
- * @property {number} displayRows Parameter rows below the title
+ * @property {number} displayRows Parameter rows the display shows at a time,
+ *   below the title
+ * @property {number} rowLimit The most rows an effect's parameters may use
+ *   (version 17); the display scrolls through them, displayRows at a time
  * @property {number[]} roleKnobs The knob for each macro role, from role 1
  *   (mix) at index 0, NONE (255) for a role with no knob (version 14); empty
  *   from a pedal that does not say
@@ -26,14 +29,19 @@ export const UNKNOWN_PANEL_KNOBS = 16;
 /** Largest count of each kind the app accepts from a pedal. */
 const MAX_COUNT = 32;
 
+/** Highest row limit the app accepts: rows 254 and 255 mean auto and hidden. */
+const MAX_ROW_LIMIT = 254;
+
 /** A role with no knob. */
 export const NO_KNOB = 255;
 
 /**
- * The panel from INFO's counts and role knobs, or null if a count is out of
- * the range the app accepts (INFO is untrusted input). A role knob the panel
- * does not have counts as none; roles past MAX_COUNT are dropped.
- * @param {{ knobs: number, encoders: number, footswitches: number, displayRows: number, roleKnobs?: number[] | null }} counts
+ * The panel from INFO's counts, role knobs and row limit, or null if a count
+ * is out of the range the app accepts (INFO is untrusted input). A role knob
+ * the panel does not have counts as none; roles past MAX_COUNT are dropped.
+ * A missing row limit (a pedal before version 17, or a panel remembered
+ * before it) is the display rows: no scrolling.
+ * @param {{ knobs: number, encoders: number, footswitches: number, displayRows: number, roleKnobs?: number[] | null, rowLimit?: number | null }} counts
  * @returns {Panel | null}
  */
 export function panelFrom(counts) {
@@ -41,9 +49,11 @@ export function panelFrom(counts) {
   const ok = [knobs, encoders, footswitches, displayRows]
     .every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_COUNT);
   if (!ok) return null;
+  const rowLimit = counts.rowLimit ?? displayRows;
+  if (!Number.isInteger(rowLimit) || rowLimit < displayRows || rowLimit > MAX_ROW_LIMIT) return null;
   const raw = Array.isArray(counts.roleKnobs) ? counts.roleKnobs.slice(0, MAX_COUNT) : [];
   const roleKnobs = raw.map((k) => (Number.isInteger(k) && k >= 0 && k < knobs ? k : NO_KNOB));
-  return { knobs, encoders, footswitches, displayRows, roleKnobs };
+  return { knobs, encoders, footswitches, displayRows, rowLimit, roleKnobs };
 }
 
 /**

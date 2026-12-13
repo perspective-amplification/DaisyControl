@@ -229,18 +229,21 @@ function readDescriptionRecords(r, count) {
 /** @param {number} flags */
 /**
  * INFO's panel: the counts (version 13), then the knob for each macro role
- * (version 14), from role 1, 255 for none. A pedal before version 14 has no
- * role knobs (null). The count must fit the payload.
+ * (version 14), from role 1, 255 for none, then the row limit (version 17):
+ * the most rows an effect may use, which the display scrolls through. A
+ * pedal before version 14 has no role knobs (null), and one before 17 no
+ * row limit (null). The count must fit the payload.
  * @param {ByteReader} r
  */
 function decodePanel(r) {
   const panel = { knobs: r.u8('knobs'), encoders: r.u8('encoders'), footswitches: r.u8('footswitches'), displayRows: r.u8('display rows') };
-  if (!r.remaining) return { ...panel, roleKnobs: null };
+  if (!r.remaining) return { ...panel, roleKnobs: null, rowLimit: null };
   const count = r.u8('role count');
   /** @type {number[]} */
   const roleKnobs = [];
   for (let i = 0; i < count; i++) roleKnobs.push(r.u8('role knob'));
-  return { ...panel, roleKnobs };
+  const rowLimit = r.remaining ? r.u8('row limit') : null;
+  return { ...panel, roleKnobs, rowLimit };
 }
 
 function stateFlags(flags) {
@@ -435,6 +438,7 @@ const pedalCodecs = {
         if (m.panel.roleKnobs) {
           w.u8(m.panel.roleKnobs.length, 'role count');
           for (const k of m.panel.roleKnobs) w.u8(k, 'role knob');
+          if (m.panel.rowLimit !== undefined && m.panel.rowLimit !== null) w.u8(m.panel.rowLimit, 'row limit');
         }
       }
     },
@@ -461,7 +465,10 @@ const pedalCodecs = {
     encode: (w, m) => {
       w.u8(m.mode, 'mode').u8(m.effectIndex, 'effect index').u8(m.soundIndex, 'sound index').u8(m.flags, 'flags')
         .u8(m.soundCount, 'sound count');
-      if (m.selectedRow !== undefined && m.selectedRow !== null) w.u8(m.selectedRow, 'selected row').u8(m.pickup, 'pickup');
+      if (m.selectedRow !== undefined && m.selectedRow !== null) {
+        w.u8(m.selectedRow, 'selected row').u8(m.pickup, 'pickup');
+        if (m.firstRow !== undefined && m.firstRow !== null) w.u8(m.firstRow, 'first row');
+      }
     },
     decode: (r) => {
       const mode = r.u8('mode');
@@ -470,11 +477,13 @@ const pedalCodecs = {
       const flags = r.u8('flags');
       const soundCount = r.u8('sound count');
       // From protocol version 13: the row E1 has selected (255 for none) and
-      // the knobs waiting to be picked up, a bit each. Later fields are ignored.
+      // the knobs waiting to be picked up, a bit each. From version 17 the
+      // row at the top of the display's view. Later fields are ignored.
       const more = r.remaining >= 2;
       const selectedRow = more ? r.u8('selected row') : null;
       const pickup = more ? r.u8('pickup') : null;
-      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount, selectedRow, pickup };
+      const firstRow = more && r.remaining ? r.u8('first row') : null;
+      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount, selectedRow, pickup, firstRow };
     },
   },
   [MsgType.EFFECT_LIST]: {

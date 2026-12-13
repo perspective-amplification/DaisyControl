@@ -155,8 +155,9 @@ export class EffectInstance {
       c.nodes.forEach((n, i) => {
         if (i === 0) {
           if (n.kind === ChainNodeKind.EFFECT) throw new Error('node 0 of a chain must be a block');
-          // The next free row, or hidden when the display's rows are used up (version 13).
-          const auto = () => (nextRow < DEMO_PANEL.displayRows ? nextRow++ : NONE_U8);
+          // The row after the highest in use, or hidden once that reaches the
+          // row limit (version 17; before it, the display rows).
+          const auto = () => (nextRow < DEMO_PANEL.rowLimit ? nextRow++ : NONE_U8);
           const params = c.controls.map((ctl) => controlParam(ctl, ctl.displayRow === NEXT_FREE_ROW ? auto() : ctl.displayRow));
           this.nodes.push({
             node: 0, parent: NONE_U8, routing: n.kind, schemaVersion: c.schemaVersion, key: c.key, name: c.name, params,
@@ -344,7 +345,7 @@ export class EffectInstance {
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
  * @property {string} [firmwareVersion] Default 'v0.0.0-fake'
- * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 8 rows, roles on K1 to K5)
+ * @property {import('../model/panel.js').Panel} [panel] In INFO; default DaisyFX's (6 knobs, 2 encoders, 4 footswitches, 8 rows shown of a row limit of 32, roles on K1 to K5); a panel without a row limit gets 32
  * @property {Readonly<Record<string, FakeEffectType>>} [types] Primitive effect types
  * @property {Configuration} [configuration] The built-in configuration
  * @property {Sound[]} [sounds] A stored sound list; default none, so the configuration's sounds are used
@@ -368,7 +369,7 @@ export class FakePedal {
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
     this.firmwareName = options.firmwareName ?? 'FakePedal';
     this.firmwareVersion = options.firmwareVersion ?? 'v0.0.0-fake';
-    this.panel = options.panel ?? { ...DEMO_PANEL, roleKnobs: [...DEMO_PANEL.roleKnobs] };
+    this.panel = options.panel ? { rowLimit: DEMO_PANEL.rowLimit, ...options.panel } : { ...DEMO_PANEL, roleKnobs: [...DEMO_PANEL.roleKnobs] };
     this.types = options.types ?? DEMO_TYPES;
     this.builtIn = options.configuration ?? DEMO_CONFIGURATION;
     this.maxItemsPerPage = Math.min(255, options.maxItemsPerPage ?? 255);
@@ -406,6 +407,8 @@ export class FakePedal {
     this.metronome = false;
     /** The display row E1 has selected, while playing (version 13). */
     this.selectedRow = 0;
+    /** The row at the top of the display's view (version 17). */
+    this.firstRow = 0;
     /** Whether E2 is editing the selected row. */
     this.editing = false;
     /** Knob indices waiting to be picked up. @type {Set<number>} */
@@ -683,6 +686,8 @@ export class FakePedal {
     // selection goes to the first row; editing ends.
     this.armed = new Set(this.knobParams(inst).map((p) => p.control));
     this.selectedRow = this.rows(inst)[0] ?? NONE_U8;
+    this.firstRow = 0;
+    this.scrollToSelected();
     this.editing = false;
     if (effect === this.effectIndex) return; // same chain: VALUES_CHANGED follows from tick()
     this.switchEffect(effect);
@@ -709,6 +714,8 @@ export class FakePedal {
       mode: this.mode, effectIndex: this.effectIndex, soundIndex: this.soundIndex, flags, soundCount: this.sounds.length,
       selectedRow: this.selectionShown() ? this.selectedRow : NONE_U8,
       pickup: [...this.armed].reduce((bits, k) => bits | (1 << k), 0),
+      // Version 17: kept in the tuner and settings; 0 with no current effect.
+      firstRow: this.protocolVersion >= 17 ? (this.current() ? this.firstRow : 0) : undefined,
     };
   }
 
@@ -724,7 +731,8 @@ export class FakePedal {
 
   /** Node 0's display rows in use, in order. @param {EffectInstance} inst */
   rows(inst) {
-    return inst.nodes[0].params.map((p) => p.displayRow).filter((r) => r !== NONE_U8).sort((a, b) => a - b);
+    // A parameter with no row given is hidden, as with 255
+    return inst.nodes[0].params.map((p) => p.displayRow ?? NONE_U8).filter((r) => r !== NONE_U8).sort((a, b) => a - b);
   }
 
   /** Sends STATE as a reply; notifications then need not repeat it. @param {number} seq */
@@ -750,8 +758,9 @@ export class FakePedal {
           protocolVersion: this.protocolVersion, platform: this.platform, bootloader: this.bootloader,
           maxPayload: this.maxPayload, firmwareName: this.firmwareName, firmwareVersion: this.firmwareVersion,
           // Version 13's counts; the fake leaves them out when told to speak an older version.
-          panel: this.protocolVersion >= 14 ? this.panel
-            : this.protocolVersion >= 13 ? { ...this.panel, roleKnobs: undefined } : null,
+          panel: this.protocolVersion >= 17 ? this.panel
+            : this.protocolVersion >= 14 ? { ...this.panel, rowLimit: undefined }
+              : this.protocolVersion >= 13 ? { ...this.panel, roleKnobs: undefined, rowLimit: undefined } : null,
         });
         this.flushLogs();
         return;
@@ -1201,8 +1210,8 @@ export class FakePedal {
         if (c.binding === Binding.NONE ? c.control !== NONE_U8 : c.binding !== Binding.KNOB || c.control >= this.panel.knobs) {
           return `chain ${e.key}, control ${c.id}: binding ${c.binding}, control ${c.control} is not a knob this pedal has, or none`;
         }
-        if (c.displayRow < NEXT_FREE_ROW && c.displayRow >= this.panel.displayRows) {
-          return `chain ${e.key}, control ${c.id}: display row ${c.displayRow} is not one of this pedal's ${this.panel.displayRows}`;
+        if (c.displayRow < NEXT_FREE_ROW && c.displayRow >= this.panel.rowLimit) {
+          return `chain ${e.key}, control ${c.id}: display row ${c.displayRow} is not below this pedal's row limit, ${this.panel.rowLimit}`;
         }
       }
     }
@@ -1240,7 +1249,8 @@ export class FakePedal {
     const s = this.stateFields();
     const l = this.lastState;
     if (!l || l.mode !== s.mode || l.effectIndex !== s.effectIndex || l.soundIndex !== s.soundIndex
-      || l.flags !== s.flags || l.soundCount !== s.soundCount || l.selectedRow !== s.selectedRow || l.pickup !== s.pickup) {
+      || l.flags !== s.flags || l.soundCount !== s.soundCount || l.selectedRow !== s.selectedRow || l.pickup !== s.pickup
+      || l.firstRow !== s.firstRow) {
       this.send(MsgType.STATE, 0, s);
       this.lastState = s;
     }
@@ -1298,17 +1308,28 @@ export class FakePedal {
   }
 
   /**
-   * Turns E1: moves the selection to the next or previous display row,
-   * stopping at the ends. Does nothing while editing, as on the pedal.
+   * Turns E1: moves the selection to the next or previous row in use,
+   * wrapping, and the view just far enough to show it (version 17). Does
+   * nothing while editing, as on the pedal.
    * @param {number} step 1 or -1
    */
   turnE1(step) {
     const inst = this.current();
     if (!inst || !this.selectionShown() || this.editing) return;
-    const rows = this.rows(inst);
+    const rows = [...new Set(this.rows(inst))];
+    if (!rows.length) return;
     const at = rows.indexOf(this.selectedRow);
-    const next = rows[Math.max(0, Math.min(rows.length - 1, at + step))];
-    if (next !== undefined) this.selectedRow = next;
+    this.selectedRow = rows[((at < 0 ? 0 : at + step) % rows.length + rows.length) % rows.length];
+    this.scrollToSelected();
+  }
+
+  /** Moves the view just far enough to show the selected row (version 17). */
+  scrollToSelected() {
+    const row = this.selectedRow;
+    const visible = this.panel.displayRows;
+    if (row === NONE_U8) return;
+    if (row < this.firstRow) this.firstRow = row;
+    else if (row >= this.firstRow + visible) this.firstRow = row - visible + 1;
   }
 
   /** Presses E1: starts or ends editing the selected row. */

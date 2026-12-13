@@ -591,7 +591,7 @@ test('fault injection: dropped and corrupted replies', async () => {
 test('INFO gives the panel, and a knob moves every control on it', async () => {
   const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
   const info = await client.hello();
-  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4] });
+  assert.deepEqual(info.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4], rowLimit: 32 });
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
   const controls = entry.chain.controls.map((c) => (c.id === 2 ? { ...c, binding: 1, control: 0 } : c)); // Depth on K1 with Mix
@@ -632,12 +632,12 @@ test('STATE: the selected row, E2 editing and the knobs waiting for pickup', asy
   assert.deepEqual([s.selectedRow, s.editing], [255, false], 'no selection with the sound menu open');
 });
 
-test('a chain control on a display row the pedal does not show is refused', async () => {
+test('a chain control at or past the row limit is refused', async () => {
   const { client, fake } = await connect();
   await client.hello();
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
-  const controls = entry.chain.controls.map((c, i) => (i ? c : { ...c, displayRow: 8 }));
+  const controls = entry.chain.controls.map((c, i) => (i ? c : { ...c, displayRow: 32 }));
   await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }), (await client.getSoundsPage(0)).listVersion), ErrorCode.BAD_PAYLOAD);
   assert.equal(fake.stored.current, null);
 });

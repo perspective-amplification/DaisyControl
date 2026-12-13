@@ -355,11 +355,11 @@ test('a knob the pedal does not have is a problem; a shared knob is a warning', 
   assert.match(sharedKnobWarnings(c)[0], /Mix and Mode are both on K6\./);
 });
 
-test('a display row the pedal does not show is a problem', () => {
+test('a display row at or past the pedal’s row limit is a problem; rows past the view are not', () => {
   const c = chain();
-  c.controls[0].row = 8;
-  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8 };
-  assert.deepEqual(chainProblems(c, { panel }).map((p) => p.text), ['Chain “pd”: Mix: it is on display row 9, but the pedal shows 8 rows of parameters']);
-  c.controls[0].row = 7;
-  assert.deepEqual(chainProblems(c, { panel }), []);
+  c.controls[0].row = 32;
+  const panel = { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, rowLimit: 32 };
+  assert.deepEqual(chainProblems(c, { panel }).map((p) => p.text), ['Chain “pd”: Mix: it is on display row 33, but the pedal has 32 rows of parameters']);
+  c.controls[0].row = 31;
+  assert.deepEqual(chainProblems(c, { panel }), [], 'version 17: reached by scrolling');
 });
