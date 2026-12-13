@@ -7,6 +7,8 @@ site/
 # Firmware binaries are fetched from the DaisyFX release site, never committed
 *.bin
 *.hex
+# except the test files of configuration records (not firmware), test/fixtures/README.md
+!test/fixtures/*.bin
 
 # Third-party reference documents (kept locally, not redistributed)
 docs/reference/*.pdf

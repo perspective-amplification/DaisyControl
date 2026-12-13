@@ -203,9 +203,13 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
   assert.equal(session.canAct, true);
 });
 
-for (const version of [4, 16, 18]) {
-  test(`a pedal on protocol version ${version} is not read`, async () => {
-    const { session, made } = await setup({ protocolVersion: version });
+for (const [what, options] of [
+  ['protocol version 4', { protocolVersion: 4 }],
+  ['protocol version 16', { protocolVersion: 16 }],
+  ['a version that needs a newer app', { protocolVersion: 18, oldestAppVersion: 18 }],
+]) {
+  test(`a pedal on ${what} is not read`, async () => {
+    const { session, made } = await setup(options);
     await settle(10);
     assert.equal(session.effects, null);
     assert.equal(session.effect, null);
@@ -213,6 +217,26 @@ for (const version of [4, 16, 18]) {
     assert.equal(made.fake.subscribed, false);
   });
 }
+
+test('a newer firmware, with fields and messages the app does not know, works as far as the app knows it', async () => {
+  // As a later version might: a new field at the end of every message, and
+  // a new notification type
+  const { conn, session, made, tick, messages } = await setup({ protocolVersion: 18, futureTail: Uint8Array.of(0xab, 0xcd, 0xef) });
+  assert.equal(conn.info.features.supported, true);
+  assert.equal(conn.info.features.newer, true);
+  await until(() => session.effect !== null && made.fake.subscribed);
+  assert.equal(session.canEdit, true);
+  made.fake.sendUnknown(0xb7, Uint8Array.of(1, 2, 3));
+  await settle(10);
+  session.setParameter(0, 1, 0.2); // Mix, via the app
+  await settle(20);
+  assert.equal(made.fake.current().get(0, 1), Math.fround(0.2));
+  made.fake.turnKnob(0, 0.9); // and on the pedal: VALUES_CHANGED with the new field
+  await tick();
+  assert.equal(session.effect.params.get("0:1").value, Math.fround(0.9));
+  assert.equal(conn.state, 'connected');
+  assert.ok(!messages.some((m) => /could not/i.test(m)), 'nothing reported as a problem');
+});
 
 test('after reconnecting it reads everything and subscribes again', async () => {
   const { conn, session, made } = await setup();

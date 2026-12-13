@@ -100,6 +100,18 @@ export function respond(d, request) {
 }
 
 /**
+ * The text of a file in the next set, kept apart and not yet applied, such as
+ * the newer `src/version.js`; null if there is none.
+ * @param {CacheDeps} d @param {string} file Relative to base
+ * @returns {Promise<string | null>}
+ */
+export async function nextText(d, file) {
+  if (!(await d.caches.has(NEXT))) return null;
+  const kept = await (await d.caches.open(NEXT)).match(new URL(file, d.base).href);
+  return kept ? kept.text() : null;
+}
+
+/**
  * Whether a newer version is on the network: 'new' (kept apart, ready to be
  * applied), 'same', or 'offline' (it could not be checked).
  * @param {CacheDeps} d

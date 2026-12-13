@@ -68,9 +68,15 @@ test('BAD_FRAME errors with sequence 0 once connected', async () => {
 
 test('INFO says whether the app supports the pedal version', async () => {
   const older = await connect({ pedal: { protocolVersion: 4 } });
-  assert.deepEqual((await older.client.hello()).features, { supported: false, older: true, newer: false });
+  const pick = ({ supported, older, newer, appTooOld }) => ({ supported, older, newer, appTooOld });
+  assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false, appTooOld: false });
   const same = await connect();
-  assert.deepEqual((await same.client.hello()).features, { supported: true, older: false, newer: false });
+  assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false, appTooOld: false });
+  const v0100 = await connect({ pedal: { oldestAppVersion: null } });
+  const info = await v0100.client.hello();
+  assert.deepEqual([info.oldestAppVersion, info.features.supported], [null, true], 'DaisyFX v0.10.0 sends none: 17');
+  const later = await connect({ pedal: { protocolVersion: 19, oldestAppVersion: 18 } });
+  assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true, appTooOld: true });
 });
 
 test('the old preset messages are unknown types', async () => {

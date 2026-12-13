@@ -43,7 +43,8 @@ test('hello returns INFO and the features of the pedal version', async () => {
   const info = await client.hello();
   assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(info.firmwareName, 'FakePedal');
-  assert.deepEqual(info.features, { supported: true, older: false, newer: false });
+  assert.deepEqual(info.features, { version: 17, supported: true, older: false, newer: false, appTooOld: false, oldestAppVersion: 17 });
+  assert.equal(info.oldestAppVersion, 17);
 });
 
 test('works when bytes arrive one at a time', async () => {
@@ -141,6 +142,16 @@ test('a bad frame from the pedal is counted and reading carries on', async () =>
   assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(frameErrors.length, 1);
   assert.equal(client.stats.badFrames, 1);
+});
+
+test('a message type a later version added is ignored, not reported as a problem', async () => {
+  const { client, app } = await connect();
+  const frameErrors = collect(client, 'frameError');
+  const notifications = collect(client, 'notification');
+  app.inject(encodeFrame({ type: 0xb7, seq: 0, payload: Uint8Array.of(1, 2, 3) }));
+  const info = await client.hello();
+  assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
+  assert.deepEqual([frameErrors.length, notifications.length, client.stats.unknownTypes], [0, 0, 1]);
 });
 
 test('disconnect rejects the waiting request and reports close', async () => {

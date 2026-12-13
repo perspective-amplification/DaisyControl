@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
+import { APP_NAME, APP_VERSION } from '../version.js';
 import { ChainNodeKind, MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../link/records.js';
 import { DecodeError } from '../link/bytes.js';
@@ -267,6 +268,8 @@ export function draftJson(d) {
   });
   /** @type {Record<string, any>} */
   const json = { name: d.name };
+  // The app that wrote the file, for readers (DaisyFX's JSON form; phase 13c)
+  json.app = { name: APP_NAME, version: APP_VERSION };
   if (chains.length) json.chains = chains;
   if (sounds.length) json.sounds = sounds;
   return { json, problems: [] };

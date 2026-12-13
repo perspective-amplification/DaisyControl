@@ -496,7 +496,9 @@ export function compileConfiguration(json, opts = {}) {
     ck.fail('A configuration is a JSON object.');
     return { configuration: null, problems: ck.problems };
   }
-  ck.fields(json, ['name', 'chains', 'sounds'], 'The configuration');
+  ck.fields(json, ['name', 'chains', 'sounds', 'app'], 'The configuration');
+  // The app that wrote the file: for readers only, never checked beyond this
+  if ('app' in json && !isObject(json.app)) ck.fail('The configuration’s app is not an object.');
   const name = ck.text(json.name, MAX_NAME_LENGTH, 'The configuration’s name');
 
   const rawChains = listOf(ck, json.chains, 'chains');

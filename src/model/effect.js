@@ -176,10 +176,11 @@ export function bindingPhrases(p) {
   else if (p.binding === Binding.ENCODER) out.push(known ? `Encoder ${encoderLabel(p.control)}` : 'Encoder');
   else if (p.binding === Binding.BUTTON) out.push(known ? `${encoderLabel(p.control)}’s push` : 'Push button');
   else if (p.binding === Binding.EXPRESSION) out.push('Expression pedal');
-  else if (p.binding !== Binding.NONE) out.push(`Control kind ${p.binding}${known ? ` ${p.control + 1}` : ''}`);
   if (p.reversed) out.push('E2 edits it reversed');
-  if (p.macroRole !== MacroRole.NONE) {
-    out.push(`${MACRO_NAMES[p.macroRole] ?? `Role ${p.macroRole}`} role${p.primary ? ' (primary)' : ''}`);
+  // A binding or macro role a later version added is not shown (DaisyFX
+  // v1.0.0's rules: an unknown binding is none)
+  if (p.macroRole !== MacroRole.NONE && MACRO_NAMES[p.macroRole]) {
+    out.push(`${MACRO_NAMES[p.macroRole]} role${p.primary ? ' (primary)' : ''}`);
   }
   out.push(p.displayRow === NONE_U8 ? 'Not on the display' : `Display row ${p.displayRow + 1}`);
   return out;

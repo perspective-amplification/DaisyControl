@@ -4,13 +4,32 @@
 
 /**
  * Constants of the DaisyFX control protocol (docs/protocol.md in DaisyFX),
- * all in one place. The app speaks protocol version 13, and only that version:
- * until DaisyFX v1.0.0 the app does not support older protocols (roadmap,
- * "Decisions so far").
+ * all in one place. From DaisyFX v1.0.0 (protocol version 17) the app works
+ * with every protocol version from OLDEST_PROTOCOL_VERSION to its own, and
+ * with newer ones as far as it knows them, turning features on by version
+ * (the document's "From DaisyFX v1.0.0").
  */
 
-/** The protocol version this app implements and sends in HELLO. */
+/** The newest protocol version this app implements; it sends it in HELLO. */
 export const APP_PROTOCOL_VERSION = 17;
+
+/** The oldest protocol version this app works with: DaisyFX v1.0.0's. */
+export const OLDEST_PROTOCOL_VERSION = 17;
+
+/**
+ * INFO's oldest app version when a pedal does not send it (DaisyFX v0.10.0):
+ * the document says to take 17.
+ */
+export const DEFAULT_OLDEST_APP_VERSION = 17;
+
+/**
+ * The protocol version that added each feature the app uses after
+ * OLDEST_PROTOCOL_VERSION, by name: a feature is on for a pedal of that
+ * version or later. Empty until a version after 17 adds one; check with
+ * `hasFeature`.
+ * @type {Readonly<Record<string, number>>}
+ */
+export const FEATURE_VERSIONS = Object.freeze({});
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -223,22 +242,45 @@ export const CHAIN_FORMATS = Object.freeze([1, 2]);
 
 /**
  * @typedef {object} Features
- * @property {boolean} supported The pedal speaks the app's protocol version
- * @property {boolean} older The pedal's version is older than the app's
- * @property {boolean} newer The pedal's version is newer than the app's
+ * @property {number} version The pedal's protocol version
+ * @property {boolean} supported The app works with the pedal: its version is
+ *   OLDEST_PROTOCOL_VERSION or later, and it does not need a newer app
+ * @property {boolean} older The pedal's version is older than the oldest the app works with
+ * @property {boolean} newer The pedal's version is newer than the app's: the app
+ *   works with it, without the features added since
+ * @property {boolean} appTooOld INFO's oldest app version is newer than the app's
+ * @property {number} oldestAppVersion INFO's oldest app version (or its default)
  */
 
 /**
- * Whether the app supports a pedal of the given protocol version. Only the
- * app's own version is supported; any pedal can still be identified (HELLO
- * always gets INFO) and updated.
+ * What the app can do with a pedal of the given protocol version. Any pedal
+ * can still be identified (HELLO always gets INFO) and updated.
  * @param {number} version The pedal's protocol version, from INFO
+ * @param {number | null} [oldestAppVersion] INFO's oldest app version; absent: 17
  * @returns {Features}
  */
-export function featuresFor(version) {
+export function featuresFor(version, oldestAppVersion) {
+  const oldest = oldestAppVersion ?? DEFAULT_OLDEST_APP_VERSION;
+  const older = version < OLDEST_PROTOCOL_VERSION;
+  const appTooOld = oldest > APP_PROTOCOL_VERSION;
   return {
-    supported: version === APP_PROTOCOL_VERSION,
-    older: version < APP_PROTOCOL_VERSION,
+    version,
+    supported: !older && !appTooOld,
+    older,
     newer: version > APP_PROTOCOL_VERSION,
+    appTooOld,
+    oldestAppVersion: oldest,
   };
+}
+
+/**
+ * Whether a feature from FEATURE_VERSIONS is on for the pedal: only for a
+ * supported pedal of the version that added it or later.
+ * @param {Features | null | undefined} features
+ * @param {string} name A key of FEATURE_VERSIONS
+ */
+export function hasFeature(features, name) {
+  const since = FEATURE_VERSIONS[name];
+  if (since === undefined) throw new Error(`unknown feature ${name}`);
+  return !!features?.supported && features.version >= since;
 }

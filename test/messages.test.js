@@ -107,6 +107,14 @@ test('INFO gives the panel and, from version 14, the role knobs, and encodes bac
   const m = decodePedalMessage(MsgType.INFO, payload);
   assert.deepEqual(m.panel, { knobs: 6, encoders: 2, footswitches: 4, displayRows: 8, roleKnobs: [0, 1, 2, 3, 4], rowLimit: 32 });
   assert.deepEqual(encodePedalMessage(m), payload.slice(0, -1), 'the unknown byte at the end is ignored');
+  assert.equal(m.oldestAppVersion, null, 'one byte is not a u16: no oldest app version (DaisyFX v0.10.0)');
+
+  // DaisyFX v1.0.0: the oldest app version after the row limit, at no new version.
+  const v1 = bytes(u16(17), [1, 3], u16(508), str('DaisyFX'), str('v1.0.0'), [6, 2, 4, 8], [5, 0, 1, 2, 3, 4], [32], u16(17), [0xcc, 0xdd]);
+  const m1 = decodePedalMessage(MsgType.INFO, v1);
+  assert.equal(m1.oldestAppVersion, 17);
+  assert.equal(m1.panel.rowLimit, 32);
+  assert.deepEqual(encodePedalMessage(m1), v1.slice(0, -2), 'later fields are ignored');
 
   assert.throws(() => decodePedalMessage(MsgType.INFO, bytes(u16(14), [1, 3], u16(508), str('DaisyFX'), str('v0.7.0'), [6, 2, 4, 8], [5, 0, 1])), /role knob/, 'a count past the end');
 });

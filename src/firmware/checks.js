@@ -171,7 +171,11 @@ export function checkFile(bytes, identity, pedal, expectedPlatform = null) {
     if (pedal.bootloader === Bootloader.NONE) errors.push('The pedal reports no Daisy bootloader, so it cannot be updated from the browser.');
     const cmp = compareVersions(identity.version, pedal.firmwareVersion);
     if (cmp === 0) warnings.push(`The pedal already runs ${identity.version}.`);
-    else if (cmp !== null && cmp < 0) warnings.push(`${identity.version} is older than the pedal's ${pedal.firmwareVersion}.`);
+    else if (cmp !== null && cmp < 0) {
+      // DaisyFX's firmware update document: going back is not promised to
+      // read what a newer firmware stored; nothing is erased.
+      warnings.push(`${identity.version} is older than the pedal's ${pedal.firmwareVersion}. An older firmware may not read the sounds, configuration and settings a newer one stored: back up the sounds and the configuration first. Nothing stored is erased, so updating again finds them.`);
+    }
     else if (cmp === null) warnings.push(`Cannot tell whether ${identity.version} is newer than the pedal's ${pedal.firmwareVersion}.`);
   } else if (expectedPlatform !== null) {
     if (identity.platform !== expectedPlatform) {

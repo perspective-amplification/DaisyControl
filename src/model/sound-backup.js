@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
+import { APP_NAME, APP_VERSION } from '../version.js';
 import { MAX_SOUNDS, MAX_SOUND_VALUES } from '../link/protocol.js';
 import { soundProblems } from '../link/records.js';
 import { platformName } from './connection.js';
@@ -35,6 +36,8 @@ export function makeBackup(sounds, info, chainName, now = new Date()) {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     created: now.toISOString(),
+    // The app that wrote the file, for information only (phase 13c)
+    app: { name: APP_NAME, version: APP_VERSION },
     pedal: info ? {
       firmwareName: info.firmwareName,
       firmwareVersion: info.firmwareVersion,

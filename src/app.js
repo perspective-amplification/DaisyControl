@@ -29,6 +29,7 @@ import { updateConnectPanel } from './ui/connect-panel.js';
 import { renderInfo } from './ui/info-panel.js';
 import { LogPanel } from './ui/log-panel.js';
 import { LogLevel } from './link/protocol.js';
+import { APP_NAME, APP_VERSION } from './version.js';
 
 /**
  * Entry point: wires the page to the connection. Connecting needs a click
@@ -48,6 +49,8 @@ function main() {
   const checks = checkSupport(window);
   showSupport(el('support-summary'), el('support-list'), checks);
   el('support-browser').textContent = browserReport(window) || 'Nothing.';
+  el('support-app').textContent = `${APP_NAME} ${APP_VERSION}`;
+  el('app-version').textContent = `${APP_NAME} ${APP_VERSION}`;
   // The Windows driver help applies only to Windows (and is kept if unsure).
   const os = osFamily(window);
   el('driver-help').hidden = os !== 'windows' && os !== 'unknown';
@@ -62,6 +65,7 @@ function main() {
   const conn = new Connection();
   const session = new PedalSession(conn);
   const logPanel = new LogPanel(el('log-list'));
+  logPanel.add({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text: `${APP_NAME} ${APP_VERSION}.` });
   new EffectPanel({
     section: el('effect-section'),
     mode: el('pedal-mode'),

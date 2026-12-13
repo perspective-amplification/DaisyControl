@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app and the firmware must speak the same protocol version. The app in this repository now speaks version 15 (phase 10b), which DaisyFX speaks from its v0.8.0 (not yet released; until then build DaisyFX `main` with the version 15 changes, or use the app as published, which speaks version 14 with v0.7.0). Before that the app spoke version 14 (phase 8d), which DaisyFX v0.7.0 speaks; sections 8 and 9 were run with version 13 (DaisyFX v0.6.0 and the app at 9a5d8f2), and need a version 14 firmware to be run again. Sections 1 to 7 were written for protocol version 12: DaisyFX fb1d6d0 or later, with the app as published from `main` at 495bd80 (before phase 8a). The app now in this repository speaks version 13 (phase 8a), and with a version 12 pedal offers only the firmware details, the log and firmware update; for it, flash DaisyFX v0.6.0 or later (protocol version 13), from the app's firmware update. Section 8 needs DaisyFX fad3fec or later (f83b174 adds only the controls table to the document), whose `STATE` gives E1's selection and the knobs waiting for pickup. Stereo build first; repeat the marked steps on an amp build.
+- The app in this repository is DaisyControl v1.0.0 and works with protocol version 17 and later: DaisyFX v0.10.0 and later. A pedal on older firmware gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
 
@@ -165,6 +165,27 @@ No effect DaisyFX has uses more than 8 rows, and the default chains use at most 
 8. Put the pedal back: Upload from file the configuration from step 1 (5.1), and Restore from file the sounds from step 1 (2.3) (**changes the pedal**). Look for: both going through.
 9. On an amp build, repeat 1, 3, 4 and 5.
 
+## 16. The v1.0.0 run (phase 13d)
+
+The release gate for DaisyFX v1.0.0 and DaisyControl v1.0.0: every section, on both builds. Any failure stops the release: it is fixed, the build made again, and the sections it touches run again.
+
+**What to run it with.** DaisyFX at the commit that will be tagged v1.0.0, with the compatibility changes of phase 13a committed: build both platforms there (`make PLATFORM=stereo` and `make PLATFORM=amp`, giving `build-stereo/Perspective.bin` and `build-amp/Perspective.bin`). Its version shows as `v0.10.0-n-g…` (not `-dirty`); write down the commit. After the run passes, that commit is tagged, so the release is built from the same code. The app is this repository's at the commit to be tagged v1.0.0, served locally as in Before starting (it is not published until 13e). Write down the browser and its version.
+
+**Overrides for this run.** Where a step of sections 1 to 15 says to look for a protocol version, look for 17. Skip the first step of sections 13, 14 and 15 (each updates from the firmware before it; step 16.2 does that once); start them at step 2. Skip section 11 (the tablet trial does not gate v1.0.0). Where a step says to use an older firmware (v0.6.0, v0.7.0), the candidate build stands for it. A section's own "On an amp build, repeat …" step is covered by running everything again on the amp build.
+
+On the stereo build:
+
+1. With the pedal on DaisyFX v0.10.0 (from the release site), connect. Look for: DaisyControl v1.0.0 in the footer, in Browser support and as the log's first line; protocol version 17 in the firmware details, with no note about newer firmware. Back up the sounds (2.3) and the configuration (5.1), and write down every setting's value in the Settings section. Open the backup file in a text editor. Look for: an `app` entry, after `created`, with `name` DaisyControl and `version` v1.0.0.
+2. Under Firmware, Choose a .bin file the candidate's build and write it (**changes the pedal**). Sends `ENTER_BOOTLOADER` after the confirmation, then the firmware write. Look for: the confirmation saying the file is newer than the pedal's firmware, with no warning about stored data. Connect again. Look for: the candidate's version and protocol version 17; the sounds, the configuration (the same chains, and the same source) and every setting exactly as written down in step 1: the update kept them.
+3. Run sections 1 to 10, then 13, 14 and 15 from step 2, with the overrides above. Section 6.2, Recover a pedal, is the recovery from no power: follow its steps as written, removing all power from the pedal, with the candidate's build as the file.
+4. The update from the release site, and going back (**changes the pedal**). Under Firmware, Check for updates, and choose v0.10.0 from the releases listed. Look for: the download's size and hash checked, then the warning that it is older than the pedal's firmware, that an older firmware may not read what a newer one stored, to back up first, and that nothing is erased. Back up the sounds (2.3) and the configuration (5.1) first, then write it. Look for: the write, and the pedal connecting on v0.10.0, with its sounds, configuration and settings readable (no stored format changed between v0.10.0 and the candidate). Then write the candidate's build again from file. Look for: everything as before step 4.
+5. Section 12, at http://localhost:8000/?sw in place of the published app (the worker is registered on this computer only with `?sw`): steps 1 to 4. Step 5 needs a published change, so it is run after the v1.0.0 publish (13e). Afterwards, uninstall the app and clear the site data of localhost:8000 (the browser's site settings), so later local work is not served from its cache.
+6. Edit running configuration and Save as JSON. Open the file in a text editor. Look for: an `app` entry after the name, with `name` DaisyControl and `version` v1.0.0. Open it again with Open file in editor. Look for: it opening with no problems.
+
+On the amp build: repeat 1 to 6, with the amp build's file, and section 4.4 (the amp's own settings).
+
+When both builds pass, put the pedals back as they were (Upload from file and Restore from file, **changes the pedal**).
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16): what passed, on which build, firmware and browser, and anything that did not.

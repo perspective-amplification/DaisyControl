@@ -1,0 +1,80 @@
+{
+  "format": "daisycontrol-sounds",
+  "version": 1,
+  "created": "2026-12-13T12:00:00.000Z",
+  "pedal": {
+    "firmwareName": "FakePedal",
+    "firmwareVersion": "v0.0.0-fake",
+    "platform": "Stereo",
+    "protocolVersion": 17
+  },
+  "sounds": [
+    {
+      "chain": "demo_delay",
+      "chainName": null,
+      "name": "",
+      "flags": 0,
+      "schemaVersion": 1,
+      "values": []
+    },
+    {
+      "chain": "demo_delay",
+      "chainName": null,
+      "name": "Slapback",
+      "flags": 0,
+      "schemaVersion": 1,
+      "values": [
+        {
+          "node": 0,
+          "id": 1,
+          "value": 0.30000001192092896
+        },
+        {
+          "node": 0,
+          "id": 3,
+          "value": 120
+        }
+      ]
+    },
+    {
+      "chain": "demo_tremolo",
+      "chainName": null,
+      "name": "",
+      "flags": 0,
+      "schemaVersion": 2,
+      "values": []
+    },
+    {
+      "chain": "demo_chain",
+      "chainName": "Demo Chain",
+      "name": "",
+      "flags": 0,
+      "schemaVersion": 1,
+      "values": []
+    },
+    {
+      "chain": "demo_chain",
+      "chainName": "Demo Chain",
+      "name": "Wide wobble",
+      "flags": 0,
+      "schemaVersion": 1,
+      "values": [
+        {
+          "node": 0,
+          "id": 2,
+          "value": 0.800000011920929
+        },
+        {
+          "node": 0,
+          "id": 4,
+          "value": 1
+        },
+        {
+          "node": 3,
+          "id": 6,
+          "value": 2
+        }
+      ]
+    }
+  ]
+}

@@ -28,6 +28,7 @@ export const APP_FILES = Object.freeze([
   'vendor/webdfu/dfu.js',
   'vendor/webdfu/dfuse.js',
   'src/app.js',
+  'src/version.js',
   'src/fake/demo.js',
   'src/fake/fake-dfu.js',
   'src/fake/fake-effects.js',

@@ -7,7 +7,8 @@
 // by src/ui/app-update.js.
 
 import { APP_FILES } from './src/offline/app-files.js';
-import { askToApply, check, install, respond } from './src/offline/offline-cache.js';
+import { askToApply, check, install, nextText, respond } from './src/offline/offline-cache.js';
+import { versionInSource } from './src/version.js';
 
 const sw = /** @type {any} */ (self);
 
@@ -36,6 +37,12 @@ sw.addEventListener('fetch', (/** @type {any} */ e) => {
 sw.addEventListener('message', (/** @type {any} */ e) => {
   const kind = e.data?.type;
   const reply = (/** @type {object} */ m) => e.source?.postMessage(m);
-  if (kind === 'check') e.waitUntil(check(deps).then((result) => reply({ type: 'checked', result })));
+  if (kind === 'check') {
+    e.waitUntil(check(deps).then(async (result) => {
+      // The newer copy's version, for the Reload offer (phase 13c)
+      const text = result === 'new' ? await nextText(deps, 'src/version.js') : null;
+      reply({ type: 'checked', result, version: text ? versionInSource(text) : null });
+    }));
+  }
   if (kind === 'apply') e.waitUntil(askToApply(deps).then((ok) => reply({ type: 'apply', ok })));
 });

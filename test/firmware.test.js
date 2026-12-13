@@ -42,6 +42,7 @@ test('file checks against the pedal', () => {
   assert.match(same.warnings[0], /already runs v0.4.0/);
   const older = checkFile(ok, parseIdentity(ok), { ...pedal, firmwareVersion: 'v0.4.0-1-g8e30c4b' });
   assert.match(older.warnings[0], /older than/);
+  assert.match(older.warnings[0], /back up the sounds and the configuration first/);
 
   const amp = makeFirmware({ platform: 2 });
   assert.match(checkFile(amp, parseIdentity(amp), pedal).errors[0], /Amp build; the pedal is the Stereo build/);

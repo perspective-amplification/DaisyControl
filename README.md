@@ -8,7 +8,7 @@ A browser app for controlling Daisy Seed guitar effects pedals over USB: show an
 | --- | --- |
 | Runs in | Chrome or Edge on Windows first, then Android tablets (see the [roadmap](roadmap.md)). Apple devices are not supported. |
 | Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial); firmware update over WebUSB, which on Windows needs the WinUSB driver (see the app's Firmware section) |
-| Hosted at | https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages, published from `main`) |
+| Hosted at | https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages, published from release tags) |
 | Licence | GPL-3.0-or-later (see [LICENSE](LICENSE)) |
 | Standard | [software-repo-standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) |
 
@@ -41,9 +41,9 @@ Source files start with `// @ts-check`, so editors that read [jsconfig.json](jsc
 
 ## Publishing
 
-Two GitHub Actions workflows are in `.github/workflows/`: `test.yml` runs `npm test` on every push and pull request, and `pages.yml` publishes the app to GitHub Pages on every push to `main` (or when run by hand). Only the files the browser loads (`index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/`, `src/` and `vendor/`) are published.
+Two GitHub Actions workflows are in `.github/workflows/`: `test.yml` runs `npm test` on every push and pull request, and `release.yml` releases the app when a tag `vMAJOR.MINOR.PATCH` is pushed. It checks that the tag is the app's version in [src/version.js](src/version.js) and `package.json`, with notes in [CHANGELOG.md](CHANGELOG.md) (`tools/release.js`), runs the tests, creates the GitHub release with those notes and publishes the app to GitHub Pages. Pushing to `main` publishes nothing. Run it by hand on a tag to publish that release again. Only the files the browser loads (`index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/`, `src/` and `vendor/`) are published. The steps of a release are in [AGENTS.md](AGENTS.md).
 
-Pages needs a one-time setting in the GitHub repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Until that is set, the Pages workflow fails at the deploy step.
+Pages needs two one-time settings in the GitHub repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and **Settings → Environments → github-pages → Deployment branches and tags**, allowing tags `v*.*.*`. Until they are set, the release workflow fails at the deploy step.
 
 ## Documentation
 

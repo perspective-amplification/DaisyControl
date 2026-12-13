@@ -4,7 +4,7 @@
 
 import { DecodeError } from './bytes.js';
 import { FrameReader, encodeFrame } from './frame.js';
-import { decodePedalMessage, encodeRequest } from './messages.js';
+import { decodePedalMessage, encodeRequest, isKnownPedalType } from './messages.js';
 import {
   APP_PROTOCOL_VERSION, MsgType, REPLY_TYPES, errorName, featuresFor, isPedalType, typeName,
 } from './protocol.js';
@@ -107,7 +107,7 @@ export class PedalClient {
     /** @type {Map<ClientEvent, Set<(arg: any) => void>>} */
     this.listeners = new Map();
     /** Counts of things that went wrong without failing a request. */
-    this.stats = { badFrames: 0, tooLong: 0, undecodable: 0, unmatched: 0 };
+    this.stats = { badFrames: 0, tooLong: 0, undecodable: 0, unmatched: 0, unknownTypes: 0 };
     /** The pedal's INFO, after hello(). @type {Message | null} */
     this.info = null;
 
@@ -200,6 +200,13 @@ export class PedalClient {
     const p = this.pending;
     const answers = p !== null && seq !== 0 && seq === p.seq;
 
+    // A message type a later protocol version added: ignored, unless it
+    // claims to answer the request (the pedal replies with types the app knows)
+    if (isPedalType(type) && !isKnownPedalType(type) && !answers) {
+      this.stats.unknownTypes++;
+      return;
+    }
+
     /** @type {Message} */
     let msg;
     try {
@@ -278,7 +285,7 @@ export class PedalClient {
     const version = options.version ?? APP_PROTOCOL_VERSION;
     const info = await this.request({ type: MsgType.HELLO, version }, { timeoutMs: options.timeoutMs });
     this.info = info;
-    return { ...info, features: featuresFor(info.protocolVersion) };
+    return { ...info, features: featuresFor(info.protocolVersion, info.oldestAppVersion) };
   }
 
   /** @param {Uint8Array} [data] */

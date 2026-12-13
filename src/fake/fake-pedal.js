@@ -9,7 +9,7 @@ import {
   decodeRequest, encodeDescriptionRecord, encodePedalMessage, isKnownRequestType,
 } from '../link/messages.js';
 import {
-  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode,
+  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, DEFAULT_OLDEST_APP_VERSION, ControlFlag, CostTable, ErrorCode,
   LogLevel, MAX_KEY_LENGTH, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
   ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
@@ -341,6 +341,8 @@ export class EffectInstance {
 /**
  * @typedef {object} FakePedalOptions
  * @property {number} [protocolVersion] Reported in INFO; default the app's version
+ * @property {number | null} [oldestAppVersion] The oldest app version INFO reports (DaisyFX v1.0.0); default 17, null for none (DaisyFX v0.10.0)
+ * @property {Uint8Array} [futureTail] Bytes added to the end of every message the fake sends but LOG and PONG, as a later firmware's new fields would be
  * @property {number} [platform] Default stereo
  * @property {number} [bootloader] Default v6.1 or later
  * @property {string} [firmwareName] Default 'FakePedal'
@@ -365,6 +367,8 @@ export class FakePedal {
    */
   constructor(transport, options = {}) {
     this.protocolVersion = options.protocolVersion ?? APP_PROTOCOL_VERSION;
+    this.oldestAppVersion = options.oldestAppVersion === undefined ? DEFAULT_OLDEST_APP_VERSION : options.oldestAppVersion;
+    this.futureTail = options.futureTail ?? new Uint8Array(0);
     this.platform = options.platform ?? Platform.STEREO;
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
     this.firmwareName = options.firmwareName ?? 'FakePedal';
@@ -588,7 +592,24 @@ export class FakePedal {
 
   /** @param {number} type @param {number} seq @param {Record<string, any>} fields */
   send(type, seq, fields) {
-    const payload = encodePedalMessage({ type, ...fields });
+    this.sendRaw(type, seq, encodePedalMessage({ type, ...fields }), fields);
+  }
+
+  /**
+   * Sends a message of a type the app may not know, as a later firmware's new
+   * notification would be, with the future tail too (DaisyFX v1.0.0's rules).
+   * @param {number} type A pedal message type, 0x80-0xFE
+   * @param {Uint8Array} payload
+   */
+  sendUnknown(type, payload) {
+    this.sendRaw(type, 0, payload, { payload });
+  }
+
+  /** @param {number} type @param {number} seq @param {Uint8Array} body @param {Record<string, any>} fields */
+  sendRaw(type, seq, body, fields) {
+    // LOG's text and PONG's data run to the end, so they never gain fields
+    const grows = this.futureTail.length && type !== MsgType.LOG && type !== MsgType.PONG;
+    const payload = grows ? Uint8Array.of(...body, ...this.futureTail) : body;
     if (!this.transport.isOpen || !this.transport.peerOpen) {
       // Nothing is reading: the pedal treats the app as gone.
       this.goneAway();
@@ -761,6 +782,7 @@ export class FakePedal {
           panel: this.protocolVersion >= 17 ? this.panel
             : this.protocolVersion >= 14 ? { ...this.panel, rowLimit: undefined }
               : this.protocolVersion >= 13 ? { ...this.panel, roleKnobs: undefined, rowLimit: undefined } : null,
+          oldestAppVersion: this.protocolVersion >= 17 ? this.oldestAppVersion : null,
         });
         this.flushLogs();
         return;

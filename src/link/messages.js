@@ -438,21 +438,29 @@ const pedalCodecs = {
         if (m.panel.roleKnobs) {
           w.u8(m.panel.roleKnobs.length, 'role count');
           for (const k of m.panel.roleKnobs) w.u8(k, 'role knob');
-          if (m.panel.rowLimit !== undefined && m.panel.rowLimit !== null) w.u8(m.panel.rowLimit, 'row limit');
+          if (m.panel.rowLimit !== undefined && m.panel.rowLimit !== null) {
+            w.u8(m.panel.rowLimit, 'row limit');
+            if (m.oldestAppVersion !== undefined && m.oldestAppVersion !== null) w.u16(m.oldestAppVersion, 'oldest app version');
+          }
         }
       }
     },
-    decode: (r) => ({
-      protocolVersion: r.u16('protocol version'),
-      platform: r.u8('platform'),
-      bootloader: r.u8('bootloader'),
-      maxPayload: r.u16('max payload'),
-      firmwareName: r.str8('firmware name'),
-      firmwareVersion: r.str8('firmware version'),
-      // From protocol version 13; a pedal on an older version leaves them out,
-      // and any later fields are ignored.
-      panel: r.remaining >= 4 ? decodePanel(r) : null,
-    }),
+    decode: (r) => {
+      const info = {
+        protocolVersion: r.u16('protocol version'),
+        platform: r.u8('platform'),
+        bootloader: r.u8('bootloader'),
+        maxPayload: r.u16('max payload'),
+        firmwareName: r.str8('firmware name'),
+        firmwareVersion: r.str8('firmware version'),
+        // From protocol version 13; a pedal on an older version leaves them out
+        panel: r.remaining >= 4 ? decodePanel(r) : null,
+      };
+      // From DaisyFX v1.0.0, after the row limit; any later fields are ignored
+      const oldestAppVersion = info.panel?.rowLimit !== null && info.panel?.rowLimit !== undefined && r.remaining >= 2
+        ? r.u16('oldest app version') : null;
+      return { ...info, oldestAppVersion };
+    },
   },
   [MsgType.PONG]: requestCodecs[MsgType.PING],
   [MsgType.LOG]: {
@@ -689,6 +697,15 @@ export function encodePedalMessage(msg) {
   const w = new ByteWriter();
   codec.encode(w, msg);
   return w.toBytes();
+}
+
+/**
+ * Whether the app knows a pedal message type. A later protocol version may add
+ * types; the app ignores those it does not know (DaisyFX v1.0.0's rules).
+ * @param {number} type
+ */
+export function isKnownPedalType(type) {
+  return Object.hasOwn(pedalCodecs, type);
 }
 
 /**

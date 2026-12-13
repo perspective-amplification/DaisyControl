@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
+import { APP_VERSION } from '../version.js';
+
 /**
  * Registers the service worker (phase 9d) and offers a newer version of the
  * app with a Reload button, never applying it by itself. The page asks for a
@@ -21,6 +23,18 @@ export function wantsWorker(location) {
 }
 
 /**
+ * The Reload offer's text, with the new version when it is known (phase 13c).
+ * The version comes from the app's own newer file, but is still put on the
+ * page only as text.
+ * @param {unknown} version
+ */
+export function updateText(version) {
+  const which = typeof version === 'string' && /^v\d+\.\d+\.\d+$/.test(version) && version !== APP_VERSION
+    ? `DaisyControl ${version} is ready (this is ${APP_VERSION})` : 'A new version of DaisyControl is ready';
+  return `${which}. Reloading the page starts it; it disconnects the pedal, and the browser asks first if an edit is not saved.`;
+}
+
+/**
  * @param {{ box: HTMLElement, text: HTMLElement, reload: HTMLButtonElement }} els
  */
 export async function startAppUpdate(els) {
@@ -35,7 +49,7 @@ export async function startAppUpdate(els) {
   }
   container.addEventListener('message', (e) => {
     if (e.data?.type === 'checked' && e.data.result === 'new') {
-      els.text.textContent = 'A new version of DaisyControl is ready. Reloading the page starts it; it disconnects the pedal, and the browser asks first if an edit is not saved.';
+      els.text.textContent = updateText(e.data.version);
       els.box.hidden = false;
     }
     if (e.data?.type === 'apply') {

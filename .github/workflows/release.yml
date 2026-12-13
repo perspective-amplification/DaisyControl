@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Releases DaisyControl (phase 13c): push a tag vMAJOR.MINOR.PATCH to check
+# that it is the app's version (src/version.js and package.json) with notes in
+# CHANGELOG.md, run the tests, create the GitHub release with those notes and
+# publish the app to GitHub Pages. Pushing to main publishes nothing. Run the
+# workflow by hand on a tag to publish that release again; on a branch it
+# does nothing. Only the files the browser loads are published.
+#
+# One-time settings: Settings > Pages > Build and deployment > Source: GitHub
+# Actions; and Settings > Environments > github-pages > Deployment branches
+# and tags: allow tags v*.*.* (a tag cannot deploy otherwise).
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+
+      - name: Check the version and write the notes
+        run: node tools/release.js "$GITHUB_REF_NAME" > notes.md
+
+      - run: npm test
+
+      - name: Create the GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --verify-tag
+          --title "DaisyControl $GITHUB_REF_NAME" --notes-file notes.md
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Collect the site files
+        run: |
+          mkdir -p site
+          cp index.html style.css manifest.webmanifest sw.js site/
+          cp -r icons site/icons
+          cp -r src site/src
+          if [ -d vendor ]; then cp -r vendor site/vendor; fi
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

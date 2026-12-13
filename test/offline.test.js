@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_FILES } from '../src/offline/app-files.js';
-import { CURRENT, NEXT, askToApply, check, install, respond } from '../src/offline/offline-cache.js';
+import { CURRENT, NEXT, askToApply, check, install, nextText, respond } from '../src/offline/offline-cache.js';
+import { versionInSource } from '../src/version.js';
 import { wantsWorker } from '../src/ui/app-update.js';
 
 /** An in-memory CacheStorage, enough for the offline cache. */
@@ -73,6 +74,9 @@ test('a newer version is kept apart, offered, and applied only at the load the u
   await install(d);
   assert.equal(await text(respond(d, get(`${BASE}src/app.js`))), 'app 1', 'a new worker leaves the running set alone');
   assert.equal(await check(d), 'new');
+  assert.equal(await nextText(d, 'src/app.js'), 'app 2', 'the waiting copy can be read, as the worker reads its version');
+  assert.equal(await nextText(d, 'style.css'), 'css 1');
+  assert.equal(await nextText(d, 'nothing.js'), null);
   assert.equal(await text(respond(d, nav(BASE))), 'page 1', 'not applied without the user');
   assert.equal(await text(respond(d, get(`${BASE}src/app.js`))), 'app 1');
 
@@ -81,7 +85,10 @@ test('a newer version is kept apart, offered, and applied only at the load the u
   assert.equal(await text(respond(d, nav(`${BASE}index.html`))), 'page 1');
   assert.equal(await text(respond(d, get(`${BASE}src/app.js`))), 'app 2', 'applied, all at once');
   assert.equal(caches.store.has(NEXT), false);
+  assert.equal(await nextText(d, 'src/app.js'), null, 'nothing waiting');
   assert.equal(await askToApply(d), false, 'nothing left to apply');
+  assert.equal(versionInSource("export const APP_VERSION = 'v1.2.3';"), 'v1.2.3');
+  assert.equal(versionInSource('export const APP_VERSION = "v1.2.3";'), null);
 });
 
 test('offline, or with a file missing, nothing changes', async () => {

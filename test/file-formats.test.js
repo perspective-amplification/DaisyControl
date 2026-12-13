@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+// The oldest file formats the app reads, from DaisyFX v1.0.0 on: the files in
+// test/fixtures were written by this app from the demo pedal (2026-12-13) and
+// are never changed. A later app must still read them; if it writes a newer
+// format, add a file of that format beside them (see fixtures/README.md).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CHAIN_FORMATS, CONFIGURATION_FORMAT, SOUND_LIST_FORMAT } from '../src/link/protocol.js';
+import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
+import { compileConfiguration } from '../src/model/chain-json.js';
+import { draftBytes, openFile } from '../src/model/config-draft.js';
+import { BACKUP_VERSION, parseBackup } from '../src/model/sound-backup.js';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const read = (name) => new Uint8Array(fs.readFileSync(path.join(dir, name)));
+
+test('the formats this app writes are those of the test files', () => {
+  // If one of these changes, the app writes a newer format: keep the old
+  // test file, add one of the new format, and keep reading both.
+  assert.equal(BACKUP_VERSION, 1);
+  assert.equal(CONFIGURATION_FORMAT, 1);
+  assert.equal(SOUND_LIST_FORMAT, 1);
+  assert.deepEqual([...CHAIN_FORMATS], [1, 2]);
+});
+
+test('a sound backup of version 1 is read', () => {
+  const backup = parseBackup(new TextDecoder().decode(read('sounds-v1.json')));
+  assert.equal(backup.created, '2026-12-13T12:00:00.000Z');
+  assert.equal(backup.sounds.length, 5);
+  assert.deepEqual(backup.sounds.map((s) => s.chain), ['demo_delay', 'demo_delay', 'demo_tremolo', 'demo_chain', 'demo_chain']);
+  assert.ok(backup.sounds.some((s) => s.values.length), 'with values');
+});
+
+test('a configuration record of format 1, with chain records of formats 1 and 2, is read and opens in the editor', () => {
+  const bytes = read('configuration-format-1.bin');
+  const cfg = decodeConfiguration(bytes);
+  assert.equal(cfg.name, 'Demo');
+  assert.deepEqual(cfg.chains.map((e) => (e.kind === 'effect' ? e.key : `${e.key} format ${e.chain.format}`)),
+    ['demo_delay', 'demo_tremolo', 'demo_chain format 2', 'demo_plain format 1']);
+  assert.equal(cfg.sounds.length, 6);
+  const { draft, problems } = openFile('configuration-format-1.bin', bytes);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(draftBytes(/** @type {any} */ (draft)).bytes, bytes, 'and saves as the same bytes');
+});
+
+test('a configuration in the JSON form is read, and gives the same record', () => {
+  const bytes = read('configuration.json');
+  const { draft, problems } = openFile('configuration.json', bytes);
+  assert.deepEqual(problems, []);
+  assert.equal(draft?.entries.length, 4);
+  const compiled = compileConfiguration(JSON.parse(new TextDecoder().decode(bytes)));
+  assert.deepEqual(compiled.problems, []);
+  assert.deepEqual(encodeConfiguration(/** @type {any} */ (compiled.configuration)), read('configuration-format-1.bin'));
+});
