@@ -270,11 +270,12 @@ export function getSettings(client, firstPage) {
 
 /**
  * The payload space for record bytes in an upload page: the pedal's largest
- * payload less start and total.
+ * payload less the list version, start and total.
  * @param {number} maxPayload From INFO
  */
 export function uploadPageSize(maxPayload) {
-  return Math.max(1, maxPayload - 4);
+  // List version, start and total
+  return Math.max(1, maxPayload - 6);
 }
 
 /**
@@ -290,22 +291,24 @@ export function putSounds(client, record, listVersion, onProgress) {
   return writeBytePages(
     (start, total, bytes, last) => client.putPage(MsgType.PUT_SOUNDS, start, total, bytes, last, listVersion),
     record,
-    // Two bytes fewer than a configuration page, for the list version
-    Math.max(1, uploadPageSize(client.info?.maxPayload ?? 508) - 2),
+    uploadPageSize(client.info?.maxPayload ?? 508),
     onProgress,
   );
 }
 
 /**
  * Replaces the configuration (PUT_CONFIGURATION); the pedal restarts after
- * the last page. Changes the pedal: call only after the user confirms.
+ * the last page. Changes the pedal: call only after the user confirms. If
+ * the configuration has sounds and the pedal's list version is no longer
+ * `listVersion`, the pedal refuses with CHANGED and writes nothing.
  * @param {PedalClient} client
  * @param {Uint8Array} record An encoded configuration record
+ * @param {number} listVersion The sound list version its sounds replace, as read
  * @param {(sent: number, total: number) => void} [onProgress]
  */
-export function putConfiguration(client, record, onProgress) {
+export function putConfiguration(client, record, listVersion, onProgress) {
   return writeBytePages(
-    (start, total, bytes, last) => client.putPage(MsgType.PUT_CONFIGURATION, start, total, bytes, last),
+    (start, total, bytes, last) => client.putPage(MsgType.PUT_CONFIGURATION, start, total, bytes, last, listVersion),
     record,
     uploadPageSize(client.info?.maxPayload ?? 508),
     onProgress,

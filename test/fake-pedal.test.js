@@ -407,7 +407,7 @@ test('PUT_CONFIGURATION stores, restarts and builds the new configuration', asyn
     sounds: [sound({ name: 'Only' }), sound({ chain: 'demo_chain', name: 'Chain' })],
   };
   const closes = collect(client, 'close');
-  await putConfiguration(client, encodeConfiguration(cfg));
+  await putConfiguration(client, encodeConfiguration(cfg), (await client.getSoundsPage(0)).listVersion);
   await settle(20);
   assert.deepEqual(closes.map((c) => c.reason), ['disconnected'], 'the port goes away');
 
@@ -439,11 +439,51 @@ test('PUT_CONFIGURATION refuses what the pedal checks before storing', async () 
       chains: [{ ...chainEntry, chain: { ...chainEntry.chain, controls: chainEntry.chain.controls.map((c, i) => (i ? c : { ...c, ...b })) } }],
     })),
   ];
-  for (const cfg of bad) await refusedWith(putConfiguration(client, encodeConfiguration(cfg)), ErrorCode.BAD_PAYLOAD);
+  for (const cfg of bad) await refusedWith(putConfiguration(client, encodeConfiguration(cfg), (await client.getSoundsPage(0)).listVersion), ErrorCode.BAD_PAYLOAD);
   assert.equal(fake.stored.current, null, 'nothing stored');
 
   fake.setSoundMenuOpen(true);
-  await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, name: 'X' })), ErrorCode.BAD_STATE);
+  await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, name: 'X' }), (await client.getSoundsPage(0)).listVersion), ErrorCode.BAD_STATE);
+});
+
+test('version 16: a configuration with sounds is refused if the sound list changed since it was read', async () => {
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
+  await client.hello();
+  const { configuration } = await getConfiguration(client);
+  const read = (await client.getSoundsPage(0)).listVersion;
+  fake.saveOnPedal();
+  const withSounds = encodeConfiguration({ ...configuration, name: 'Late', sounds: [sound({ name: 'Mine' })] });
+  await refusedWith(putConfiguration(client, withSounds, read), ErrorCode.CHANGED);
+  assert.equal(fake.stored.current, null, 'nothing stored, the configuration included');
+  assert.equal(fake.restartPending, false, 'no restart');
+  await settle(5);
+  assert.ok(fake.sent.some((m) => m.type === MsgType.LOG && /upload refused, the sound list changed/.test(m.text)), 'logged');
+  // The same upload with the version as it is now goes through.
+  await putConfiguration(client, withSounds, (await client.getSoundsPage(0)).listVersion);
+  assert.ok(fake.stored.current, 'stored');
+});
+
+test('version 16: a configuration without sounds is not compared', async () => {
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
+  await client.hello();
+  const { configuration } = await getConfiguration(client);
+  const read = (await client.getSoundsPage(0)).listVersion;
+  fake.saveOnPedal();
+  await putConfiguration(client, encodeConfiguration({ ...configuration, name: 'No sounds', sounds: [] }), read);
+  assert.ok(fake.stored.current, 'stored whatever the list did');
+});
+
+test('version 16: the sound list version starts afresh at each start-up', async () => {
+  const starts = [500, 9000];
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 1, listVersionStart: () => starts.shift() ?? 0 } });
+  await client.hello();
+  assert.equal((await client.getSoundsPage(0)).listVersion, 500);
+  const { configuration } = await getConfiguration(client);
+  await putConfiguration(client, encodeConfiguration({ ...configuration, sounds: [] }), 500);
+  await settle(10);
+  const again = await reattach(fake);
+  await again.hello();
+  assert.equal((await again.getSoundsPage(0)).listVersion, 9000);
 });
 
 test('a configuration that cannot be built falls back to the one before, then the built-in one', async () => {
@@ -451,7 +491,7 @@ test('a configuration that cannot be built falls back to the one before, then th
   await client.hello();
   const { configuration } = await getConfiguration(client);
   const upload = async (c, name) => {
-    await putConfiguration(c, encodeConfiguration({ ...configuration, name, sounds: [] }));
+    await putConfiguration(c, encodeConfiguration({ ...configuration, name, sounds: [] }), (await c.getSoundsPage(0)).listVersion);
     await settle(10);
     const next = await reattach(fake);
     await next.hello();
@@ -469,7 +509,7 @@ test('a configuration that cannot be built falls back to the one before, then th
   const other = await connect({ pedal: { restartDelayMs: 1 } });
   await other.client.hello();
   other.fake.faults.nextBuildFails = true;
-  await putConfiguration(other.client, encodeConfiguration({ ...configuration, name: 'Only', sounds: [] }));
+  await putConfiguration(other.client, encodeConfiguration({ ...configuration, name: 'Only', sounds: [] }), (await other.client.getSoundsPage(0)).listVersion);
   await settle(10);
   c = await reattach(other.fake);
   await c.hello();
@@ -555,7 +595,7 @@ test('INFO gives the panel, and a knob moves every control on it', async () => {
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
   const controls = entry.chain.controls.map((c) => (c.id === 2 ? { ...c, binding: 1, control: 0 } : c)); // Depth on K1 with Mix
-  await putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }));
+  await putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }), (await client.getSoundsPage(0)).listVersion);
   await settle(20);
   const again = await reattach(fake);
   await again.hello();
@@ -598,6 +638,6 @@ test('a chain control on a display row the pedal does not show is refused', asyn
   const { configuration } = await getConfiguration(client);
   const entry = configuration.chains[2];
   const controls = entry.chain.controls.map((c, i) => (i ? c : { ...c, displayRow: 8 }));
-  await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] })), ErrorCode.BAD_PAYLOAD);
+  await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }), (await client.getSoundsPage(0)).listVersion), ErrorCode.BAD_PAYLOAD);
   assert.equal(fake.stored.current, null);
 });

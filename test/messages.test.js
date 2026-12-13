@@ -51,7 +51,7 @@ test('request payloads match the document', () => {
     [{ type: MsgType.SET_SETTING, id: 0, value: 440 }, [0, ...F440]],
     [{ type: MsgType.PUT_SOUNDS, listVersion: 0x1234, start: 504, total: 600, bytes: Uint8Array.of(7, 8, 9) }, [0x34, 0x12, 0xf8, 0x01, 0x58, 0x02, 7, 8, 9]],
     [{ type: MsgType.SAVE_SOUND }, []],
-    [{ type: MsgType.PUT_CONFIGURATION, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0, 0, 1, 0, 1]],
+    [{ type: MsgType.PUT_CONFIGURATION, listVersion: 0xbeef, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0xef, 0xbe, 0, 0, 1, 0, 1]],
   ];
   for (const [msg, expected] of cases) {
     assert.deepEqual([...encodeRequest(msg)], expected, `encode ${msg.type}`);

@@ -7,7 +7,7 @@ import { Connection } from '../src/model/connection.js';
 import { PedalSession } from '../src/model/session.js';
 import {
   ConfigurationStore, bytesText, largerCost, chainCostRows, checkConfigurationFile, configurationFileName, cpuLevel,
-  explainUploadError, limitsLines, perMille, sourceText, typeCostRows,
+  explainUploadError, limitsLines, perMille, soundsChangedText, sourceText, typeCostRows,
 } from '../src/model/configuration.js';
 import { PedalError } from '../src/link/client.js';
 import { ConfigSource, ErrorCode, Mode, MsgType } from '../src/link/protocol.js';
@@ -145,7 +145,7 @@ test('read gives the running record, which uploads back unchanged', async () => 
   assert.equal(got.configuration.name, 'Demo');
   assert.equal(got.source, ConfigSource.BUILT_IN);
   assert.equal(store.phase, 'idle');
-  assert.ok(await store.upload(got.bytes, got.configuration.name));
+  assert.ok(await store.upload(got.bytes, got.configuration.name, got.listVersion));
   assert.equal(store.phase, 'restarting');
   await until(() => store.phase === 'idle' && session.state !== null);
   assert.equal(store.running.source, ConfigSource.STORED);
@@ -174,10 +174,10 @@ test('an upload the pedal cannot build falls back, and says so', async () => {
   const { store, fake, conn, session, messages } = await setup();
   const bytes = cfgBytes({ name: 'Bad' });
   // Two uploads: the first stores one to fall back to.
-  assert.ok(await store.upload(cfgBytes({ name: 'First' }), 'First'));
+  assert.ok(await store.upload(cfgBytes({ name: 'First' }), 'First', await store.listVersion()));
   await until(() => store.phase === 'idle' && session.state !== null);
   fake.faults.nextBuildFails = true;
-  assert.ok(await store.upload(bytes, 'Bad'));
+  assert.ok(await store.upload(bytes, 'Bad', await store.listVersion()));
   await until(() => store.phase === 'idle' && session.state !== null);
   assert.equal(store.running.source, ConfigSource.PREVIOUS);
   assert.match(messages.at(-1).text, /could not build “Bad”, so it is running the configuration stored before it. Its log at startup says why/);
@@ -186,15 +186,43 @@ test('an upload the pedal cannot build falls back, and says so', async () => {
 
 test('refused uploads change nothing and are explained', async () => {
   const { store, fake, conn, messages } = await setup();
-  assert.equal(await store.upload(cfgBytes({ chains: [{ kind: 'effect', key: 'demo_fuzz' }] }), 'x'), false);
+  assert.equal(await store.upload(cfgBytes({ chains: [{ kind: 'effect', key: 'demo_fuzz' }] }), 'x', await store.listVersion()), false);
   assert.match(messages.at(-1).text, /refused the configuration. Its log says why/);
   assert.equal(fake.stored.current ?? null, null);
   assert.equal(store.phase, 'idle');
   assert.equal(conn.restartMessage, null);
   fake.faults.storageFails = true;
-  assert.equal(await store.upload(cfgBytes(), 'x'), false);
+  assert.equal(await store.upload(cfgBytes(), 'x', await store.listVersion()), false);
   assert.match(messages.at(-1).text, /could not store/);
   await conn.disconnect();
+});
+
+test('version 16: read says which sound list version its sounds come from', async () => {
+  const { store, fake, conn } = await setup({ listVersionStart: () => 4321 });
+  const got = await store.read();
+  assert.equal(got?.listVersion, 4321);
+  assert.equal(await store.listVersion(), fake.listVersion);
+  await conn.disconnect();
+});
+
+test('version 16: sounds changed during the confirmation refuse the upload, and say so', async () => {
+  const { store, fake, conn, messages } = await setup();
+  const asked = await store.listVersion();
+  fake.saveOnPedal();
+  const withSounds = cfgBytes({ sounds: [{ chain: 'demo_delay', name: 'Mine', flags: 0, schemaVersion: 1, values: [] }] });
+  assert.equal(await store.upload(withSounds, 'x', asked), false);
+  assert.match(messages.at(-1).text, /sounds changed while the question was open.*Nothing has changed/);
+  assert.equal(fake.stored.current ?? null, null);
+  assert.equal(store.phase, 'idle');
+  assert.equal(conn.restartMessage, null, 'no restart expected');
+  await conn.disconnect();
+});
+
+test('version 16: what the editor’s confirmation says about the pedal’s sounds', () => {
+  assert.equal(soundsChangedText(null, 7), null, 'sounds not from the pedal');
+  assert.equal(soundsChangedText(7, 7), null, 'unchanged');
+  assert.match(soundsChangedText(6, 7) ?? '', /changed since the editor read them.*is lost/);
+  assert.match(soundsChangedText('lost', 7) ?? '', /disconnected or restarted since the editor read its sounds/);
 });
 
 test('no upload in the tuner', async () => {
@@ -202,7 +230,7 @@ test('no upload in the tuner', async () => {
   fake.setMode(Mode.TUNER);
   fake.tick();
   await until(() => !store.canUpload);
-  assert.equal(await store.upload(cfgBytes(), 'x'), false);
+  assert.equal(await store.upload(cfgBytes(), 'x', await store.listVersion()), false);
   assert.equal(fake.stored.current ?? null, null);
   await conn.disconnect();
 });

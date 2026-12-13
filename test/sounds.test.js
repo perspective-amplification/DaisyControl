@@ -263,6 +263,18 @@ test('a change on the pedal during the confirmation is refused with CHANGED; the
   await conn.disconnect();
 });
 
+test('version 16: list versions held for a write are forgotten when the pedal goes away', async () => {
+  const { store, conn } = await setup();
+  store.edit((d) => draftOps.rename(d, 0, 'Mine'));
+  await store.prepareWrite();
+  assert.notEqual(store.writeBase, null);
+  assert.notEqual(store.draftBase, null);
+  await conn.disconnect();
+  assert.equal(store.writeBase, null, 'a version from before a restart says nothing');
+  assert.equal(store.draftBase, null);
+  assert.equal(await store.write(), false, 'nothing is written without asking again');
+});
+
 test('discarding the draft goes back to the pedal’s list', async () => {
   const { store, conn } = await setup();
   store.edit((d) => draftOps.remove(d, 0));

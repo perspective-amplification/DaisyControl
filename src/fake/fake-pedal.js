@@ -353,6 +353,7 @@ export class EffectInstance {
  * @property {number} [logBufferSize] Log messages kept while not connected; default 16
  * @property {number} [bootloaderDelayMs] Time from ACK to disconnect; default 10
  * @property {number} [restartDelayMs] Time from PUT_CONFIGURATION's ACK to restarting; default 10
+ * @property {() => number} [listVersionStart] Where the sound list version starts at each start-up; default a random value, as the firmware's (protocol version 16)
  * @property {() => number} [now] Clock in milliseconds
  */
 
@@ -391,7 +392,8 @@ export class FakePedal {
     this.stored = { current: /** @type {Uint8Array | null} */ (null), previous: /** @type {Uint8Array | null} */ (null) };
     /** The stored sound list, or null for none. @type {Sound[] | null} */
     this.storedSounds = options.sounds ? structuredClone(options.sounds) : null;
-    this.listVersion = 1;
+    this.listVersionStart = options.listVersionStart ?? (() => Math.floor(Math.random() * 0x10000));
+    this.listVersion = this.listVersionStart() & 0xffff;
 
     this.settings = demoSettings(this.platform === Platform.AMP);
     /** @type {Map<number, number>} */
@@ -521,6 +523,9 @@ export class FakePedal {
     this.bypassed = false;
     this.logLevel = LogLevel.INFO;
     this.uploads.clear();
+    // Version 16: the list version starts somewhere new, so one read before
+    // the restart says nothing about the list after it.
+    this.listVersion = this.listVersionStart() & 0xffff;
     this.startTime = this.now();
     this.start();
   }
@@ -881,7 +886,9 @@ export class FakePedal {
       case MsgType.PUT_CONFIGURATION:
         this.requirePlaying();
         if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
-        this.upload(seq, req, (bytes) => this.replaceConfiguration(bytes));
+        // Version 16: the last page's list version is compared once the
+        // record is complete, and only if the configuration has sounds.
+        this.upload(seq, req, (bytes) => this.replaceConfiguration(bytes, req.listVersion));
         return;
 
       default:
@@ -1135,8 +1142,8 @@ export class FakePedal {
     this.selectSound(Math.min(this.soundIndex === NO_EFFECT ? 0 : this.soundIndex, sounds.length - 1));
   }
 
-  /** @param {Uint8Array} bytes */
-  replaceConfiguration(bytes) {
+  /** @param {Uint8Array} bytes @param {number} listVersion From the last page */
+  replaceConfiguration(bytes, listVersion) {
     /** @type {Configuration} */
     let cfg;
     try {
@@ -1150,6 +1157,10 @@ export class FakePedal {
     if (problem) {
       this.log(LogLevel.ERROR, `Configuration upload refused: ${problem}`);
       throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    if (cfg.sounds.length && listVersion !== this.listVersion) {
+      this.log(LogLevel.WARNING, `Configuration "${cfg.name}": upload refused, the sound list changed since it was read`);
+      throw refuse(ErrorCode.CHANGED);
     }
     if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
     this.stored.previous = this.stored.current;

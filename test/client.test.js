@@ -173,7 +173,7 @@ test('timeouts follow the document: 1 s, and 5 s for flash writes', async () => 
   await client.saveSound();
   await client.putPage(MsgType.PUT_SOUNDS, 0, 2, Uint8Array.of(1), false, 3);
   await client.putPage(MsgType.PUT_SOUNDS, 1, 2, Uint8Array.of(1), true, 3);
-  await client.putPage(MsgType.PUT_CONFIGURATION, 0, 1, Uint8Array.of(1), true);
+  await client.putPage(MsgType.PUT_CONFIGURATION, 0, 1, Uint8Array.of(1), true, 3);
   await client.selectSound(0);
   assert.deepEqual(seen, [
     [MsgType.SAVE_SOUND, 5000], [MsgType.PUT_SOUNDS, undefined], [MsgType.PUT_SOUNDS, 5000],

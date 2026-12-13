@@ -184,6 +184,10 @@ export class ConfigurationPanel {
       return;
     }
     const cfg = check.configuration;
+    // Read just before asking, so the pedal refuses the upload if its sounds
+    // change while the question is open (protocol version 16).
+    const listVersion = await store.listVersion();
+    if (listVersion === null) return;
     const lines = uploadConfirmLines(cfg, file.name, session.effects?.length ?? null, session.state?.soundCount ?? null);
     if (check.warnings.length) lines.push('Estimates to be aware of:');
     const answer = await askConfirm({
@@ -193,6 +197,6 @@ export class ConfigurationPanel {
       confirmLabel: 'Replace and restart',
     });
     if (!answer) return;
-    await store.upload(bytes, cfg.name);
+    await store.upload(bytes, cfg.name, listVersion);
   }
 }

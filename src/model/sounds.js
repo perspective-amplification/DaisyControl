@@ -291,6 +291,17 @@ export class SoundStore {
     /** @type {Map<string, Set<(arg: any) => void>>} */
     this.listeners = new Map();
 
+    // A list version read before the pedal went away says nothing about the
+    // list after it (protocol version 16: it starts somewhere new at each
+    // start-up), so forget them; a draft is then shown as made from a list
+    // that may have changed.
+    conn.on('state', ({ state }) => {
+      if (state === 'disconnected' || state === 'lost' || state === 'connecting') {
+        this.writeBase = null;
+        this.draftBase = null;
+      }
+    });
+
     session.on('change', ({ what }) => {
       if (what === 'effects') {
         this.descriptions.clear();

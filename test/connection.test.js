@@ -76,17 +76,17 @@ test('an older pedal connects, with a message to update its firmware', async () 
   const conn = new Connection(fast);
   await conn.connect(fakeFactory({ protocolVersion: 4 }).factory, 'demo');
   assert.equal(conn.state, 'connected');
-  assert.match(conn.message, /version 4, and this app needs version 15\. Update the firmware/);
+  assert.match(conn.message, /version 4, and this app needs version 16\. Update the firmware/);
   await conn.disconnect();
 });
 
 test('describeVersion: only the app’s own version is supported', () => {
   const v = (n) => describeVersion({ protocolVersion: n, features: featuresFor(n) });
-  assert.deepEqual(v(15), { supported: true, text: null });
-  assert.equal(v(16).supported, false);
-  assert.match(v(16).text, /newer than this app supports/);
-  assert.equal(v(14).supported, false);
-  assert.match(v(14).text, /Update the firmware/);
+  assert.deepEqual(v(16), { supported: true, text: null });
+  assert.equal(v(17).supported, false);
+  assert.match(v(17).text, /newer than this app supports/);
+  assert.equal(v(15).supported, false);
+  assert.match(v(15).text, /Update the firmware/);
   assert.equal(v(0).supported, false);
 });
 

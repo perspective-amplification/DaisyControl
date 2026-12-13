@@ -7,7 +7,7 @@ import {
   draftProblems, soundFitWarnings, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
   renameEntry, setName,
 } from '../model/config-draft.js';
-import { bytesText, checkConfigurationFile, configurationFileName, perMille } from '../model/configuration.js';
+import { bytesText, checkConfigurationFile, configurationFileName, perMille, soundsChangedText } from '../model/configuration.js';
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
@@ -98,6 +98,13 @@ export class ConfigEditor {
     this.history = null;
     /** Where the draft came from, for the status line. */
     this.origin = '';
+    /**
+     * The sound list version the draft's sounds were read at, if they came
+     * from the pedal; 'lost' once the pedal has disconnected since, as a
+     * version from before a restart says nothing (protocol version 16).
+     * @type {number | 'lost' | null}
+     */
+    this.soundsReadAt = null;
     /** What to focus after the list is drawn again. @type {{ index: number, role: string } | null} */
     this.focusAfter = null;
     /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
@@ -119,8 +126,17 @@ export class ConfigEditor {
     els.addChain.addEventListener('click', () => this.add('chain'));
     els.section.addEventListener('keydown', (e) => this.onKey(e));
     this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
+    // The Configuration section is hidden while the editor is open, so the
+    // store's messages (a refused upload, say) are shown here too.
+    this.store.on('message', (m) => { if (this.history && m) this.say(m.text); });
     this.session.on('change', () => this.renderOpeners());
-    this.conn.on('state', () => { this.renderOpeners(); if (this.history) this.render(); });
+    this.conn.on('state', ({ state }) => {
+      if (typeof this.soundsReadAt === 'number' && (state === 'disconnected' || state === 'lost' || state === 'connecting')) {
+        this.soundsReadAt = 'lost';
+      }
+      this.renderOpeners();
+      if (this.history) this.render();
+    });
     window.addEventListener('beforeunload', (e) => {
       if (this.history?.dirty) e.preventDefault();
     });
@@ -140,11 +156,15 @@ export class ConfigEditor {
     this.els.openRunning.disabled = !this.store.canRead;
   }
 
-  /** @param {Draft} draft @param {string} origin */
-  async open(draft, origin) {
+  /**
+   * @param {Draft} draft @param {string} origin
+   * @param {number | null} [soundsReadAt] The sound list version, if its sounds are the pedal's
+   */
+  async open(draft, origin, soundsReadAt = null) {
     if (this.history?.dirty && !(await this.confirmDiscard())) return;
     this.history = new DraftHistory(draft);
     this.origin = origin;
+    this.soundsReadAt = soundsReadAt;
     this.chainEditor.index = -1;
     this.els.chainView.hidden = true;
     this.els.configView.hidden = false;
@@ -159,7 +179,7 @@ export class ConfigEditor {
   async openRunning() {
     const got = await this.store.read();
     if (!got) return;
-    await this.open(draftFromConfiguration(got.configuration, { fromPedal: true }), `The pedal’s running configuration, read ${new Date().toLocaleTimeString()}.`);
+    await this.open(draftFromConfiguration(got.configuration, { fromPedal: true }), `The pedal’s running configuration, read ${new Date().toLocaleTimeString()}.`, got.listVersion);
   }
 
   async openChosenFile() {
@@ -536,7 +556,13 @@ export class ConfigEditor {
       });
       return;
     }
+    // Read just before asking, so the pedal refuses the upload if its sounds
+    // change while the question is open (protocol version 16).
+    const listVersion = await this.store.listVersion();
+    if (listVersion === null) return;
     const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null, this.session.state?.soundCount ?? null);
+    const changed = check.configuration.sounds.length ? soundsChangedText(this.soundsReadAt, listVersion) : null;
+    if (changed) lines.push(changed);
     if (d.removedSounds) {
       lines.push(`Your edits removed ${d.removedSounds} sound${d.removedSounds === 1 ? '' : 's'}, with the chains you deleted.`);
     }
@@ -552,7 +578,7 @@ export class ConfigEditor {
       confirmLabel: 'Replace and restart',
     });
     if (!answer) return;
-    if (await this.store.upload(bytes, d.name)) {
+    if (await this.store.upload(bytes, d.name, listVersion)) {
       this.history?.markSaved();
       this.say('Sent. The pedal is restarting to build it; the Configuration section reports what it built.');
       this.render();

@@ -293,11 +293,12 @@ const indexAndStart = {
 };
 
 /**
- * A PUT_SOUNDS page: from version 15 it starts with the list version of the
- * list it replaces.
+ * A PUT_SOUNDS or PUT_CONFIGURATION page: it starts with the version of the
+ * sound list it replaces (PUT_SOUNDS from version 15, PUT_CONFIGURATION from
+ * version 16).
  * @type {Codec}
  */
-const soundsPage = {
+const versionedPage = {
   encode: (w, m) => {
     w.u16(m.listVersion, 'list version');
     uploadPage.encode(w, m);
@@ -305,7 +306,7 @@ const soundsPage = {
   decode: (r) => ({ listVersion: r.u16('list version'), ...uploadPage.decode(r) }),
 };
 
-/** A page of a paged upload (PUT_CONFIGURATION, and PUT_SOUNDS after its list version). @type {Codec} */
+/** A page of a paged upload, after its list version. @type {Codec} */
 const uploadPage = {
   encode: (w, m) => {
     if (!(m.bytes instanceof Uint8Array) || m.bytes.length < 1) throw new RangeError('an upload page needs at least 1 byte');
@@ -379,9 +380,9 @@ const requestCodecs = {
     encode: (w, m) => { w.u8(m.id, 'setting id').f32(m.value, 'value'); },
     decode: (r) => ({ id: r.u8('setting id'), value: r.f32('value') }),
   },
-  [MsgType.PUT_SOUNDS]: soundsPage,
+  [MsgType.PUT_SOUNDS]: versionedPage,
   [MsgType.SAVE_SOUND]: empty,
-  [MsgType.PUT_CONFIGURATION]: uploadPage,
+  [MsgType.PUT_CONFIGURATION]: versionedPage,
 };
 
 /**

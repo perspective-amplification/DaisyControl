@@ -176,12 +176,33 @@ export function explainUploadError(err) {
       return 'The pedal cannot take a configuration now: its tuner, settings or sound menu is open, or it is about to restart. Nothing has changed.';
     }
     if (err.code === ErrorCode.STORAGE_FAILED) return 'The pedal could not store the configuration. Nothing has changed.';
+    if (err.code === ErrorCode.CHANGED) {
+      return 'The pedal’s sounds changed while the question was open (a sound saved or moved on the pedal, perhaps), so it did not take the configuration, whose sounds would have replaced them. Nothing has changed. Upload again to be asked with the pedal’s sounds as they are now.';
+    }
     return `The pedal refused the configuration (${err.codeName}).`;
   }
   if (err instanceof TimeoutError) {
     return 'The pedal did not answer while the configuration was sent. Check its log, and read the configuration again to see what it is running.';
   }
   return `Could not send the configuration: ${/** @type {Error} */ (err)?.message ?? err}`;
+}
+
+/**
+ * What the upload's confirmation says when the sounds the editor read may no
+ * longer be the pedal's (protocol version 16), or null if there is nothing to
+ * say. Only for a configuration with sounds, which replace the pedal's.
+ * @param {number | 'lost' | null} readAt The list version the editor's sounds
+ *   were read at; 'lost' if the pedal has disconnected since; null if they did
+ *   not come from the pedal
+ * @param {number} now The list version just read
+ * @returns {string | null}
+ */
+export function soundsChangedText(readAt, now) {
+  if (readAt === null || readAt === now) return null;
+  const why = readAt === 'lost'
+    ? 'The pedal has disconnected or restarted since the editor read its sounds, so this app cannot tell whether they have changed since.'
+    : 'The pedal’s sounds have changed since the editor read them (a sound saved or moved on the pedal, perhaps).';
+  return `${why} Replacing the configuration replaces them with the editor’s sounds, and a change made on the pedal is lost. To keep one, cancel and back up the pedal’s sounds first (Sounds, Back up to file).`;
 }
 
 /** A file name for a configuration read from the pedal. @param {string} name @param {Date} [now] */
@@ -198,10 +219,14 @@ export function configurationFileName(name, now = new Date()) {
  *
  * - On each connection it reads the first page of the configuration (for its
  *   source and size), LIMITS and both COSTS tables.
- * - `read()` reads the whole record, again if the sound list changed meanwhile.
- * - `upload()` replaces the configuration (PUT_CONFIGURATION). It changes the
- *   pedal: call it only after the user confirms. The pedal then restarts;
- *   this waits for the connection to come back and reports the source.
+ * - `read()` reads the whole record, again if the sound list changed meanwhile,
+ *   and says which sound list version its sounds come from.
+ * - `listVersion()` reads the sound list's version now, to read just before a
+ *   confirmation (protocol version 16).
+ * - `upload()` replaces the configuration (PUT_CONFIGURATION), naming the
+ *   sound list version its sounds replace. It changes the pedal: call it only
+ *   after the user confirms. The pedal then restarts; this waits for the
+ *   connection to come back and reports the source.
  *
  * Events: `change`, `message` ({ text, kind: 'problem' | 'notice' } | null).
  */
@@ -371,8 +396,9 @@ export class ConfigurationStore {
   /**
    * Reads the whole running configuration. The record holds the current sound
    * list, so if the list changes while it is read (its list version moves),
-   * it is read again, up to CONFIGURATION_ATTEMPTS times.
-   * @returns {Promise<{ bytes: Uint8Array, configuration: Configuration, source: number } | null>}
+   * it is read again, up to CONFIGURATION_ATTEMPTS times. `listVersion` is the
+   * sound list version the record's sounds come from.
+   * @returns {Promise<{ bytes: Uint8Array, configuration: Configuration, source: number, listVersion: number } | null>}
    */
   async read() {
     const client = this.conn.client;
@@ -388,7 +414,7 @@ export class ConfigurationStore {
         const after = (await client.getSoundsPage(0)).listVersion;
         if (before === after) {
           if (token === this.token) this.running = { source: got.source, total: got.bytes.length };
-          return got;
+          return { ...got, listVersion: after };
         }
         if (attempt >= CONFIGURATION_ATTEMPTS) throw new Error('the sound list kept changing while it was read');
       }
@@ -402,14 +428,34 @@ export class ConfigurationStore {
   }
 
   /**
+   * The pedal's sound list version now, read just before a confirmation so
+   * that the pedal refuses the upload if the list changes while the question
+   * is open. Null, with a message, if it cannot be read.
+   * @returns {Promise<number | null>}
+   */
+  async listVersion() {
+    const client = this.conn.client;
+    if (!client) return null;
+    try {
+      return (await client.getSoundsPage(0)).listVersion;
+    } catch (err) {
+      this.message(`Could not read the pedal’s sound list: ${/** @type {Error} */ (err).message}. Nothing has been sent.`);
+      return null;
+    }
+  }
+
+  /**
    * Replaces the pedal's configuration. Changes the pedal: call only after
    * the user confirms. Resolves once the record is stored (the pedal then
-   * restarts); the outcome of the restart arrives as a message.
+   * restarts); the outcome of the restart arrives as a message. If the
+   * configuration has sounds and the pedal's sound list is no longer at
+   * `listVersion`, the pedal refuses it (CHANGED) and nothing changes.
    * @param {Uint8Array} bytes
    * @param {string} name The configuration's name, to report
+   * @param {number} listVersion The sound list version its sounds replace, from `listVersion()`
    * @returns {Promise<boolean>} Whether the pedal stored it
    */
-  async upload(bytes, name) {
+  async upload(bytes, name, listVersion) {
     const client = this.conn.client;
     if (!client || !this.canUpload) return false;
     this.phase = 'uploading';
@@ -418,7 +464,7 @@ export class ConfigurationStore {
     this.emit('change');
     this.conn.expectRestart('The pedal is restarting to build the new configuration.');
     try {
-      await putConfiguration(client, bytes, (sent, total) => {
+      await putConfiguration(client, bytes, listVersion, (sent, total) => {
         this.progress = `Sending the configuration: ${Math.round((sent / total) * 100)}%`;
         this.emit('change');
       });

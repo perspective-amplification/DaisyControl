@@ -398,20 +398,21 @@ export class PedalClient {
   /**
    * One page of PUT_SOUNDS or PUT_CONFIGURATION. The last page waits longer, as
    * the pedal writes flash before replying. See paging.js for whole uploads.
-   * A PUT_SOUNDS page carries the list version of the list it replaces.
+   * Every page carries the version of the sound list it replaces (for
+   * PUT_CONFIGURATION from protocol version 16; the pedal compares it only
+   * when the configuration has sounds).
    * @param {number} type MsgType.PUT_SOUNDS or MsgType.PUT_CONFIGURATION
    * @param {number} start @param {number} total @param {Uint8Array} bytes @param {boolean} last
-   * @param {number} [listVersion] Required for PUT_SOUNDS
+   * @param {number} listVersion
    */
   putPage(type, start, total, bytes, last, listVersion) {
     if (type !== MsgType.PUT_SOUNDS && type !== MsgType.PUT_CONFIGURATION) {
       throw new RangeError(`not an upload message: ${typeName(type)}`);
     }
-    if (type === MsgType.PUT_SOUNDS && !Number.isInteger(listVersion)) {
-      throw new RangeError('a PUT_SOUNDS page needs the list version it replaces');
+    if (!Number.isInteger(listVersion)) {
+      throw new RangeError(`a ${typeName(type)} page needs the sound list version it replaces`);
     }
-    const msg = type === MsgType.PUT_SOUNDS ? { type, listVersion, start, total, bytes } : { type, start, total, bytes };
-    return this.request(msg, last ? { timeoutMs: FLASH_WRITE_TIMEOUT_MS } : {});
+    return this.request({ type, listVersion, start, total, bytes }, last ? { timeoutMs: FLASH_WRITE_TIMEOUT_MS } : {});
   }
 
   /** Restarts the pedal into its bootloader's update mode; the port then goes away. */
