@@ -10,7 +10,7 @@
  * it when reading a file.
  */
 export const APP_NAME = 'DaisyControl';
-export const APP_VERSION = 'v1.1.1';
+export const APP_VERSION = 'v1.1.2';
 
 /**
  * The version in the text of this file, as the service worker reads it from

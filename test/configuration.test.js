@@ -86,9 +86,9 @@ test('CPU estimates warn but do not stop the upload', () => {
   const pedal = { limits: { ...DEMO_LIMITS }, types };
   const warm = checkConfigurationFile(cfgBytes({ chains: [{ kind: 'chain', key: 'warm', chain: chainOf('warm', ['heavy', 'demo_delay', 'demo_delay', 'demo_delay', 'demo_delay']) }] }), pedal);
   assert.deepEqual(warm.problems, []);
-  assert.match(warm.warnings[0], /warm may need about 70% of the processor; the pedal warns at 70%. This is an estimate/);
+  assert.match(warm.warnings[0], /warm may need about 70% of the processor; the pedal warns at 70%, and at 85% does not use the configuration\. This is an estimate from its effect types, and a chain usually measures a little more than its parts\./);
   const none = checkConfigurationFile(cfgBytes({ chains: [{ kind: 'chain', key: 'warm', chain: chainOf('warm', ['heavy', 'heavy']) }] }), pedal);
-  assert.match(none.warnings[0], /92% of the processor; the pedal leaves out a chain at 85%. This is an estimate from its effect types/);
+  assert.match(none.warnings[0], /92% of the processor, at or over the 85% at which the pedal leaves out a chain\. If it does, the pedal does not use this configuration at all, and goes back to the one it had\. This is an estimate from its effect types/);
 });
 
 test('limits and costs text', () => {
@@ -100,7 +100,7 @@ test('limits and costs text', () => {
   assert.equal(cpuLevel(850, DEMO_LIMITS), 'refuse');
   const lines = limitsLines(DEMO_LIMITS);
   assert.match(lines[0], /Heap free: 176 KB, of which 144 KB is above the 32 KB/);
-  assert.match(lines[1], /larger of a chain's two figures with its levels: it warns about a chain at 70% of an audio block \(1000 µs\) and leaves one out at 85%/);
+  assert.match(lines[1], /larger of a chain's two figures with its levels: it warns about a chain at 70% of an audio block \(1000 µs\) and leaves one out at 85%, in which case it does not use that configuration and goes back to the one it had\./);
   const rows = chainCostRows(
     [{ heap: 1, external: 0, defaultCost: 100, maxCost: 200 }, { heap: 1, external: 0, defaultCost: 600, maxCost: 860 }],
     [{ index: 0, key: 'demo_delay', name: 'Demo Delay' }], DEMO_LIMITS,

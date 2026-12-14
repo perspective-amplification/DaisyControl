@@ -2,6 +2,10 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.1.2
+
+- The configuration checks now say what happens when a chain may reach the pedal's 85% processor limit: the pedal leaves the chain out and then does not use the configuration at all, going back to the one it had. Before, they said only that the chain is left out. The warning at 70% says so too, and that a chain usually measures a little more than its parts.
+
 ## v1.1.1
 
 - With 64 sounds, the most the pedal holds, the Sounds tab says the list is full and to delete a sound to add or duplicate one, beside the disabled Add sound button.

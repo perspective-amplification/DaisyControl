@@ -132,9 +132,12 @@ export function checkConfigurationFile(bytes, pedal) {
         if (costs.some((c) => c === NOT_MEASURED)) continue;
         const total = costs.reduce((a, b) => a + b, 0);
         if (total >= limits.refuse) {
-          warnings.push(`${e.key} may need about ${perMille(total)} of the processor; the pedal leaves out a chain at ${perMille(limits.refuse)}. This is an estimate from its effect types; the pedal measures the chain when it builds it.`);
+          // A chain left out makes the pedal refuse the whole configuration
+          // (DaisyFX docs/protocol.md, LIMITS). Chains measured on stereo
+          // came out a few percent above the sum of their parts.
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor, at or over the ${perMille(limits.refuse)} at which the pedal leaves out a chain. If it does, the pedal does not use this configuration at all, and goes back to the one it had. This is an estimate from its effect types; the pedal measures the chain when it builds it, and a chain usually measures a little more than its parts.`);
         } else if (total >= limits.warn) {
-          warnings.push(`${e.key} may need about ${perMille(total)} of the processor; the pedal warns at ${perMille(limits.warn)}. This is an estimate from its effect types.`);
+          warnings.push(`${e.key} may need about ${perMille(total)} of the processor; the pedal warns at ${perMille(limits.warn)}, and at ${perMille(limits.refuse)} does not use the configuration. This is an estimate from its effect types, and a chain usually measures a little more than its parts.`);
         }
       }
     }
@@ -515,7 +518,7 @@ export function limitsLines(limits) {
   const spare = limits.heapFree - limits.heapReserve;
   return [
     `Heap free: ${bytesText(limits.heapFree)}, of which ${spare > 0 ? bytesText(spare) : 'none'} is above the ${bytesText(limits.heapReserve)} the pedal keeps in reserve.`,
-    `Processor: each chain runs on its own. The pedal compares the larger of a chain's two figures with its levels: it warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}.`,
+    `Processor: each chain runs on its own. The pedal compares the larger of a chain's two figures with its levels: it warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}, in which case it does not use that configuration and goes back to the one it had.`,
     `A configuration holds at most ${limits.maxChains} chains and ${limits.maxSounds} sounds, in at most ${bytesText(limits.maxConfigurationBytes)}; a chain at most ${limits.maxNodes} nodes and ${limits.maxMappings} mappings; a sound at most ${limits.maxValues} values.`,
   ];
 }
