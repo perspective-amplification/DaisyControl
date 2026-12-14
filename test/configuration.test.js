@@ -106,6 +106,16 @@ test('limits and costs text', () => {
     [{ index: 0, key: 'demo_delay', name: 'Demo Delay' }], DEMO_LIMITS,
   );
   assert.deepEqual(rows.map((r) => [r.name, r.level]), [['Demo Delay', 'ok'], ['Effect 2', 'refuse']]);
+  // Version 18: refuse is for the first build after an upload, keep after
+  assert.match(lines[1], /goes back to the one it had\. That is when it first builds an upload\. On later startups it keeps a configuration it has accepted, and leaves a chain out only at 92%/);
+  assert.match(rows[1].note, /^Over the 85% the pedal checks an upload against, and kept as the configuration was accepted; uploading it again would leave it out$/);
+  const v17 = { ...DEMO_LIMITS, keep: null };
+  assert.doesNotMatch(limitsLines(v17)[1], /later startups/);
+  assert.match(limitsLines(v17)[1], /goes back to the one it had\.$/);
+  const old = chainCostRows([{ heap: 1, external: 0, defaultCost: 600, maxCost: 860 }], [], v17);
+  assert.equal(old[0].note, 'At or over the level at which the pedal leaves a chain out');
+  const over = chainCostRows([{ heap: 1, external: 0, defaultCost: 600, maxCost: 930 }], [], DEMO_LIMITS);
+  assert.equal(over[0].note, 'At or over the level at which the pedal leaves a chain out', 'over keep too');
   assert.deepEqual(typeCostRows(types).map((t) => [t.use, t.full]), [['3 of 4', false], ['2', false], ['0', false]]);
 });
 

@@ -43,7 +43,7 @@ test('hello returns INFO and the features of the pedal version', async () => {
   const info = await client.hello();
   assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(info.firmwareName, 'FakePedal');
-  assert.deepEqual(info.features, { version: 17, supported: true, older: false, newer: false, appTooOld: false, oldestAppVersion: 17 });
+  assert.deepEqual(info.features, { version: 18, supported: true, older: false, newer: false, appTooOld: false, oldestAppVersion: 17 });
   assert.equal(info.oldestAppVersion, 17);
 });
 

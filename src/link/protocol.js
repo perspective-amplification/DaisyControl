@@ -11,7 +11,7 @@
  */
 
 /** The newest protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 17;
+export const APP_PROTOCOL_VERSION = 18;
 
 /** The oldest protocol version this app works with: DaisyFX v1.0.0's. */
 export const OLDEST_PROTOCOL_VERSION = 17;
@@ -25,11 +25,14 @@ export const DEFAULT_OLDEST_APP_VERSION = 17;
 /**
  * The protocol version that added each feature the app uses after
  * OLDEST_PROTOCOL_VERSION, by name: a feature is on for a pedal of that
- * version or later. Empty until a version after 17 adds one; check with
- * `hasFeature`.
+ * version or later; check with `hasFeature`.
+ * - keepLevel: LIMITS ends with the keep level, and the pedal applies the
+ *   refuse level only on the first startup after an upload (version 18).
+ *   The app reads the field when it is there, so a pedal without it is
+ *   described as before.
  * @type {Readonly<Record<string, number>>}
  */
-export const FEATURE_VERSIONS = Object.freeze({});
+export const FEATURE_VERSIONS = Object.freeze({ keepLevel: 18 });
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.

@@ -259,6 +259,15 @@ test('LIMITS', () => {
     [m.blockMicros, m.warn, m.refuse, m.heapFree, m.heapReserve, m.maxChains, m.maxSounds, m.maxValues, m.maxNodes, m.maxMappings, m.maxConfigurationBytes],
     [1000, 700, 850, 123456, 32768, 48, 64, 64, 32, 64, 65535],
   );
+  assert.equal(m.keep, null, 'version 17 has no keep level');
+  // Version 18 ends with the keep level, and a later one may add more
+  const v18 = decodePedalMessage(MsgType.LIMITS, bytes(
+    u16(1000), u16(700), u16(850), u32(123456), u32(32768), [48, 64, 64, 32, 64], u16(65535), u16(920), [7, 7],
+  ));
+  assert.equal(v18.keep, 920);
+  assert.equal(v18.maxConfigurationBytes, 65535);
+  const back = decodePedalMessage(MsgType.LIMITS, encodePedalMessage(v18));
+  assert.equal(back.keep, 920, 'encoded and decoded again');
 });
 
 test('COSTS for effect types and for chains', () => {

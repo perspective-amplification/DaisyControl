@@ -249,4 +249,5 @@ export const DEMO_LIMITS = Object.freeze({
   maxNodes: 32,
   maxMappings: 64,
   maxConfigurationBytes: 65535,
+  keep: 920,
 });

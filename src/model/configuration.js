@@ -510,6 +510,16 @@ export function cpuLevel(v, limits) {
 }
 
 /**
+ * What the keep level adds to the limits text (version 18): the refuse level
+ * is for the first startup after an upload. Empty for a pedal without it.
+ * @param {Message} limits
+ */
+function keepText(limits) {
+  if (limits.keep === null || limits.keep === undefined) return '';
+  return ` That is when it first builds an upload. On later startups it keeps a configuration it has accepted, and leaves a chain out only at ${perMille(limits.keep)}, as a chain's measurement varies a little from one startup to the next.`;
+}
+
+/**
  * Lines summarising LIMITS.
  * @param {Message} limits
  * @returns {string[]}
@@ -518,7 +528,7 @@ export function limitsLines(limits) {
   const spare = limits.heapFree - limits.heapReserve;
   return [
     `Heap free: ${bytesText(limits.heapFree)}, of which ${spare > 0 ? bytesText(spare) : 'none'} is above the ${bytesText(limits.heapReserve)} the pedal keeps in reserve.`,
-    `Processor: each chain runs on its own. The pedal compares the larger of a chain's two figures with its levels: it warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}, in which case it does not use that configuration and goes back to the one it had.`,
+    `Processor: each chain runs on its own. The pedal compares the larger of a chain's two figures with its levels: it warns about a chain at ${perMille(limits.warn)} of an audio block (${limits.blockMicros} µs) and leaves one out at ${perMille(limits.refuse)}, in which case it does not use that configuration and goes back to the one it had.${keepText(limits)}`,
     `A configuration holds at most ${limits.maxChains} chains and ${limits.maxSounds} sounds, in at most ${bytesText(limits.maxConfigurationBytes)}; a chain at most ${limits.maxNodes} nodes and ${limits.maxMappings} mappings; a sound at most ${limits.maxValues} values.`,
   ];
 }
@@ -534,6 +544,8 @@ export function chainCostRows(costs, effects, limits) {
     const e = effects.find((x) => x.index === i);
     const measured = cpuLevel(largerCost(c), limits);
     const level = measured === 'unmeasured' ? 'ok' : measured;
+    // Version 18: a running chain over refuse was kept on a later startup
+    const kept = level === 'refuse' && limits.keep !== null && limits.keep !== undefined && largerCost(c) < limits.keep;
     return {
       name: e ? (e.name || e.key) : `Effect ${i + 1}`,
       defaultCost: perMille(c.defaultCost),
@@ -541,7 +553,8 @@ export function chainCostRows(costs, effects, limits) {
       heap: bytesText(c.heap),
       external: bytesText(c.external),
       level,
-      note: level === 'refuse' ? 'At or over the level at which the pedal leaves a chain out'
+      note: kept ? `Over the ${perMille(limits.refuse)} the pedal checks an upload against, and kept as the configuration was accepted; uploading it again would leave it out`
+        : level === 'refuse' ? 'At or over the level at which the pedal leaves a chain out'
         : level === 'warn' ? 'At or over the level at which the pedal warns' : '',
     };
   });

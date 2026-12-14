@@ -614,6 +614,7 @@ const pedalCodecs = {
         .u32(m.heapReserve, 'heap reserve').u8(m.maxChains, 'max chains').u8(m.maxSounds, 'max sounds')
         .u8(m.maxValues, 'max values').u8(m.maxNodes, 'max nodes').u8(m.maxMappings, 'max mappings')
         .u16(m.maxConfigurationBytes, 'max configuration bytes');
+      if (m.keep !== undefined && m.keep !== null) w.u16(m.keep, 'keep');
     },
     decode: (r) => ({
       blockMicros: r.u16('block'),
@@ -627,6 +628,8 @@ const pedalCodecs = {
       maxNodes: r.u8('max nodes'),
       maxMappings: r.u8('max mappings'),
       maxConfigurationBytes: r.u16('max configuration bytes'),
+      // Version 18; null from a pedal without it
+      keep: r.remaining >= 2 ? r.u16('keep') : null,
     }),
   },
   [MsgType.COSTS]: {

@@ -9,7 +9,7 @@ import {
   decodeRequest, encodeDescriptionRecord, encodePedalMessage, isKnownRequestType,
 } from '../link/messages.js';
 import {
-  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, DEFAULT_OLDEST_APP_VERSION, ControlFlag, CostTable, ErrorCode,
+  APP_PROTOCOL_VERSION, Binding, FEATURE_VERSIONS, Bootloader, ChainNodeKind, ConfigSource, DEFAULT_OLDEST_APP_VERSION, ControlFlag, CostTable, ErrorCode,
   LogLevel, MAX_KEY_LENGTH, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
   ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
@@ -838,7 +838,8 @@ export class FakePedal {
         return;
 
       case MsgType.GET_LIMITS:
-        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS });
+        // The keep level ends LIMITS from version 18
+        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS, keep: this.protocolVersion >= FEATURE_VERSIONS.keepLevel ? DEMO_LIMITS.keep : null });
         return;
 
       case MsgType.GET_COSTS:

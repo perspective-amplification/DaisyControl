@@ -75,7 +75,7 @@ test('INFO says whether the app supports the pedal version', async () => {
   const v0100 = await connect({ pedal: { oldestAppVersion: null } });
   const info = await v0100.client.hello();
   assert.deepEqual([info.oldestAppVersion, info.features.supported], [null, true], 'DaisyFX v0.10.0 sends none: 17');
-  const later = await connect({ pedal: { protocolVersion: 19, oldestAppVersion: 18 } });
+  const later = await connect({ pedal: { protocolVersion: 19, oldestAppVersion: 19 } });
   assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true, appTooOld: true });
 });
 
@@ -528,6 +528,10 @@ test('LIMITS and COSTS', async () => {
   await client.hello();
   const limits = await client.getLimits();
   assert.equal(limits.maxSounds, 64);
+  assert.equal(limits.keep, 920, 'version 18 ends LIMITS with the keep level');
+  const v17 = await connect({ pedal: { protocolVersion: 17 } });
+  await v17.client.hello();
+  assert.equal((await v17.client.getLimits()).keep, null, 'version 17 does not');
   const types = await getCosts(client, CostTable.EFFECT_TYPES);
   assert.deepEqual(types.map((t) => [t.key, t.limit, t.used]), [['demo_delay', 4, 3], ['demo_tremolo', 255, 2]]);
   const chains = await getCosts(client, CostTable.CHAINS);

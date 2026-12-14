@@ -84,13 +84,14 @@ test('describeVersion: from version 17 on, unless the pedal needs a newer app', 
   const v = (n, oldest) => describeVersion({ protocolVersion: n, features: featuresFor(n, oldest) });
   assert.deepEqual(v(17), { supported: true, text: null, note: null });
   assert.deepEqual(v(17, null), { supported: true, text: null, note: null }, 'no oldest app version (DaisyFX v0.10.0): 17');
-  const newer = v(18);
+  assert.deepEqual(v(18), { supported: true, text: null, note: null });
+  const newer = v(19);
   assert.equal(newer.supported, true, 'a newer firmware works, as far as the app knows it');
   assert.equal(newer.text, null);
-  assert.match(newer.note, /version 18, newer than this app knows \(version 17\)/);
-  const tooOld = v(18, 18);
+  assert.match(newer.note, /version 19, newer than this app knows \(version 18\)/);
+  const tooOld = v(19, 19);
   assert.equal(tooOld.supported, false);
-  assert.match(tooOld.text, /needs a newer DaisyControl: it works with apps for protocol version 18 or later/);
+  assert.match(tooOld.text, /needs a newer DaisyControl: it works with apps for protocol version 19 or later/);
   assert.equal(v(16).supported, false);
   assert.match(v(16).text, /needs version 17 or later\. Update the firmware/);
   assert.equal(v(0).supported, false);
@@ -100,7 +101,11 @@ test('features: on from the version that added them, only for a supported pedal'
   const f = featuresFor(17);
   assert.deepEqual([f.version, f.supported, f.older, f.newer, f.appTooOld, f.oldestAppVersion], [17, true, false, false, false, 17]);
   assert.throws(() => hasFeature(f, 'no such feature'), /unknown feature/);
-  assert.deepEqual(Object.keys(FEATURE_VERSIONS), [], 'none added after version 17 yet');
+  assert.deepEqual(FEATURE_VERSIONS, { keepLevel: 18 });
+  assert.equal(hasFeature(f, 'keepLevel'), false, 'not on a version 17 pedal');
+  assert.equal(hasFeature(featuresFor(18), 'keepLevel'), true);
+  assert.equal(hasFeature(featuresFor(19), 'keepLevel'), true, 'nor off on a newer one');
+  assert.equal(hasFeature(featuresFor(18, 19), 'keepLevel'), false, 'nor on a pedal that needs a newer app');
 });
 
 test('a pedal that never answers: back to disconnected with a reason', async () => {
