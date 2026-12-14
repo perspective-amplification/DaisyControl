@@ -7,13 +7,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   chainToJson, compileChain, compileConfiguration, configurationToJson, defaultNodeNames, shortestFloat,
 } from '../src/model/chain-json.js';
 import {
   decodeChainRecord, decodeConfiguration, encodeChainRecord, encodeConfiguration,
 } from '../src/link/records.js';
+import { daisyFx, skipWithoutDaisyFx } from './helpers.js';
 
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 const texts = (r) => r.problems.map((p) => p.text);
@@ -161,16 +161,16 @@ test('sounds: no values gives schema 0; a single effect’s values need a schema
   assert.equal(bad.configuration, null);
   const t = texts(bad).join('\n');
   assert.match(t, /a second chain with key “demo_delay”/);
-  assert.match(t, /“sandman”, is named only by its key, and there is no chain by that key/);
+  assert.match(t, /“sandman”, is named only by its key\. Write the chain out in full in the file\..*Add chain from file/);
   assert.match(t, /a sound with values on a single effect needs its schema version/);
   assert.match(t, /there is no chain “nope” in this configuration/);
 });
 
-test('a chain named by key is filled in from the chains given, such as the pedal’s', () => {
-  const rec = compileChain(small()).record;
-  const r = compileConfiguration({ name: 'Set', chains: [{ chain: 't' }] }, { chains: new Map([['t', rec]]) });
-  assert.deepEqual(texts(r), []);
-  assert.equal(r.configuration.chains[0].chain, rec);
+test('a chain named only by its key is refused, as chainc.py refuses it', () => {
+  const r = compileConfiguration({ name: 'Set', chains: [{ chain: 't' }] });
+  assert.equal(r.configuration, null);
+  assert.equal(texts(r).length, 1);
+  assert.match(texts(r)[0], /^Chain 1, “t”, is named only by its key/);
 });
 
 test('a record comes back as JSON with every node named, and compiles to the same bytes', () => {
@@ -245,13 +245,22 @@ test('a configuration comes back as JSON, sounds and all', () => {
 
 // ---------------------------------------------------------------- against DaisyFX
 
-const daisyFx = fileURLToPath(new URL('../../DaisyFX/', import.meta.url));
-const haveDaisyFx = fs.existsSync(path.join(daisyFx, 'tools', 'chains', 'chainc.py'));
-const skipNoFx = haveDaisyFx ? false : 'no DaisyFX clone beside this repository';
+const skipNoFx = skipWithoutDaisyFx(path.join('tools', 'chains', 'chainc.py'));
+
+/**
+ * Python could not run chainc.py: skipped on a machine without Python, but a
+ * failure where REQUIRE_DAISYFX is set (CI), so the comparison never passes
+ * unnoticed there.
+ */
+function chaincDidNotRun(t, run) {
+  const why = `python could not run chainc.py: ${run.error?.message ?? run.stderr}`;
+  if (process.env.REQUIRE_DAISYFX) assert.fail(why);
+  t.skip(why);
+}
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-/** DaisyFX's factory chains, compiled here. */
-function factoryChains() {
+/** DaisyFX's standard chains, one to a file, compiled here. */
+function standardChains() {
   const chains = new Map();
   for (const f of fs.readdirSync(path.join(daisyFx, 'chains')).filter((n) => n.endsWith('.json'))) {
     const r = compileChain(readJson(path.join(daisyFx, 'chains', f)));
@@ -265,11 +274,15 @@ test('DaisyFX’s built-in configuration compiles to the bytes in its header', {
   const header = fs.readFileSync(path.join(daisyFx, 'effects', 'defaultconfiguration.h'), 'utf8');
   const body = header.slice(header.indexOf('kDefaultConfiguration[]'));
   const expected = Buffer.from([...body.matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)));
-  const chains = factoryChains();
-  const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')), { chains });
+  const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')));
   assert.deepEqual(texts(r), []);
   assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected));
+  // Each standard chain's file is the chain the built-in configuration has,
+  // and comes back from its record as JSON that compiles to the same bytes
+  const chains = standardChains();
+  const builtIn = new Map(r.configuration.chains.filter((e) => e.kind === 'chain').map((e) => [e.key, e.chain]));
   for (const [key, rec] of chains) {
+    assert.equal(hex(encodeChainRecord(builtIn.get(key))), hex(encodeChainRecord(rec)), `${key} as built in`);
     const back = chainToJson(rec);
     assert.deepEqual(texts(back), [], key);
     assert.equal(hex(encodeChainRecord(compileChain(back.json).record)), hex(encodeChainRecord(rec)), key);
@@ -280,13 +293,12 @@ test('DaisyFX’s example configurations compile to the bytes chainc.py writes',
   const dir = path.join(daisyFx, 'configs', 'examples');
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'daisycontrol-chainc-'));
   try {
-    const chains = factoryChains();
     for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
       const bin = path.join(out, f.replace(/\.json$/, '.bin'));
       const run = spawnSync('python', [path.join(daisyFx, 'tools', 'chains', 'chainc.py'), '--config', path.join(dir, f), '--out', bin], { encoding: 'utf8' });
-      if (run.error || run.status !== 0) { t.skip(`python could not run chainc.py: ${run.error?.message ?? run.stderr}`); return; }
+      if (run.error || run.status !== 0) { chaincDidNotRun(t, run); return; }
       const expected = fs.readFileSync(bin);
-      const r = compileConfiguration(readJson(path.join(dir, f)), { chains });
+      const r = compileConfiguration(readJson(path.join(dir, f)));
       assert.deepEqual(texts(r), [], f);
       assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected), f);
       const back = configurationToJson(decodeConfiguration(expected));
@@ -330,7 +342,7 @@ test('a chain built with the editor’s edits compiles to the bytes chainc.py wr
     const bin = path.join(out, 'built.bin');
     fs.writeFileSync(json, JSON.stringify({ name: 'Built', chains: [{ chain: c }] }));
     const run = spawnSync('python', [path.join(daisyFx, 'tools', 'chains', 'chainc.py'), '--config', json, '--out', bin], { encoding: 'utf8' });
-    if (run.error || run.status !== 0) { t.skip(`python could not run chainc.py: ${run.error?.message ?? run.stderr}`); return; }
+    if (run.error || run.status !== 0) { chaincDidNotRun(t, run); return; }
     const mine = compileConfiguration({ name: 'Built', chains: [{ chain: c }] });
     assert.deepEqual(texts(mine), []);
     assert.equal(hex(encodeConfiguration(mine.configuration)), hex(fs.readFileSync(bin)));

@@ -104,13 +104,12 @@ export function draftFromConfiguration(cfg, opts = {}) {
 
 /**
  * Opens a configuration file: DaisyFX's JSON form (`.json`, or text starting
- * with "{") or a configuration record (`.bin`). In JSON, a chain named only
- * by its key is filled in from `chains`, such as the pedal's.
+ * with "{") or a configuration record (`.bin`). In JSON, every chain is
+ * written out in full.
  * @param {string} fileName @param {Uint8Array} bytes
- * @param {{ chains?: Map<string, ChainRecord> }} [opts]
  * @returns {OpenResult}
  */
-export function openFile(fileName, bytes, opts = {}) {
+export function openFile(fileName, bytes) {
   const looksJson = /\.json$/i.test(fileName) || bytes[0] === 0x7b;
   if (!looksJson) {
     try {
@@ -126,15 +125,13 @@ export function openFile(fileName, bytes, opts = {}) {
   } catch (err) {
     return { draft: null, problems: [`This is not a JSON file: ${/** @type {Error} */ (err).message}.`] };
   }
-  const compiled = compileConfiguration(json, opts);
+  const compiled = compileConfiguration(json);
   if (!compiled.configuration) return { draft: null, problems: compiled.problems.map((p) => p.text) };
-  // Keep chains written out in the file as written; fill in those named by key.
+  // Keep each chain as the file writes it
   const cfg = compiled.configuration;
-  const entries = cfg.chains.map((e, i) => {
-    if (e.kind === 'effect') return /** @type {DraftEntry} */ ({ kind: 'effect', key: e.key });
-    const raw = json.chains[i].chain;
-    return typeof raw === 'string' ? chainEntry(e.chain) : /** @type {DraftEntry} */ ({ kind: 'chain', json: structuredClone(raw) });
-  });
+  const entries = cfg.chains.map((e, i) => (e.kind === 'effect'
+    ? /** @type {DraftEntry} */ ({ kind: 'effect', key: e.key })
+    : /** @type {DraftEntry} */ ({ kind: 'chain', json: structuredClone(json.chains[i].chain) })));
   return { draft: { name: cfg.name, entries, sounds: cfg.sounds, removedSounds: 0, running: new Map() }, problems: [] };
 }
 
@@ -343,6 +340,55 @@ export function duplicateEntry(d, index, reserved = []) {
   const out = copy(d);
   out.entries.splice(index + 1, 0, dup);
   return out;
+}
+
+/**
+ * Adds a chain from a file of its own: a chain in DaisyFX's JSON form, as
+ * `chainFile()` writes it and as DaisyFX keeps its standard chains
+ * (`chains/<key>.json`). It goes in at the end, as the file has it; if its key
+ * is taken, or is one of `reserved`, it gets a free one and `renamedFrom`
+ * says what it was. A configuration file is not a chain, and is refused with
+ * a hint.
+ * @param {Draft} d @param {Uint8Array} bytes @param {Iterable<string>} [reserved] Keys not to use
+ * @returns {{ draft: Draft | null, problems: string[], renamedFrom: string | null }}
+ */
+export function addChainFile(d, bytes, reserved = []) {
+  let json;
+  try {
+    json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch (err) {
+    return { draft: null, problems: [`This is not a JSON file: ${/** @type {Error} */ (err).message}.`], renamedFrom: null };
+  }
+  if (json && typeof json === 'object' && !Array.isArray(json) && 'chains' in json) {
+    return { draft: null, problems: ['This is a configuration, not a chain. Open it with Open file in editor, or upload it from the Configuration tab.'], renamedFrom: null };
+  }
+  const compiled = compileChain(json);
+  if (!compiled.record) return { draft: null, problems: compiled.problems.map((p) => p.text), renamedFrom: null };
+  const own = structuredClone(json);
+  const key = freeKey(d, own.key, reserved);
+  const renamedFrom = key === own.key ? null : own.key;
+  own.key = key;
+  const out = copy(d);
+  out.entries.push({ kind: 'chain', json: own });
+  return { draft: out, problems: [], renamedFrom };
+}
+
+/**
+ * One chain in DaisyFX's JSON form, as a file of its own, to add to another
+ * configuration with `addChainFile()`. A chain kept only as its record
+ * cannot be written as JSON.
+ * @param {Draft} d @param {number} index
+ * @returns {{ json: Record<string, any> | null, problems: string[] }}
+ */
+export function chainFile(d, index) {
+  const e = d.entries[index];
+  if (!e || e.kind !== 'chain') {
+    const why = e?.kind === 'record' ? ` ${e.reasons.join(' ')}` : '';
+    return { json: null, problems: [`Only a chain written as JSON can be saved as a chain file.${why}`] };
+  }
+  const compiled = compileChain(e.json);
+  if (!compiled.record) return { json: null, problems: compiled.problems.map((p) => p.text) };
+  return { json: inFieldOrder(e.json), problems: [] };
 }
 
 /**

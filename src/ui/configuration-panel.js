@@ -6,7 +6,7 @@ import {
   bytesText, chainCostRows, checkConfigurationFile, configurationFileName, limitsLines, sourceText, typeCostRows,
 } from '../model/configuration.js';
 import { askConfirm } from './dialog.js';
-import { chainsByKey, draftBytes, openFile } from '../model/config-draft.js';
+import { draftBytes, openFile } from '../model/config-draft.js';
 
 /** @typedef {import('../model/configuration.js').ConfigurationStore} ConfigurationStore */
 /** @typedef {import('../model/configuration.js').FileCheck} FileCheck */
@@ -152,13 +152,8 @@ export class ConfigurationPanel {
       return;
     }
     if (/\.json$/i.test(file.name) || bytes[0] === 0x7b) {
-      // DaisyFX's JSON form: compile it to the record, as chainc.py would,
-      // filling in chains named only by key from the pedal's.
-      let opened = openFile(file.name, bytes);
-      if (!opened.draft && opened.problems.some((p) => /named only by its key/.test(p)) && store.canRead) {
-        const got = await store.read();
-        if (got) opened = openFile(file.name, bytes, { chains: chainsByKey(got.configuration) });
-      }
+      // DaisyFX's JSON form: compile it to the record, as chainc.py would
+      const opened = openFile(file.name, bytes);
       const built = opened.draft ? draftBytes(opened.draft) : null;
       if (!built?.bytes) {
         await askConfirm({

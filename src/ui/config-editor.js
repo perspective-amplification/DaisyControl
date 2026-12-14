@@ -3,7 +3,7 @@
 // @ts-check
 
 import {
-  DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
+  DraftHistory, addChain, addChainFile, addEffect, chainFile, capacity, draftBytes, draftFromConfiguration, draftJson,
   draftProblems, soundFitWarnings, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
   renameEntry, setName,
 } from '../model/config-draft.js';
@@ -34,6 +34,8 @@ import { button, make } from './dom.js';
  * @property {HTMLSelectElement} type
  * @property {HTMLButtonElement} addEffect
  * @property {HTMLButtonElement} addChain
+ * @property {HTMLButtonElement} addChainFile
+ * @property {HTMLInputElement} chainFile
  * @property {HTMLButtonElement} undo
  * @property {HTMLButtonElement} redo
  * @property {HTMLButtonElement} saveJson
@@ -124,6 +126,8 @@ export class ConfigEditor {
     els.name.addEventListener('change', () => this.rename());
     els.addEffect.addEventListener('click', () => this.add('effect'));
     els.addChain.addEventListener('click', () => this.add('chain'));
+    els.addChainFile.addEventListener('click', () => els.chainFile.click());
+    els.chainFile.addEventListener('change', () => void this.addChosenChain());
     els.section.addEventListener('keydown', (e) => this.onKey(e));
     this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
     // The Configuration section is hidden while the editor is open, so the
@@ -193,12 +197,7 @@ export class ConfigEditor {
       this.store.message(`Could not read ${file.name}: ${/** @type {Error} */ (err).message}`);
       return;
     }
-    let result = openFile(file.name, bytes);
-    // A JSON file may name chains only by key: fill them in from the pedal.
-    if (!result.draft && result.problems.some((p) => /named only by its key/.test(p)) && this.store.canRead) {
-      const got = await this.store.read();
-      if (got) result = openFile(file.name, bytes, { chains: chainsByKey(got.configuration) });
-    }
+    const result = openFile(file.name, bytes);
     if (!result.draft) {
       await askConfirm({ title: 'This file cannot be opened', lines: [`${file.name} cannot be edited:`], list: result.problems, confirmLabel: 'Close', noConfirm: true });
       return;
@@ -282,6 +281,38 @@ export class ConfigEditor {
     } catch (err) {
       this.say(`Not added: ${/** @type {Error} */ (err).message}.`);
     }
+  }
+
+  /** Adds the chain in the file chosen with Add chain from file. */
+  async addChosenChain() {
+    const file = this.els.chainFile.files?.[0];
+    this.els.chainFile.value = '';
+    if (!file || !this.history) return;
+    let bytes;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch (err) {
+      this.say(`Could not read ${file.name}: ${/** @type {Error} */ (err).message}`);
+      return;
+    }
+    const r = addChainFile(this.draft, bytes, this.typeKeys());
+    if (!r.draft) {
+      await askConfirm({ title: 'This chain cannot be added', lines: [`${file.name} is not added:`], list: r.problems, confirmLabel: 'Close', noConfirm: true });
+      return;
+    }
+    const added = r.draft.entries[r.draft.entries.length - 1];
+    const renamed = r.renamedFrom ? ` Its key ${r.renamedFrom} was taken, so it is ${entryKey(added)}.` : '';
+    this.focusAfter = { index: r.draft.entries.length - 1, role: 'edit' };
+    this.apply(r.draft, `Added the chain “${entryName(added)}” from ${file.name}, at the end.${renamed} It has no sound yet: add one on the Sounds tab after uploading.`);
+  }
+
+  /** Saves one chain to a file of its own. @param {number} index */
+  saveChain(index) {
+    const { json, problems } = chainFile(this.draft, index);
+    if (!json) { this.say(`Not saved: ${problems.join(' ')}`); return; }
+    const name = `${json.key}.json`;
+    saveBlob(new Blob([`${JSON.stringify(json, null, 2)}\n`], { type: 'application/json' }), name);
+    this.say(`Saved the chain “${json.name}” as ${name}.`);
   }
 
   /** @param {number} index @param {number} to */
@@ -467,7 +498,9 @@ export class ConfigEditor {
       if (e.kind === 'chain') {
         const edit = button('Edit chain', () => this.editChain(i), `Edit chain ${name}`);
         edit.dataset.role = 'edit';
-        actions.append(edit);
+        const save = button('Save as JSON', () => this.saveChain(i), `Save chain ${name} as JSON`);
+        save.dataset.role = 'save-chain';
+        actions.append(edit, save);
       }
       if (e.kind !== 'effect') {
         const dup = button('Duplicate', () => this.duplicate(i), `Duplicate ${name}`);
@@ -508,7 +541,7 @@ export class ConfigEditor {
     els.heap.classList.toggle('problem', over);
     els.chains.replaceChildren(...cap.chains.map((c) => {
       const cpu = c.cpu === 0xffff ? 'not measured' : `${perMille(c.cpu)}${c.measured ? ' (measured)' : ' (estimate)'}`;
-      const note = { ok: '', warn: 'Over the pedal’s warning level', refuse: 'The pedal leaves it out at this level', unmeasured: '' }[c.level];
+      const note = { ok: '', warn: 'Over the pedal’s warning level', refuse: 'The pedal leaves it out at this level, and then does not use the configuration', unmeasured: '' }[c.level];
       return row([c.name, cpu, c.heap === null ? '—' : bytesText(c.heap), note], c.level === 'warn' || c.level === 'refuse');
     }));
     els.types.replaceChildren(...cap.types.map((t) => row([t.key, String(t.uses), t.limit === 255 ? 'No pool (heap only)' : String(t.limit), t.over ? 'More than its pool holds' : ''], t.over)));

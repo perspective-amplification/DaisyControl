@@ -167,6 +167,8 @@ function main() {
     type: /** @type {HTMLSelectElement} */ (el('editor-type')),
     addEffect: /** @type {HTMLButtonElement} */ (el('editor-add-effect')),
     addChain: /** @type {HTMLButtonElement} */ (el('editor-add-chain')),
+    addChainFile: /** @type {HTMLButtonElement} */ (el('editor-add-chain-file')),
+    chainFile: /** @type {HTMLInputElement} */ (el('editor-chain-file')),
     undo: /** @type {HTMLButtonElement} */ (el('editor-undo')),
     redo: /** @type {HTMLButtonElement} */ (el('editor-redo')),
     saveJson: /** @type {HTMLButtonElement} */ (el('editor-save-json')),

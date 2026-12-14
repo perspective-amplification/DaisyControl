@@ -2,6 +2,12 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.2.0
+
+- Chains go into any configuration from a file. In the configuration editor, a chain's Save as JSON saves that chain alone, and Add chain from file puts a chain file into the configuration being edited, at the end, with a free key if its own is taken. DaisyFX's standard chains (Fly, Mysterious, Sandman, Streets and Parallel Delay, in its `chains` folder) are chain files like any other.
+- A configuration file names no chain only by its key any more: every chain is written out in full, as DaisyFX now requires. A file that still does is refused, with a message saying to write the chain out. Before, the app filled such a chain in from the pedal's running configuration, which failed when the pedal had no chain by that key (uploading DaisyFX's `default.json` to a pedal running another configuration, for example). The app's own files always wrote every chain out, so none is affected.
+- The configuration editor's estimate says that a chain at the pedal's 85% processor limit makes the pedal not use the configuration, as the checks do since v1.1.2.
+
 ## v1.1.2
 
 - The configuration checks now say what happens when a chain may reach the pedal's 85% processor limit: the pedal leaves the chain out and then does not use the configuration at all, going back to the one it had. Before, they said only that the chain is left out. The warning at 70% says so too, and that a chain usually measures a little more than its parts.

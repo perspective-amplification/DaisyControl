@@ -16,7 +16,7 @@ The record carries its own format number (1); a file in a format this app does n
 
 ## JSON
 
-DaisyFX also writes configurations as JSON ([chain-json.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chain-json.md)). From phase 7c, Upload from file also takes a `.json` file (or one starting with `{`): the app converts it to the record exactly as `chainc.py` would (`src/model/chain-json.js`, tested against `chainc.py`'s output), filling in chains named only by key from the pedal's own, and then checks and confirms it as below. Download still saves the record; the configuration editor saves either.
+DaisyFX also writes configurations as JSON ([chain-json.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chain-json.md)). From phase 7c, Upload from file also takes a `.json` file (or one starting with `{`): the app converts it to the record exactly as `chainc.py` would (`src/model/chain-json.js`, tested against `chainc.py`'s output), and then checks and confirms it as below. Every chain in the file is written out in full: from v1.2.0, as `chainc.py` does since DaisyFX dropped the form, a chain named only by its key is refused with a message saying to write it out (until then the app filled it in from the pedal's running configuration, which failed when the pedal did not have that chain). Download still saves the record; the configuration editor saves either.
 
 ## Checks before upload
 

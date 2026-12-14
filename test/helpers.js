@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createMemoryPair } from '../src/transport/memory.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
 import { PedalClient } from '../src/link/client.js';
@@ -51,4 +54,20 @@ export function makeFirmware({ platform = 1, name = 'DaisyFX', version = 'v0.4.0
     bytes.set(rec, off);
   }
   return bytes;
+}
+
+/** A DaisyFX clone beside this repository, for the tests that check the app against it. */
+export const daisyFx = fileURLToPath(new URL('../../DaisyFX/', import.meta.url));
+
+/**
+ * The skip reason for a test that needs `file` in the DaisyFX clone, or false
+ * to run it. With REQUIRE_DAISYFX set (as in CI, which checks DaisyFX out
+ * beside this repository) it never skips, so a missing clone fails the test
+ * rather than passing unnoticed.
+ * @param {string} file A path inside the clone
+ * @returns {string | false}
+ */
+export function skipWithoutDaisyFx(file) {
+  if (process.env.REQUIRE_DAISYFX || fs.existsSync(path.join(daisyFx, file))) return false;
+  return 'no DaisyFX clone beside this repository';
 }

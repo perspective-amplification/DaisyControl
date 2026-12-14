@@ -200,6 +200,7 @@
             <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
             <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
             <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
+            <li>A chain’s own Save as JSON writes that chain alone to a file, which Add chain from file puts into any configuration. Fly, Mysterious and DaisyFX’s other standard chains are files like that.</li>
           </ul>
         </details>
         <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
@@ -211,6 +212,11 @@
           <button type="button" id="editor-add-effect">Add as a single effect</button>
           <button type="button" id="editor-add-chain">Add a new chain with it</button>
         </div>
+        <div class="buttons">
+          <button type="button" id="editor-add-chain-file" aria-describedby="editor-add-chain-file-hint">Add chain from file…</button>
+          <input type="file" id="editor-chain-file" accept=".json,application/json" hidden aria-label="Chain file">
+        </div>
+        <p id="editor-add-chain-file-hint" class="hint">A chain saved on its own with its Save as JSON button, or one of DaisyFX’s standard chains (its <code>chains</code> folder), goes in at the end, renamed if its key is taken.</p>
         <h3>Checks</h3>
         <ul id="editor-problems"></ul>
         <h3>Estimate</h3>

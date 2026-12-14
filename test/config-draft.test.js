@@ -5,16 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
-  DraftHistory, addChain, addEffect, capacity, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
+  DraftHistory, addChain, addChainFile, addEffect, capacity, chainFile, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
   draftProblems, duplicateEntry, editChain, soundFitWarnings, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
 } from '../src/model/config-draft.js';
 import { compileChain } from '../src/model/chain-json.js';
 import { removeControl, removeNode, renameNode, replaceControl, setValue, wrapNode } from '../src/model/chain-model.js';
-import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
+import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../src/link/records.js';
 import { getConfiguration } from '../src/link/paging.js';
-import { connect } from './helpers.js';
+import { connect, daisyFx, skipWithoutDaisyFx } from './helpers.js';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const keys = (d) => d.entries.map(entryKey);
@@ -53,10 +52,44 @@ test('a file that cannot be opened says why', () => {
   assert.match(openFile('x.bin', new Uint8Array([9, 9])).problems[0], /not a configuration file this app can read/);
   assert.match(openFile('x.json', utf8('{ nope')).problems[0], /not a JSON file/);
   const r = openFile('x.json', utf8(JSON.stringify({ name: 'K', chains: [{ chain: 'pair' }] })));
-  assert.match(r.problems[0], /“pair”, is named only by its key/);
-  const pair = compileChain(sample().chains[1].chain).record;
-  const filled = openFile('x.json', utf8(JSON.stringify({ name: 'K', chains: [{ chain: 'pair' }] })), { chains: new Map([['pair', pair]]) });
-  assert.equal(filled.draft.entries[0].json.key, 'pair', 'filled in, then held as JSON');
+  assert.match(r.problems[0], /“pair”, is named only by its key\. Write the chain out in full/);
+  assert.equal(r.draft, null);
+});
+
+test('a chain saved on its own goes into another configuration as it was', () => {
+  const d = open();
+  const saved = chainFile(d, 1);
+  assert.deepEqual(saved.problems, []);
+  assert.equal(saved.json.key, 'pair');
+  const into = addChainFile(addEffect(newDraft(), 'demo_delay'), utf8(JSON.stringify(saved.json)), ['demo_tremolo']);
+  assert.deepEqual(into.problems, []);
+  assert.equal(into.renamedFrom, null);
+  assert.deepEqual(keys(into.draft), ['demo_delay', 'pair']);
+  const rec = (j) => hex(encodeChainRecord(compileChain(j).record));
+  assert.equal(rec(into.draft.entries[1].json), rec(d.entries[1].json), 'the same chain record');
+  // A single effect is not a chain file
+  assert.match(chainFile(d, 0).problems[0], /Only a chain written as JSON/);
+});
+
+test('a chain from a file whose key is taken gets a free one', () => {
+  const pair = sample().chains[1].chain;
+  const r = addChainFile(open(), utf8(JSON.stringify(pair)));
+  assert.equal(r.renamedFrom, 'pair');
+  assert.deepEqual(keys(r.draft), ['demo_delay', 'pair', 'pair_2']);
+  assert.equal(r.draft.entries[2].json.name, 'Pair', 'its name is kept');
+  // Nor a key of `reserved`, such as an effect type's
+  const typed = addChainFile(newDraft(), utf8(JSON.stringify({ ...pair, key: 'demo_tremolo' })), ['demo_tremolo']);
+  assert.equal(typed.renamedFrom, 'demo_tremolo');
+  assert.deepEqual(keys(typed.draft), ['demo_tremolo_2']);
+});
+
+test('a file that is not a chain is not added, and says why', () => {
+  const d = open();
+  assert.match(addChainFile(d, utf8('{ nope')).problems[0], /not a JSON file/);
+  assert.match(addChainFile(d, utf8(JSON.stringify(sample()))).problems[0], /a configuration, not a chain\. Open it with Open file in editor/);
+  const bad = addChainFile(d, utf8(JSON.stringify({ key: 'x', name: 'X', tree: { series: [{ effect: 'demo_delay', as: 'd' }] }, fixed: [{ node: 'nope', id: 0, value: 1 }] })));
+  assert.equal(bad.draft, null);
+  assert.ok(bad.problems.length > 0);
 });
 
 test('a chain the JSON form cannot hold is kept as its record, and saved only as .bin', () => {
@@ -224,19 +257,25 @@ test('the running configuration from the fake pedal opens, and saves to the same
   assert.deepEqual([...chainsByKey(decodeConfiguration(bytes)).keys()], d.entries.filter((e) => e.kind !== 'effect').map(entryKey));
 });
 
-const daisyFx = fileURLToPath(new URL('../../DaisyFX/', import.meta.url));
-const skipNoFx = fs.existsSync(path.join(daisyFx, 'configs')) ? false : 'no DaisyFX clone beside this repository';
+const skipNoFx = skipWithoutDaisyFx('configs');
+
+test('each of DaisyFX’s standard chains goes into a configuration from its file', { skip: skipNoFx }, () => {
+  const dir = path.join(daisyFx, 'chains');
+  let d = newDraft();
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    const r = addChainFile(d, fs.readFileSync(path.join(dir, f)));
+    assert.deepEqual(r.problems, [], f);
+    assert.equal(r.renamedFrom, null, f);
+    d = r.draft;
+  }
+  assert.deepEqual(draftBytes(d).problems, []);
+  assert.ok(d.entries.length >= 5);
+});
 
 test('DaisyFX’s example configurations open and save as JSON and .bin unchanged', { skip: skipNoFx }, () => {
   const dir = path.join(daisyFx, 'configs', 'examples');
-  // Factory chains named by key are filled in, as the pedal's would be.
-  const chains = new Map();
-  for (const f of fs.readdirSync(path.join(daisyFx, 'chains')).filter((n) => n.endsWith('.json'))) {
-    const rec = compileChain(JSON.parse(fs.readFileSync(path.join(daisyFx, 'chains', f), 'utf8'))).record;
-    chains.set(rec.key, rec);
-  }
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
-    const r = openFile(f, fs.readFileSync(path.join(dir, f)), { chains });
+    const r = openFile(f, fs.readFileSync(path.join(dir, f)));
     assert.deepEqual(r.problems, [], f);
     const bytes = draftBytes(r.draft).bytes;
     const again = openFile('again.bin', bytes).draft;

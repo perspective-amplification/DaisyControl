@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs the Node test suite (npm test) on every push and pull request.
+#
+# DaisyFX's main branch is checked out beside this repository, as on a
+# developer's machine, so the tests that compare the app's chain compiler
+# with DaisyFX's chainc.py and its example configurations run here too.
+# REQUIRE_DAISYFX makes them fail rather than skip if it is missing.
 name: Test
 
 on:
@@ -14,9 +19,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: DaisyControl
+
+      - uses: actions/checkout@v7
+        with:
+          repository: perspective-amplification/DaisyFX
+          ref: main
+          path: DaisyFX
+          persist-credentials: false
 
       - uses: actions/setup-node@v6
         with:
           node-version: lts/*
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
       - run: npm test
+        working-directory: DaisyControl
+        env:
+          REQUIRE_DAISYFX: '1'

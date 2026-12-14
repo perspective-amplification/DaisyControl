@@ -484,13 +484,12 @@ function compileControlFields(ck, c, ids, nodeRef, mappings) {
 
 /**
  * Converts a configuration in its JSON form, as chainc.py's convert_config()
- * does. A chain named only by its key is filled in from `chains`, for
- * example the pedal's own chains read with GET_CHAIN.
+ * does. Every chain is written out in full: one named only by its key is a
+ * problem, as chainc.py refuses it (DaisyFX docs/design/chain-json.md).
  * @param {unknown} json
- * @param {{ chains?: Map<string, ChainRecord> }} [opts]
  * @returns {CompiledConfiguration}
  */
-export function compileConfiguration(json, opts = {}) {
+export function compileConfiguration(json) {
   const ck = new Checker('');
   if (!isObject(json)) {
     ck.fail('A configuration is a JSON object.');
@@ -521,12 +520,8 @@ export function compileConfiguration(json, opts = {}) {
       if (key !== null) chains.push({ kind: 'effect', key });
     } else if (typeof entry.chain === 'string') {
       key = ck.text(entry.chain, MAX_KEY_LENGTH, `${where}'s chain`, { key: true });
-      const record = key === null ? undefined : opts.chains?.get(key);
-      if (key !== null && !record) {
-        ck.fail(`${where}, ${quote(key)}, is named only by its key, and there is no chain by that key to fill it in from`);
-      } else if (key !== null && record) {
-        chains.push({ kind: 'chain', key, chain: record });
-        schema = record.schemaVersion;
+      if (key !== null) {
+        ck.fail(`${where}, ${quote(key)}, is named only by its key. Write the chain out in full in the file. A chain in a file of its own, such as one of DaisyFX’s standard chains, can be added in the configuration editor with Add chain from file.`);
       }
     } else {
       const compiled = compileChain(entry.chain);
