@@ -2,6 +2,13 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.3.0
+
+For DaisyFX v1.1.0 (protocol version 18), and works as before with v1.0.0 (protocol version 17).
+
+- With DaisyFX v1.1.0, the pedal keeps a configuration it has accepted. It checks a chain against the 85% processor limit only on the first startup after an upload; on later startups it leaves a chain out only at 92%, so a chain whose measurement moves a little from one startup to the next no longer makes the pedal drop the configuration. The Configuration tab's Limits and costs says so, from the pedal's own figures, and notes a running chain between the two levels as kept, and as one that would be left out if the configuration were uploaded again.
+- With DaisyFX v1.0.0, the page says what it did before.
+
 ## v1.2.0
 
 - Chains go into any configuration from a file. In the configuration editor, a chain's Save as JSON saves that chain alone, and Add chain from file puts a chain file into the configuration being edited, at the end, with a free key if its own is taken. DaisyFX's standard chains (Fly, Mysterious, Sandman, Streets and Parallel Delay, in its `chains` folder) are chain files like any other.
