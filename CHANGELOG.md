@@ -2,6 +2,10 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.1.1
+
+- With 64 sounds, the most the pedal holds, the Sounds tab says the list is full and to delete a sound to add or duplicate one, beside the disabled Add sound button.
+
 ## v1.1.0
 
 The page is on tabs, so less scrolling.

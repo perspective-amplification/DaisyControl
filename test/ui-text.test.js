@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { droppedText, formatPedalTime, levelName } from '../src/ui/log-panel.js';
 import { buttonStates, shortStatus, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
-import { rowStatus } from '../src/ui/sounds-panel.js';
+import { fullListText, rowStatus } from '../src/ui/sounds-panel.js';
 import { numberedName, stateSummary } from '../src/ui/effect-panel.js';
 import { settingMeta } from '../src/ui/settings-panel.js';
 import { valueText } from '../src/ui/param-row.js';
@@ -46,6 +46,11 @@ test('the short status in the tab bar', () => {
   assert.equal(shortStatus('connected', 'demo'), 'Demo pedal');
   assert.equal(shortStatus('lost', 'serial'), 'Connection lost');
   assert.equal(shortStatus('unresponsive', 'serial'), 'Not answering');
+});
+
+test('a full sound list says why Add sound is disabled', () => {
+  assert.equal(fullListText(63), null);
+  assert.match(fullListText(64) ?? '', /^The list is full: the pedal holds 64 sounds\. Delete a sound to add or duplicate one\.$/);
 });
 
 test('firmware rows', () => {

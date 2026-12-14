@@ -123,6 +123,7 @@ function main() {
     rows: /** @type {HTMLTableSectionElement} */ (el('sound-rows')),
     save: /** @type {HTMLButtonElement} */ (el('sounds-save')),
     add: /** @type {HTMLButtonElement} */ (el('sounds-add')),
+    full: el('sounds-full'),
     refresh: /** @type {HTMLButtonElement} */ (el('sounds-refresh')),
     backup: /** @type {HTMLButtonElement} */ (el('sounds-backup')),
     restore: /** @type {HTMLButtonElement} */ (el('sounds-restore')),

@@ -23,6 +23,7 @@ import { askConfirm } from './dialog.js';
  * @property {HTMLTableSectionElement} rows
  * @property {HTMLButtonElement} save
  * @property {HTMLButtonElement} add
+ * @property {HTMLElement} full Says the list is full
  * @property {HTMLButtonElement} refresh
  * @property {HTMLButtonElement} backup
  * @property {HTMLButtonElement} restore
@@ -30,6 +31,17 @@ import { askConfirm } from './dialog.js';
  * @property {HTMLButtonElement} write
  * @property {HTMLButtonElement} discard
  */
+
+/**
+ * Why Add sound and Duplicate are disabled, when the list is full.
+ * @param {number} count Sounds in the list shown
+ * @returns {string | null}
+ */
+export function fullListText(count) {
+  return count >= MAX_SOUNDS
+    ? `The list is full: the pedal holds ${MAX_SOUNDS} sounds. Delete a sound to add or duplicate one.`
+    : null;
+}
 
 /**
  * What to say about one row of the list, as sentences.
@@ -156,6 +168,10 @@ export class SoundsPanel {
       : 'These changes are not yet on the pedal.';
     els.save.disabled = !canAct || !st || st.invalidSound;
     els.add.disabled = !canEdit || items.length >= MAX_SOUNDS;
+    // Says why Add sound and Duplicate are disabled.
+    const full = fullListText(items.length);
+    els.full.hidden = full === null;
+    els.full.textContent = full ?? '';
     els.refresh.disabled = !live || busy;
     els.backup.disabled = !live || busy;
     els.restore.disabled = !canEdit;

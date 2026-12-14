@@ -106,12 +106,13 @@
         <p class="hint">The pedal does not say when a sound is saved or moved on the pedal itself; use Refresh after doing that.</p>
         <div class="buttons">
           <button type="button" id="sounds-save">Save current sound…</button>
-          <button type="button" id="sounds-add">Add sound…</button>
+          <button type="button" id="sounds-add" aria-describedby="sounds-full">Add sound…</button>
           <button type="button" id="sounds-refresh">Refresh</button>
           <button type="button" id="sounds-backup">Back up to file</button>
           <button type="button" id="sounds-restore">Restore from file…</button>
           <input type="file" id="sounds-file" accept=".json,application/json" hidden aria-label="Sound backup file">
         </div>
+        <p id="sounds-full" class="hint" hidden></p>
         <p id="sounds-status" role="status"></p>
         <div id="sounds-draft" class="draft" hidden>
           <p id="sounds-draft-text"></p>
