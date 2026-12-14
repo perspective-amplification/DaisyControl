@@ -25,7 +25,8 @@ import { createFakeDfu } from './fake/fake-dfu.js';
 import { startAppUpdate } from './ui/app-update.js';
 import { startTheme } from './ui/theme.js';
 import { browserReport, checkSupport, connectNote, osFamily, showSupport } from './ui/support.js';
-import { updateConnectPanel } from './ui/connect-panel.js';
+import { shortStatus, updateConnectPanel } from './ui/connect-panel.js';
+import { Tabs, unseenText } from './ui/tabs.js';
 import { renderInfo } from './ui/info-panel.js';
 import { LogPanel } from './ui/log-panel.js';
 import { LogLevel } from './link/protocol.js';
@@ -64,8 +65,36 @@ function main() {
 
   const conn = new Connection();
   const session = new PedalSession(conn);
+  const tabs = new Tabs({ bar: el('tabs'), location: window.location, history: window.history, window });
   const logPanel = new LogPanel(el('log-list'));
-  logPanel.add({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text: `${APP_NAME} ${APP_VERSION}.` });
+  // New warnings and errors are counted on the Log tab while another is open.
+  const unseen = el('log-unseen');
+  let unseenCount = 0;
+  const showUnseen = () => {
+    unseen.hidden = unseenCount === 0;
+    const count = document.createElement('span');
+    count.setAttribute('aria-hidden', 'true');
+    count.textContent = unseenText(unseenCount);
+    const words = document.createElement('span');
+    words.className = 'visually-hidden';
+    words.textContent = unseenCount === 1 ? ', 1 new warning or error' : `, ${unseenCount} new warnings or errors`;
+    unseen.replaceChildren(...(unseenCount ? [count, words] : []));
+  };
+  /** @param {import('./model/connection.js').LogEntry} entry */
+  const addLog = (entry) => {
+    logPanel.add(entry);
+    if (entry.level <= LogLevel.WARNING && tabs.current !== 'log') {
+      unseenCount++;
+      showUnseen();
+    }
+  };
+  tabs.onOpen((id) => {
+    if (id === 'log' && unseenCount) {
+      unseenCount = 0;
+      showUnseen();
+    }
+  });
+  addLog({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text: `${APP_NAME} ${APP_VERSION}.` });
   new EffectPanel({
     section: el('effect-section'),
     mode: el('pedal-mode'),
@@ -162,7 +191,7 @@ function main() {
     simulatedFirmwareName: 'DaisyFX',
     onSimulatedWrite: (version) => { demoFirmware.version = version; },
   });
-  updater.on('log', (text) => logPanel.add({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text }));
+  updater.on('log', (text) => addLog({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text }));
   /** @param {string} id */
   const button = (id) => /** @type {HTMLButtonElement} */ (el(id));
   new FirmwarePanel({
@@ -202,7 +231,16 @@ function main() {
   const firmwareEmpty = el('firmware-empty');
   const logLevel = /** @type {HTMLSelectElement} */ (el('log-level'));
 
-  const refresh = () => updateConnectPanel(panel, conn, serialAvailable);
+  // The short status in the tab bar, read out only while the Pedal tab, with
+  // its own status line, is not open.
+  const barStatus = el('bar-status');
+  const liveBarStatus = () => barStatus.setAttribute('aria-live', tabs.current === 'pedal' ? 'off' : 'polite');
+  liveBarStatus();
+  tabs.onOpen(liveBarStatus);
+  const refresh = () => {
+    updateConnectPanel(panel, conn, serialAvailable);
+    barStatus.textContent = shortStatus(conn.state, conn.kind);
+  };
   refresh();
 
   conn.on('state', ({ state }) => {
@@ -216,7 +254,7 @@ function main() {
     renderInfo(firmwareInfo, info);
     firmwareEmpty.hidden = true;
   });
-  conn.on('log', (entry) => logPanel.add(entry));
+  conn.on('log', addLog);
 
   /**
    * @param {import('./transport/web-serial.js').SerialPortLike} port
@@ -234,7 +272,7 @@ function main() {
     } catch (err) {
       // NotFoundError: the user closed the chooser without picking a port.
       if (/** @type {Error} */ (err).name !== 'NotFoundError') {
-        logPanel.add({ source: 'app', level: LogLevel.ERROR, time: null, dropped: 0, text: `Could not choose a port: ${/** @type {Error} */ (err).message}` });
+        addLog({ source: 'app', level: LogLevel.ERROR, time: null, dropped: 0, text: `Could not choose a port: ${/** @type {Error} */ (err).message}` });
       }
       return;
     }

@@ -102,7 +102,7 @@ export function describeVersion(info) {
     return {
       supported: false,
       note: null,
-      text: `This pedal's firmware uses protocol version ${v}, and this app needs version ${OLDEST_PROTOCOL_VERSION} or later. Update the firmware below. ${only}`,
+      text: `This pedal's firmware uses protocol version ${v}, and this app needs version ${OLDEST_PROTOCOL_VERSION} or later. Update the firmware on the Settings and firmware tab. ${only}`,
     };
   }
   if (f.newer) {

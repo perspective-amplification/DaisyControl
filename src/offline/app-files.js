@@ -85,5 +85,6 @@ export const APP_FILES = Object.freeze([
   'src/ui/settings-panel.js',
   'src/ui/sounds-panel.js',
   'src/ui/support.js',
+  'src/ui/tabs.js',
   'src/ui/theme.js',
 ]);

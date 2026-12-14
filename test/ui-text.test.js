@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { droppedText, formatPedalTime, levelName } from '../src/ui/log-panel.js';
-import { buttonStates, statusText } from '../src/ui/connect-panel.js';
+import { buttonStates, shortStatus, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
 import { rowStatus } from '../src/ui/sounds-panel.js';
 import { numberedName, stateSummary } from '../src/ui/effect-panel.js';
@@ -38,6 +38,14 @@ test('buttons follow the connection state', () => {
 test('status text names the demo pedal', () => {
   assert.equal(statusText('connected', 'demo'), 'Connected to the demo pedal.');
   assert.equal(statusText('unresponsive', 'serial'), 'Connected to the pedal, but it is not answering.');
+});
+
+test('the short status in the tab bar', () => {
+  assert.equal(shortStatus('disconnected', null), 'Not connected');
+  assert.equal(shortStatus('connected', 'serial'), 'Connected');
+  assert.equal(shortStatus('connected', 'demo'), 'Demo pedal');
+  assert.equal(shortStatus('lost', 'serial'), 'Connection lost');
+  assert.equal(shortStatus('unresponsive', 'serial'), 'Not answering');
 });
 
 test('firmware rows', () => {

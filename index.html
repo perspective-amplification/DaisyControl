@@ -41,282 +41,306 @@
 
   <main class="pa-stack">
     <p class="intro">Control app for Daisy Seed effects pedals: choose, edit, organise and back up the pedal’s sounds, change its settings, update its firmware, and see its log.</p>
-    <section class="pa-card" aria-labelledby="pedal-heading">
-      <h2 id="pedal-heading">Pedal</h2>
-      <p id="demo-banner" class="banner" hidden>Demo pedal: a simulation in this page. Its effects are made up, not those of real firmware.</p>
-      <p id="connection-status" role="status">Not connected.</p>
-      <p id="connection-message" class="message" hidden></p>
-      <p id="support-note" class="message" hidden></p>
-      <div class="buttons">
-        <button type="button" id="connect">Connect</button>
-        <button type="button" id="choose-port">Choose port…</button>
-        <button type="button" id="demo">Try demo</button>
-        <button type="button" id="disconnect" disabled>Disconnect</button>
+
+    <nav class="tab-bar" aria-label="Sections">
+      <div class="pa-tabs" role="tablist" id="tabs">
+        <button type="button" role="tab" id="tab-pedal" data-tab="pedal" aria-controls="panel-pedal" aria-selected="true">Pedal</button>
+        <button type="button" role="tab" id="tab-sounds" data-tab="sounds" aria-controls="panel-sounds" aria-selected="false" tabindex="-1">Sounds</button>
+        <button type="button" role="tab" id="tab-configuration" data-tab="configuration" aria-controls="panel-configuration" aria-selected="false" tabindex="-1">Configuration</button>
+        <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings and firmware</button>
+        <button type="button" role="tab" id="tab-log" data-tab="log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log <span id="log-unseen" class="tab-count" hidden></span></button>
       </div>
-      <div id="demo-controls" hidden>
-        <p>Simulate the pedal’s own controls, to see the page follow them:</p>
+      <span id="bar-status" class="bar-status">Not connected</span>
+    </nav>
+
+    <div id="panel-pedal" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-pedal">
+      <section class="pa-card" aria-labelledby="pedal-heading">
+        <h2 id="pedal-heading">Pedal</h2>
+        <p id="demo-banner" class="banner" hidden>Demo pedal: a simulation in this page. Its effects are made up, not those of real firmware.</p>
+        <p id="connection-status" role="status">Not connected.</p>
+        <p id="connection-message" class="message" hidden></p>
+        <p id="support-note" class="message" hidden></p>
         <div class="buttons">
-          <button type="button" id="demo-knob-1">Turn K1</button>
-          <button type="button" id="demo-knob-2">Turn K2</button>
-          <button type="button" id="demo-e1-turn">Turn E1</button>
-          <button type="button" id="demo-e1-push">Push E1</button>
-          <button type="button" id="demo-next">Next sound</button>
-          <button type="button" id="demo-tuner">Tuner on or off</button>
-          <button type="button" id="demo-menu">Sound menu open or closed</button>
-          <button type="button" id="demo-save">Save on the pedal</button>
-          <button type="button" id="demo-settings">Settings menu open or closed</button>
-          <button type="button" id="demo-setting">Change a setting on the pedal</button>
-          <button type="button" id="demo-build-fails">Next startup cannot build the newest configuration</button>
+          <button type="button" id="connect">Connect</button>
+          <button type="button" id="choose-port">Choose port…</button>
+          <button type="button" id="demo">Try demo</button>
+          <button type="button" id="disconnect" disabled>Disconnect</button>
         </div>
-      </div>
-      <noscript><p>This app needs JavaScript.</p></noscript>
-    </section>
-
-    <section class="pa-card" aria-labelledby="sounds-heading" id="sounds-section" hidden>
-      <h2 id="sounds-heading">Sounds</h2>
-      <p class="hint">The pedal does not say when a sound is saved or moved on the pedal itself; use Refresh after doing that.</p>
-      <div class="buttons">
-        <button type="button" id="sounds-save">Save current sound…</button>
-        <button type="button" id="sounds-add">Add sound…</button>
-        <button type="button" id="sounds-refresh">Refresh</button>
-        <button type="button" id="sounds-backup">Back up to file</button>
-        <button type="button" id="sounds-restore">Restore from file…</button>
-        <input type="file" id="sounds-file" accept=".json,application/json" hidden aria-label="Sound backup file">
-      </div>
-      <p id="sounds-status" role="status"></p>
-      <div id="sounds-draft" class="draft" hidden>
-        <p id="sounds-draft-text"></p>
-        <div class="buttons">
-          <button type="button" id="sounds-write">Write changes…</button>
-          <button type="button" id="sounds-discard">Discard changes</button>
+        <div id="demo-controls" hidden>
+          <p>Simulate the pedal’s own controls, to see the page follow them:</p>
+          <div class="buttons">
+            <button type="button" id="demo-knob-1">Turn K1</button>
+            <button type="button" id="demo-knob-2">Turn K2</button>
+            <button type="button" id="demo-e1-turn">Turn E1</button>
+            <button type="button" id="demo-e1-push">Push E1</button>
+            <button type="button" id="demo-next">Next sound</button>
+            <button type="button" id="demo-tuner">Tuner on or off</button>
+            <button type="button" id="demo-menu">Sound menu open or closed</button>
+            <button type="button" id="demo-save">Save on the pedal</button>
+            <button type="button" id="demo-settings">Settings menu open or closed</button>
+            <button type="button" id="demo-setting">Change a setting on the pedal</button>
+            <button type="button" id="demo-build-fails">Next startup cannot build the newest configuration</button>
+          </div>
         </div>
-      </div>
-      <p id="sounds-message" class="message problem" role="alert" hidden></p>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption class="visually-hidden">Sounds</caption>
-          <thead>
-            <tr><th scope="col">Position</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
-          </thead>
-          <tbody id="sound-rows"></tbody>
-        </table>
-      </div>
-    </section>
+        <noscript><p>This app needs JavaScript.</p></noscript>
+      </section>
 
-    <section class="pa-card" aria-labelledby="effect-heading" id="effect-section" hidden>
-      <h2 id="effect-heading">Effect</h2>
-      <p id="pedal-mode"></p>
-      <div class="effect-controls">
-        <button type="button" id="bypass" aria-pressed="false">Bypass</button>
-      </div>
-      <p id="effect-note" class="message" hidden></p>
-      <p id="effect-message" class="message problem" role="alert" hidden></p>
-      <div id="pedal-picture" class="pedal" hidden></div>
-      <div id="effect-chain"></div>
-      <div id="effect-tree"></div>
-    </section>
-
-    <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
-      <h2 id="settings-heading">Settings</h2>
-      <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
-      <p id="settings-note" class="message" hidden></p>
-      <p id="settings-message" class="message problem" role="alert" hidden></p>
-      <div id="settings-list" class="params"></div>
-    </section>
-
-    <section class="pa-card" aria-labelledby="configuration-heading" id="configuration-section" hidden>
-      <h2 id="configuration-heading">Configuration</h2>
-      <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them, or the JSON they are made from.</p>
-      <p>Running: <span id="configuration-source"></span></p>
-      <div class="buttons">
-        <button type="button" id="configuration-download">Download to file</button>
-        <button type="button" id="configuration-upload">Upload from file…</button>
-        <input type="file" id="configuration-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file">
-      </div>
-      <div class="buttons">
-        <button type="button" id="editor-open-running">Edit running configuration</button>
-        <button type="button" id="editor-open-new">New configuration</button>
-        <button type="button" id="editor-open-file">Open file in editor…</button>
-        <input type="file" id="editor-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file to edit">
-      </div>
-      <p id="configuration-status" role="status"></p>
-      <p id="configuration-message" class="message" role="alert" hidden></p>
-      <h3>Limits and costs</h3>
-      <p class="hint">Measured by the pedal. Only the chain being played runs, so each chain is compared with the processor on its own; heap is needed for every chain at once.</p>
-      <div id="configuration-limits"></div>
-      <div class="buttons"><button type="button" id="configuration-refresh">Refresh</button></div>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption>Chains</caption>
-          <thead>
-            <tr><th scope="col">Chain</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th><th scope="col">Note</th></tr>
-          </thead>
-          <tbody id="configuration-chains"></tbody>
-        </table>
-      </div>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption>Effect types (one instance each)</caption>
-          <thead>
-            <tr><th scope="col">Effect type</th><th scope="col">In use</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th></tr>
-          </thead>
-          <tbody id="configuration-types"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="pa-card" aria-labelledby="editor-heading" id="editor-section" hidden>
-      <h2 id="editor-heading" tabindex="-1">Configuration editor</h2>
-      <p id="editor-source" class="hint"></p>
-      <p class="hint">Changes stay here until you save them to a file or upload them. Nothing is sent to the pedal except, after you confirm, an upload.</p>
-      <div class="buttons">
-        <button type="button" id="editor-undo">Undo</button>
-        <button type="button" id="editor-redo">Redo</button>
-        <button type="button" id="editor-save-json">Save as JSON</button>
-        <button type="button" id="editor-save-bin">Save as .bin</button>
-        <button type="button" id="editor-upload">Upload to pedal…</button>
-        <button type="button" id="editor-close">Close editor</button>
-      </div>
-      <p id="editor-status" role="status"></p>
-      <div id="editor-chain" hidden></div>
-      <div id="editor-config">
-      <details class="help">
-        <summary>How the editor works</summary>
-        <ul>
-          <li>Nothing is sent to the pedal while you edit, except requests to describe its effect types. The pedal changes only when you press Upload to pedal and confirm.</li>
-          <li>Undo and Redo cover every change, also with Ctrl+Z and Ctrl+Y outside text fields. Close editor asks before discarding changes that are not saved or uploaded.</li>
-          <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
-          <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
-          <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
-        </ul>
-      </details>
-      <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
-      <h3>Chains, in the pedal’s effect list order</h3>
-      <ol id="editor-entries" class="entries"></ol>
-      <div class="buttons">
-        <label for="editor-type">Effect type</label>
-        <select id="editor-type"></select>
-        <button type="button" id="editor-add-effect">Add as a single effect</button>
-        <button type="button" id="editor-add-chain">Add a new chain with it</button>
-      </div>
-      <h3>Checks</h3>
-      <ul id="editor-problems"></ul>
-      <h3>Estimate</h3>
-      <p id="editor-heap"></p>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption>Processor and heap for each chain</caption>
-          <thead><tr><th scope="col">Chain</th><th scope="col">Processor, larger of defaults and maximum</th><th scope="col">Heap</th><th scope="col">Note</th></tr></thead>
-          <tbody id="editor-chains"></tbody>
-        </table>
-      </div>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption>Effect types</caption>
-          <thead><tr><th scope="col">Effect type</th><th scope="col">Instances</th><th scope="col">Pool holds</th><th scope="col">Note</th></tr></thead>
-          <tbody id="editor-types"></tbody>
-        </table>
-      </div>
-      <div class="table-scroll">
-        <table class="slots">
-          <caption>Sounds it holds</caption>
-          <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Values</th><th scope="col">Note</th></tr></thead>
-          <tbody id="editor-sounds"></tbody>
-        </table>
-      </div>
-      </div>
-    </section>
-
-    <section class="pa-card" aria-labelledby="firmware-heading">
-      <h2 id="firmware-heading">Firmware</h2>
-      <dl id="firmware-info"></dl>
-      <p id="firmware-empty">Connect to see the pedal’s firmware.</p>
-
-      <div id="update-area" hidden>
-        <h3>Update</h3>
-        <p class="hint">Firmware comes from the DaisyFX release site, checked by size and SHA-256, or from a file you choose. Every file’s identity is checked against the pedal before anything is written.</p>
-        <div class="buttons">
-          <button type="button" id="update-check">Check for updates</button>
-          <button type="button" id="update-choose-file">Choose a .bin file…</button>
-          <input type="file" id="firmware-file" accept=".bin,application/octet-stream" hidden aria-label="Firmware file">
+      <section class="pa-card" aria-labelledby="effect-heading" id="effect-section" hidden>
+        <h2 id="effect-heading">Effect</h2>
+        <p id="pedal-mode"></p>
+        <div class="effect-controls">
+          <button type="button" id="bypass" aria-pressed="false">Bypass</button>
         </div>
-        <div id="update-releases"></div>
-        <div id="update-chosen"></div>
-        <div class="buttons">
-          <button type="button" id="update-start" class="primary pa-btn--primary" disabled>Update pedal…</button>
-          <button type="button" id="update-select" hidden>Select pedal in update mode</button>
-          <button type="button" id="update-stop" hidden>Stop waiting</button>
-        </div>
-        <p id="update-status" role="status"></p>
-        <progress id="update-progress" hidden aria-label="Firmware written"></progress>
-      </div>
+        <p id="effect-note" class="message" hidden></p>
+        <p id="effect-message" class="message problem" role="alert" hidden></p>
+        <div id="pedal-picture" class="pedal" hidden></div>
+        <div id="effect-chain"></div>
+        <div id="effect-tree"></div>
+      </section>
+    </div>
 
-      <details id="recovery" hidden>
-        <summary>Recover a pedal</summary>
-        <p>If an update failed, or the pedal no longer starts, it can be written again without opening it: the Daisy bootloader waits 2.5 seconds for an update every time it powers up, and waits indefinitely if there is no working firmware.</p>
-        <ol>
-          <li>Choose the build of the pedal and a firmware file for it below. The app cannot ask the pedal, so make sure they match.</li>
-          <li>Remove all power from the pedal: unplug the USB cable <em>and</em> switch off its power supply. The Daisy Seed runs from either, so switching off the supply alone does not restart it.</li>
-          <li>Click <strong>Recover pedal…</strong> and confirm, then plug the USB cable back in. The supply can stay off.</li>
-          <li>When it says it is written, switch the supply back on and connect.</li>
-        </ol>
-        <p class="hint">The app catches the pedal automatically only if this browser was already allowed to use it in update mode, which happens during a first normal update. Otherwise, or if the pedal is waiting in update mode already, use <strong>Select pedal in update mode…</strong>.</p>
+    <div id="panel-sounds" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-sounds" hidden>
+      <p class="hint tab-empty" data-tab-empty>No sounds to show: connect a pedal, or try the demo, on the Pedal tab.</p>
+      <section class="pa-card" aria-labelledby="sounds-heading" id="sounds-section" hidden>
+        <h2 id="sounds-heading">Sounds</h2>
+        <p class="hint">The pedal does not say when a sound is saved or moved on the pedal itself; use Refresh after doing that.</p>
         <div class="buttons">
-          <label for="recovery-platform">Build</label>
-          <select id="recovery-platform">
-            <option value="">Choose…</option>
-            <option value="1">Stereo</option>
-            <option value="2">Amp</option>
+          <button type="button" id="sounds-save">Save current sound…</button>
+          <button type="button" id="sounds-add">Add sound…</button>
+          <button type="button" id="sounds-refresh">Refresh</button>
+          <button type="button" id="sounds-backup">Back up to file</button>
+          <button type="button" id="sounds-restore">Restore from file…</button>
+          <input type="file" id="sounds-file" accept=".json,application/json" hidden aria-label="Sound backup file">
+        </div>
+        <p id="sounds-status" role="status"></p>
+        <div id="sounds-draft" class="draft" hidden>
+          <p id="sounds-draft-text"></p>
+          <div class="buttons">
+            <button type="button" id="sounds-write">Write changes…</button>
+            <button type="button" id="sounds-discard">Discard changes</button>
+          </div>
+        </div>
+        <p id="sounds-message" class="message problem" role="alert" hidden></p>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption class="visually-hidden">Sounds</caption>
+            <thead>
+              <tr><th scope="col">Position</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+            </thead>
+            <tbody id="sound-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div id="panel-configuration" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-configuration" hidden>
+      <p class="hint tab-empty" data-tab-empty>No configuration to show: connect a pedal, or try the demo, on the Pedal tab.</p>
+      <section class="pa-card" aria-labelledby="configuration-heading" id="configuration-section" hidden>
+        <h2 id="configuration-heading">Configuration</h2>
+        <p class="hint">The configuration is the pedal’s set of chains (its effect list) and, optionally, the sounds to start it with. Files are configuration records, as DaisyFX’s <code>chainc.py --config … --out file.bin</code> makes them, or the JSON they are made from.</p>
+        <p>Running: <span id="configuration-source"></span></p>
+        <div class="buttons">
+          <button type="button" id="configuration-download">Download to file</button>
+          <button type="button" id="configuration-upload">Upload from file…</button>
+          <input type="file" id="configuration-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file">
+        </div>
+        <div class="buttons">
+          <button type="button" id="editor-open-running">Edit running configuration</button>
+          <button type="button" id="editor-open-new">New configuration</button>
+          <button type="button" id="editor-open-file">Open file in editor…</button>
+          <input type="file" id="editor-file" accept=".bin,.json,application/octet-stream,application/json" hidden aria-label="Configuration file to edit">
+        </div>
+        <p id="configuration-status" role="status"></p>
+        <p id="configuration-message" class="message" role="alert" hidden></p>
+        <h3>Limits and costs</h3>
+        <p class="hint">Measured by the pedal. Only the chain being played runs, so each chain is compared with the processor on its own; heap is needed for every chain at once.</p>
+        <div id="configuration-limits"></div>
+        <div class="buttons"><button type="button" id="configuration-refresh">Refresh</button></div>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Chains</caption>
+            <thead>
+              <tr><th scope="col">Chain</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th><th scope="col">Note</th></tr>
+            </thead>
+            <tbody id="configuration-chains"></tbody>
+          </table>
+        </div>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Effect types (one instance each)</caption>
+            <thead>
+              <tr><th scope="col">Effect type</th><th scope="col">In use</th><th scope="col">Processor at defaults</th><th scope="col">At maximum</th><th scope="col">Heap</th><th scope="col">External RAM</th></tr>
+            </thead>
+            <tbody id="configuration-types"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="pa-card" aria-labelledby="editor-heading" id="editor-section" hidden>
+        <h2 id="editor-heading" tabindex="-1">Configuration editor</h2>
+        <p id="editor-source" class="hint"></p>
+        <p class="hint">Changes stay here until you save them to a file or upload them. Nothing is sent to the pedal except, after you confirm, an upload.</p>
+        <div class="buttons">
+          <button type="button" id="editor-undo">Undo</button>
+          <button type="button" id="editor-redo">Redo</button>
+          <button type="button" id="editor-save-json">Save as JSON</button>
+          <button type="button" id="editor-save-bin">Save as .bin</button>
+          <button type="button" id="editor-upload">Upload to pedal…</button>
+          <button type="button" id="editor-close">Close editor</button>
+        </div>
+        <p id="editor-status" role="status"></p>
+        <div id="editor-chain" hidden></div>
+        <div id="editor-config">
+        <details class="help">
+          <summary>How the editor works</summary>
+          <ul>
+            <li>Nothing is sent to the pedal while you edit, except requests to describe its effect types. The pedal changes only when you press Upload to pedal and confirm.</li>
+            <li>Undo and Redo cover every change, also with Ctrl+Z and Ctrl+Y outside text fields. Close editor asks before discarding changes that are not saved or uploaded.</li>
+            <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
+            <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
+            <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
+          </ul>
+        </details>
+        <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
+        <h3>Chains, in the pedal’s effect list order</h3>
+        <ol id="editor-entries" class="entries"></ol>
+        <div class="buttons">
+          <label for="editor-type">Effect type</label>
+          <select id="editor-type"></select>
+          <button type="button" id="editor-add-effect">Add as a single effect</button>
+          <button type="button" id="editor-add-chain">Add a new chain with it</button>
+        </div>
+        <h3>Checks</h3>
+        <ul id="editor-problems"></ul>
+        <h3>Estimate</h3>
+        <p id="editor-heap"></p>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Processor and heap for each chain</caption>
+            <thead><tr><th scope="col">Chain</th><th scope="col">Processor, larger of defaults and maximum</th><th scope="col">Heap</th><th scope="col">Note</th></tr></thead>
+            <tbody id="editor-chains"></tbody>
+          </table>
+        </div>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Effect types</caption>
+            <thead><tr><th scope="col">Effect type</th><th scope="col">Instances</th><th scope="col">Pool holds</th><th scope="col">Note</th></tr></thead>
+            <tbody id="editor-types"></tbody>
+          </table>
+        </div>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Sounds it holds</caption>
+            <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Values</th><th scope="col">Note</th></tr></thead>
+            <tbody id="editor-sounds"></tbody>
+          </table>
+        </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="panel-settings" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
+        <h2 id="settings-heading">Settings</h2>
+        <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
+        <p id="settings-note" class="message" hidden></p>
+        <p id="settings-message" class="message problem" role="alert" hidden></p>
+        <div id="settings-list" class="params"></div>
+      </section>
+
+      <section class="pa-card" aria-labelledby="firmware-heading">
+        <h2 id="firmware-heading">Firmware</h2>
+        <dl id="firmware-info"></dl>
+        <p id="firmware-empty">Connect to see the pedal’s firmware.</p>
+
+        <div id="update-area" hidden>
+          <h3>Update</h3>
+          <p class="hint">Firmware comes from the DaisyFX release site, checked by size and SHA-256, or from a file you choose. Every file’s identity is checked against the pedal before anything is written.</p>
+          <div class="buttons">
+            <button type="button" id="update-check">Check for updates</button>
+            <button type="button" id="update-choose-file">Choose a .bin file…</button>
+            <input type="file" id="firmware-file" accept=".bin,application/octet-stream" hidden aria-label="Firmware file">
+          </div>
+          <div id="update-releases"></div>
+          <div id="update-chosen"></div>
+          <div class="buttons">
+            <button type="button" id="update-start" class="primary pa-btn--primary" disabled>Update pedal…</button>
+            <button type="button" id="update-select" hidden>Select pedal in update mode</button>
+            <button type="button" id="update-stop" hidden>Stop waiting</button>
+          </div>
+          <p id="update-status" role="status"></p>
+          <progress id="update-progress" hidden aria-label="Firmware written"></progress>
+        </div>
+
+        <details id="recovery" hidden>
+          <summary>Recover a pedal</summary>
+          <p>If an update failed, or the pedal no longer starts, it can be written again without opening it: the Daisy bootloader waits 2.5 seconds for an update every time it powers up, and waits indefinitely if there is no working firmware.</p>
+          <ol>
+            <li>Choose the build of the pedal and a firmware file for it below. The app cannot ask the pedal, so make sure they match.</li>
+            <li>Remove all power from the pedal: unplug the USB cable <em>and</em> switch off its power supply. The Daisy Seed runs from either, so switching off the supply alone does not restart it.</li>
+            <li>Click <strong>Recover pedal…</strong> and confirm, then plug the USB cable back in. The supply can stay off.</li>
+            <li>When it says it is written, switch the supply back on and connect.</li>
+          </ol>
+          <p class="hint">The app catches the pedal automatically only if this browser was already allowed to use it in update mode, which happens during a first normal update. Otherwise, or if the pedal is waiting in update mode already, use <strong>Select pedal in update mode…</strong>.</p>
+          <div class="buttons">
+            <label for="recovery-platform">Build</label>
+            <select id="recovery-platform">
+              <option value="">Choose…</option>
+              <option value="1">Stereo</option>
+              <option value="2">Amp</option>
+            </select>
+            <button type="button" id="recovery-check">Find releases</button>
+            <button type="button" id="recovery-choose-file">Choose a .bin file…</button>
+          </div>
+          <div id="recovery-releases"></div>
+          <div id="recovery-chosen"></div>
+          <div class="buttons">
+            <button type="button" id="recovery-start" class="primary pa-btn--primary" disabled>Recover pedal…</button>
+            <button type="button" id="recovery-select" disabled>Select pedal in update mode…</button>
+            <button type="button" id="recovery-stop" hidden>Stop waiting</button>
+          </div>
+          <p id="recovery-status" role="status"></p>
+        </details>
+
+        <details id="driver-help">
+          <summary>Windows driver for update mode</summary>
+          <p>Updating uses WebUSB, which on Windows needs the WinUSB driver for the pedal in update mode. Windows does not install it by itself. Once per computer:</p>
+          <ol>
+            <li>Put the pedal in update mode: start an update here, or use the DaisyFX test page’s <strong>Enter bootloader</strong>.</li>
+            <li>Run <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a>, choose <strong>DFU in FS Mode</strong>, select <strong>WinUSB</strong> and click <strong>Replace Driver</strong> (or <strong>Install Driver</strong>).</li>
+            <li>Then click <strong>Select pedal in update mode</strong> here.</li>
+          </ol>
+          <p>If Windows later reverts the driver, repeat this. On Windows 11, an installed Guillemot DFU driver can claim the device first: uninstall it and repeat. Use a data cable, not a charge-only cable. The pedal’s normal connection needs no driver. See <a href="https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md" target="_blank" rel="noopener">DaisyFX firmware update</a> for more.</p>
+        </details>
+      </section>
+    </div>
+
+    <div id="panel-log" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <section class="pa-card" aria-labelledby="log-heading">
+        <h2 id="log-heading">Log</h2>
+        <div class="log-controls">
+          <label for="log-level">Pedal log level</label>
+          <select id="log-level">
+            <option value="0">Error</option>
+            <option value="1">Warning</option>
+            <option value="2" selected>Info</option>
+            <option value="3">Debug</option>
           </select>
-          <button type="button" id="recovery-check">Find releases</button>
-          <button type="button" id="recovery-choose-file">Choose a .bin file…</button>
+          <button type="button" id="log-clear">Clear log</button>
         </div>
-        <div id="recovery-releases"></div>
-        <div id="recovery-chosen"></div>
-        <div class="buttons">
-          <button type="button" id="recovery-start" class="primary pa-btn--primary" disabled>Recover pedal…</button>
-          <button type="button" id="recovery-select" disabled>Select pedal in update mode…</button>
-          <button type="button" id="recovery-stop" hidden>Stop waiting</button>
+        <div class="log-scroll" tabindex="0" aria-labelledby="log-heading">
+          <ol id="log-list" role="log"></ol>
         </div>
-        <p id="recovery-status" role="status"></p>
-      </details>
+      </section>
 
-      <details id="driver-help">
-        <summary>Windows driver for update mode</summary>
-        <p>Updating uses WebUSB, which on Windows needs the WinUSB driver for the pedal in update mode. Windows does not install it by itself. Once per computer:</p>
-        <ol>
-          <li>Put the pedal in update mode: start an update here, or use the DaisyFX test page’s <strong>Enter bootloader</strong>.</li>
-          <li>Run <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a>, choose <strong>DFU in FS Mode</strong>, select <strong>WinUSB</strong> and click <strong>Replace Driver</strong> (or <strong>Install Driver</strong>).</li>
-          <li>Then click <strong>Select pedal in update mode</strong> here.</li>
-        </ol>
-        <p>If Windows later reverts the driver, repeat this. On Windows 11, an installed Guillemot DFU driver can claim the device first: uninstall it and repeat. Use a data cable, not a charge-only cable. The pedal’s normal connection needs no driver. See <a href="https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md" target="_blank" rel="noopener">DaisyFX firmware update</a> for more.</p>
-      </details>
-    </section>
-
-    <section class="pa-card" aria-labelledby="log-heading">
-      <h2 id="log-heading">Log</h2>
-      <div class="log-controls">
-        <label for="log-level">Pedal log level</label>
-        <select id="log-level">
-          <option value="0">Error</option>
-          <option value="1">Warning</option>
-          <option value="2" selected>Info</option>
-          <option value="3">Debug</option>
-        </select>
-        <button type="button" id="log-clear">Clear log</button>
-      </div>
-      <div class="log-scroll" tabindex="0" aria-labelledby="log-heading">
-        <ol id="log-list" role="log"></ol>
-      </div>
-    </section>
-
-    <section class="pa-card" aria-labelledby="support-heading">
-      <h2 id="support-heading">Browser support</h2>
-      <p id="support-summary">Checking…</p>
-      <ul id="support-list"></ul>
-      <p>This browser says it is: <span id="support-browser" class="browser-report">Checking…</span></p>
-      <p>This app: <span id="support-app">DaisyControl</span>.</p>
-    </section>
+      <section class="pa-card" aria-labelledby="support-heading">
+        <h2 id="support-heading">Browser support</h2>
+        <p id="support-summary">Checking…</p>
+        <ul id="support-list"></ul>
+        <p>This browser says it is: <span id="support-browser" class="browser-report">Checking…</span></p>
+        <p>This app: <span id="support-app">DaisyControl</span>.</p>
+      </section>
+    </div>
   </main>
 
   <footer class="pa-footer">

@@ -406,6 +406,12 @@ Planned 2026-12-13 from the owner's decisions. After phase 12, with protocol ver
 
 The tablet work (9a's trial, 9b, 9e) does not gate v1.0.0: it waits for the USB-C hardware and changes no protocol. Neither do the CPU thresholds still to be tuned on a pedal, which are the firmware's.
 
+## After v1.0.0
+
+Changes to the app after v1.0.0, each released with its own version (see AGENTS.md). None changes what is sent to the pedal unless it says so.
+
+- [x] Tabs (v1.1.0, asked for by the owner 2026-12-14, decided: the open tab in the address, a short status in the bar, a count on the Log tab): the sections on five tabs, Pedal (Pedal and Effect), Sounds, Configuration (with the editor), Settings and firmware, and Log (with Browser support), so the page scrolls less. Written 2026-12-14 (not committed; `npm test` 348 passing; checked in the browser pane against the demo pedal: each tab and its address, arrow keys, Home and End with no history entries added, a reload opening the tab in the address, the notes on Sounds and Configuration before connecting and gone after, the bar's status, the Log count rising with the demo's warnings and clearing on the Log tab, the editor in its tab with the Pedal tab usable meanwhile, the bar staying in view, and a phone-sized screen in the dark theme with the tabs scrolling sideways and the open tab brought into view). Not tagged; no pedal needed, as nothing sent has changed.
+
 ## Protocol document issues
 
 Points in DaisyFX `docs/protocol.md` to resolve there, not here. Until then the app takes the assumption given.

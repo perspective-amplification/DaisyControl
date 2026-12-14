@@ -60,6 +60,56 @@ main {
   color: var(--pa-text-muted);
 }
 
+/* The tabs (pa-tabs), kept in view while a panel scrolls, with a short
+   connection status at the end, or under them where there is no room. The
+   tabs scroll sideways on a narrow screen. */
+.tab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--pa-3);
+  background: var(--pa-paper);
+  border-bottom: var(--pa-border);
+}
+
+.tab-bar .pa-tabs {
+  flex: 1 1 28rem;
+  min-width: 0;
+  overflow-x: auto;
+  border-bottom: 0;
+}
+
+.tab-bar [role="tab"] {
+  white-space: nowrap;
+  flex: none;
+}
+
+.bar-status {
+  flex: none;
+  margin-left: auto;
+  padding: var(--pa-1) var(--pa-2);
+  font-size: var(--pa-text-sm);
+  color: var(--pa-text-muted);
+  white-space: nowrap;
+}
+
+/* New warnings and errors on the Log tab: amber fill, ink text. */
+.tab-count {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-left: var(--pa-1);
+  padding: 0 var(--pa-1);
+  border-radius: var(--pa-radius-control);
+  background: var(--pa-warn);
+  color: var(--pa-ink);
+  font-size: var(--pa-text-xs);
+  text-align: center;
+}
+
+
 h2 {
   font-size: var(--pa-text-xl);
 }
@@ -577,8 +627,9 @@ details > summary {
   margin-block: 0.25rem;
 }
 
-/* The configuration editor replaces the other sections while it is open. */
-body.editing main > section:not(#editor-section) {
+/* The configuration editor replaces the Configuration section, on its tab,
+   while it is open; the other tabs stay as they are. */
+body.editing #configuration-section {
   display: none;
 }
 

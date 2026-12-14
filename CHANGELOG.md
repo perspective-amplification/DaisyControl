@@ -2,6 +2,16 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.1.0
+
+The page is on tabs, so less scrolling.
+
+- Five tabs: Pedal (connecting, and the current sound with the pedal picture), Sounds, Configuration (with the configuration editor), Settings and firmware, and Log (with Browser support). The open tab is kept in the address, so a reload or a bookmark opens it.
+- The tab bar stays in view while a tab scrolls, and shows the connection's state on every tab.
+- The Log tab counts new warnings and errors while another tab is open.
+- The configuration editor now replaces only the Configuration section, so the other tabs stay usable while it is open.
+- Works with the same firmware as v1.0.0: nothing sent to the pedal has changed.
+
 ## v1.0.0
 
 The first release with a version of its own, alongside DaisyFX v1.0.0.

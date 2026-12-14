@@ -22,6 +22,23 @@ export function statusText(state, kind) {
 }
 
 /**
+ * The short status at the end of the tab bar, seen on every tab; the
+ * Pedal tab has the full line.
+ * @param {ConnectionState} state
+ * @param {string | null} kind 'serial' or 'demo'
+ */
+export function shortStatus(state, kind) {
+  switch (state) {
+    case 'disconnected': return 'Not connected';
+    case 'connecting': return 'Connecting…';
+    case 'connected': return kind === 'demo' ? 'Demo pedal' : 'Connected';
+    case 'unresponsive': return 'Not answering';
+    case 'lost': return 'Connection lost';
+    default: return '';
+  }
+}
+
+/**
  * Which buttons are usable in each state.
  * @param {ConnectionState} state
  * @param {boolean} serialAvailable
