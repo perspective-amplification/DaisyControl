@@ -13,7 +13,7 @@ import { compileChain } from '../src/model/chain-json.js';
 import { removeControl, removeNode, renameNode, replaceControl, setValue, wrapNode } from '../src/model/chain-model.js';
 import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../src/link/records.js';
 import { getConfiguration } from '../src/link/paging.js';
-import { connect, daisyFx, skipWithoutDaisyFx } from './helpers.js';
+import { connect, daisyChains, daisyFx, skipWithoutDaisyChains, skipWithoutDaisyFx } from './helpers.js';
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const keys = (d) => d.entries.map(entryKey);
@@ -271,8 +271,8 @@ test('the running configuration from the fake pedal opens, and saves to the same
 
 const skipNoFx = skipWithoutDaisyFx('configs');
 
-test('each of DaisyFX’s standard chains goes into a configuration from its file', { skip: skipNoFx }, () => {
-  const dir = path.join(daisyFx, 'chains');
+test('each of DaisyFX’s standard chains goes into a configuration from its file in DaisyChains', { skip: skipWithoutDaisyChains('chains') }, () => {
+  const dir = path.join(daisyChains, 'chains');
   let d = newDraft();
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json'))) {
     const r = addChainFile(d, fs.readFileSync(path.join(dir, f)));

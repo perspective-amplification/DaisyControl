@@ -13,7 +13,7 @@ import {
 import {
   decodeChainRecord, decodeConfiguration, encodeChainRecord, encodeConfiguration,
 } from '../src/link/records.js';
-import { daisyFx, skipWithoutDaisyFx } from './helpers.js';
+import { daisyChains, daisyFx, skipWithoutDaisyChains, skipWithoutDaisyFx } from './helpers.js';
 
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 const texts = (r) => r.problems.map((p) => p.text);
@@ -260,6 +260,7 @@ test('a configuration comes back as JSON, sounds and all', () => {
 // ---------------------------------------------------------------- against DaisyFX
 
 const skipNoFx = skipWithoutDaisyFx(path.join('tools', 'chains', 'chainc.py'));
+const skipNoChains = skipNoFx || skipWithoutDaisyChains('chains');
 
 /**
  * Python could not run chainc.py: skipped on a machine without Python, but a
@@ -273,11 +274,11 @@ function chaincDidNotRun(t, run) {
 }
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-/** DaisyFX's standard chains, one to a file, compiled here. */
+/** DaisyFX's standard chains, one to a file in the DaisyChains library, compiled here. */
 function standardChains() {
   const chains = new Map();
-  for (const f of fs.readdirSync(path.join(daisyFx, 'chains')).filter((n) => n.endsWith('.json'))) {
-    const r = compileChain(readJson(path.join(daisyFx, 'chains', f)));
+  for (const f of fs.readdirSync(path.join(daisyChains, 'chains')).filter((n) => n.endsWith('.json'))) {
+    const r = compileChain(readJson(path.join(daisyChains, 'chains', f)));
     assert.deepEqual(texts(r), [], f);
     chains.set(r.record.key, r.record);
   }
@@ -291,9 +292,13 @@ test('DaisyFX’s built-in configuration compiles to the bytes in its header', {
   const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')));
   assert.deepEqual(texts(r), []);
   assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected));
-  // Each standard chain's file is the chain the built-in configuration has,
-  // and comes back from its record as JSON that compiles to the same bytes
+});
+
+test('each standard chain in DaisyChains is the chain DaisyFX’s built-in configuration has', { skip: skipNoChains }, () => {
+  // And comes back from its record as JSON that compiles to the same bytes
+  const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')));
   const chains = standardChains();
+  assert.ok(chains.size >= 5, 'the base set');
   const builtIn = new Map(r.configuration.chains.filter((e) => e.kind === 'chain').map((e) => [e.key, e.chain]));
   for (const [key, rec] of chains) {
     assert.equal(hex(encodeChainRecord(builtIn.get(key))), hex(encodeChainRecord(rec)), `${key} as built in`);

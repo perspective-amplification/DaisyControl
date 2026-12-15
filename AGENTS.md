@@ -6,7 +6,7 @@ Nothing is implemented yet: see [roadmap.md](roadmap.md) for the plan and [docs/
 
 ## Where things are
 
-The interface contract is the control protocol, [docs/protocol.md in DaisyFX](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md). Firmware update is in DaisyFX [docs/firmware-update.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md). If a local clone of DaisyFX is available, this file expects it at `../DaisyFX` (a sibling of this repository); its working copy may be ahead of the published branch, so say which you read.
+The interface contract is the control protocol, [docs/protocol.md in DaisyFX](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md). Firmware update is in DaisyFX [docs/firmware-update.md](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/firmware-update.md). If a local clone of DaisyFX is available, this file expects it at `../DaisyFX` (a sibling of this repository); its working copy may be ahead of the published branch, so say which you read. The chain library, with DaisyFX's base set of chains, is [DaisyChains](https://github.com/perspective-amplification/DaisyChains), expected at `../DaisyChains`; its [library format](https://github.com/perspective-amplification/DaisyChains/blob/main/docs/design/library-format.md) is the contract for reading a library.
 
 ## Rules
 

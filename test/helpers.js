@@ -71,3 +71,17 @@ export function skipWithoutDaisyFx(file) {
   if (process.env.REQUIRE_DAISYFX || fs.existsSync(path.join(daisyFx, file))) return false;
   return 'no DaisyFX clone beside this repository';
 }
+
+/** A DaisyChains clone beside this repository: the chain library, with DaisyFX's base set of chains. */
+export const daisyChains = fileURLToPath(new URL('../../DaisyChains/', import.meta.url));
+
+/**
+ * As skipWithoutDaisyFx(), for `file` in the DaisyChains clone, with
+ * REQUIRE_DAISYCHAINS (set in CI).
+ * @param {string} file A path inside the clone
+ * @returns {string | false}
+ */
+export function skipWithoutDaisyChains(file) {
+  if (process.env.REQUIRE_DAISYCHAINS || fs.existsSync(path.join(daisyChains, file))) return false;
+  return 'no DaisyChains clone beside this repository';
+}
