@@ -75,7 +75,11 @@ main {
   border-bottom: var(--pa-border);
 }
 
+/* position: relative makes the strip the containing block of the Log count's
+   visually hidden text (absolutely positioned), which would otherwise sit
+   outside the scrolling strip and widen the whole page on a narrow screen. */
 .tab-bar .pa-tabs {
+  position: relative;
   flex: 1 1 28rem;
   min-width: 0;
   overflow-x: auto;
@@ -704,6 +708,15 @@ body.editing #configuration-section {
   margin-block: 0.5rem;
   padding: 0.25rem 0.5rem;
   border-top: var(--pa-border);
+}
+
+/* Outside a table there is no scroll box to hold a long row of actions:
+   let them wrap on a narrow screen rather than widen the page. */
+.entries .entry .slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--pa-1);
+  white-space: normal;
 }
 
 .entries .entry p {

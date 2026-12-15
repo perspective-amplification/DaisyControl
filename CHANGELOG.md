@@ -2,6 +2,11 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.5.1
+
+- On a phone-width screen the page fits the screen again, so it is not zoomed out and dialogs such as Add chain from library are not cut off. Two things made it wider: the Log tab's count of new warnings and errors, whose text for screen readers sat outside the tab bar, and the configuration editor's buttons for each chain (Edit chain, Save as JSON, Duplicate, Delete), which now wrap onto a second row when there is no room.
+- Works with the same firmware as v1.5.0: nothing sent to the pedal has changed.
+
 ## v1.5.0
 
 Works with the same firmware as v1.4.0: nothing sent to the pedal has changed.
