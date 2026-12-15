@@ -421,7 +421,7 @@ Changes to the app after v1.0.0, each released with its own version (see AGENTS.
 
 Proposed by the owner 2026-12-15, not yet planned in detail or started. Chains are the user's choice, and people should be able to share them: Perspective Amplification provides a base set, and anyone can publish a library of their own. Replaces the idea of copying DaisyFX's standard chains into the app.
 
-- **The library, DaisyChains** (`perspective-amplification/DaisyChains`, created empty by the owner). It holds the base set, moved from DaisyFX's `chains/` (Fly, Mysterious, Parallel Delay, Sandman and Streets), each a chain file in DaisyFX's JSON form, as Save as JSON writes it. An `index.json` lists each chain: its key, name, description, file, the effect types it uses and the oldest DaisyFX it works with. CI checks that every chain compiles and that the index matches the files, and GitHub Pages publishes the files so a browser can fetch them. The repository is also the template for anyone else's library: copy the layout, add chains, and the same check and publishing work.
+- **The library, DaisyChains** (`perspective-amplification/DaisyChains`, created empty by the owner). It holds the base set, moved from DaisyFX's `chains/` (Fly, Mysterious, Parallel Delay, Sandman and Streets), each a chain file in DaisyFX's JSON form, as Save as JSON writes it. An `index.json` lists each chain: its key, name, description, file, author, licence, the effect types it uses, its format and the oldest DaisyFX it works with (`requires`). CI checks that every chain compiles and that the index matches the files, and GitHub Pages publishes the files so a browser can fetch them. The repository is also the template for anyone else's library: copy the layout, add chains, and the same check and publishing work.
 - **DaisyFX** takes its standard chains from DaisyChains instead of its own `chains/` folder; see DaisyFX's roadmap.
 - **In the app, a chain browser** in the configuration editor, beside Add chain from file:
   - Perspective Amplification's library built in, kept in the offline cache so it works without a network;
@@ -430,11 +430,19 @@ Proposed by the owner 2026-12-15, not yet planned in detail or started. Chains a
   - a chain made in the editor is saved with Save as JSON, as now, to go into a library of one's own.
 - **Untrusted data.** What a library serves is treated like a file or what the pedal sends: size and count limits, a full compile and check before anything is added, text only through `textContent`, and nothing sent to the pedal except through an upload the user confirms, which the pedal checks again.
 
+Decided by the owner 2026-12-15:
+
+- **Licence.** DaisyChains is CC BY 4.0, so whoever wrote a chain keeps the credit wherever it goes. The Free Software Foundation lists CC BY 4.0 as compatible with GPLv3, so DaisyFX's `default.json` can carry the base set, with the credits in its release notice (our reading, not legal advice). Not NonCommercial (not GPL-compatible, and it would stop chains shipping on a pedal that is sold) and not ShareAlike (it would bind every configuration built from a chain). Each chain file gains `author` and `licence` (an SPDX id such as `CC-BY-4.0`); other libraries choose their own licence, and the browser shows each chain's. Contributions to DaisyChains come in under its licence.
+- **The firmware a chain needs.** What a chain depends on is its effect types and parameter ids, not the protocol version, as a release can add an effect without a protocol change. So:
+  - with a pedal connected, the app checks every effect and parameter a chain uses against the pedal's own effect list, which is the check that decides;
+  - each chain file gains `"format": 1`, the chain file format, so an app that meets a newer format says to update the app;
+  - and `"requires"`, the oldest DaisyFX release with everything the chain uses (for example `"1.1.0"`), so the browser can filter offline and say "needs DaisyFX v1.2.0 or later" instead of failing without a reason. The index copies both.
+  - Ideally DaisyChains' CI works out `requires` by checking the chain against each release's effects; whether releases publish an effect list it can use is not yet checked. Failing that, CI checks the chain against the current effects and the author states `requires`.
+  - Processor cost is not stated: it depends on the platform and on the other chains, and the pedal checks it when a configuration is uploaded.
+
 Open, for the owner to decide:
 
 - The rule on fetching at runtime. AGENTS.md allows only DaisyFX's firmware index and binaries; libraries need it widened. Proposed: JSON data only, never code, from Perspective Amplification's library and from libraries the user adds.
-- A licence for chains, so sharing and adapting is clear (for example CC BY 4.0 or CC0; the GPL fits small data files mixed into configurations badly).
-- How a chain states the firmware it needs: the oldest DaisyFX version, the protocol version, or the effect types and their schema versions, which the app can check against the pedal's.
 - The index format, and whether the app also reads a library that has no index (a folder of chain files).
 
 Order proposed: (1) this proposal; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in library; (5) other libraries. Each step gets a plan before code.
