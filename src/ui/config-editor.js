@@ -12,6 +12,8 @@ import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
 import { askConfirm } from './dialog.js';
+import { chooseLibraryChain } from './library-dialog.js';
+import { BUILT_IN_LIBRARY, chainFileProblem, offerChain, readIndex } from '../model/chain-library.js';
 import { ChainEditor } from './chain-editor.js';
 import { button, make } from './dom.js';
 
@@ -35,6 +37,7 @@ import { button, make } from './dom.js';
  * @property {HTMLButtonElement} addEffect
  * @property {HTMLButtonElement} addChain
  * @property {HTMLButtonElement} addChainFile
+ * @property {HTMLButtonElement} addLibraryChain
  * @property {HTMLInputElement} chainFile
  * @property {HTMLButtonElement} undo
  * @property {HTMLButtonElement} redo
@@ -128,6 +131,7 @@ export class ConfigEditor {
     els.addChain.addEventListener('click', () => this.add('chain'));
     els.addChainFile.addEventListener('click', () => els.chainFile.click());
     els.chainFile.addEventListener('change', () => void this.addChosenChain());
+    els.addLibraryChain.addEventListener('click', () => void this.addFromLibrary());
     els.section.addEventListener('keydown', (e) => this.onKey(e));
     this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
     // The Configuration section is hidden while the editor is open, so the
@@ -295,15 +299,65 @@ export class ConfigEditor {
       this.say(`Could not read ${file.name}: ${/** @type {Error} */ (err).message}`);
       return;
     }
+    await this.addChainBytes(bytes, file.name);
+  }
+
+  /**
+   * Adds a chain from its file's bytes, at the end, as Add chain from file
+   * and Add chain from library do. @param {Uint8Array} bytes @param {string} from
+   */
+  async addChainBytes(bytes, from) {
+    if (!this.history) return;
     const r = addChainFile(this.draft, bytes, this.typeKeys());
     if (!r.draft) {
-      await askConfirm({ title: 'This chain cannot be added', lines: [`${file.name} is not added:`], list: r.problems, confirmLabel: 'Close', noConfirm: true });
+      await askConfirm({ title: 'This chain cannot be added', lines: [`${from} is not added:`], list: r.problems, confirmLabel: 'Close', noConfirm: true });
       return;
     }
     const added = r.draft.entries[r.draft.entries.length - 1];
+    const json = added.kind === 'chain' ? added.json : null;
+    const credit = json?.author ? ` It is by ${json.author}${json.licence ? `, shared under ${json.licence}` : ''}.` : '';
     const renamed = r.renamedFrom ? ` Its key ${r.renamedFrom} was taken, so it is ${entryKey(added)}.` : '';
     this.focusAfter = { index: r.draft.entries.length - 1, role: 'edit' };
-    this.apply(r.draft, `Added the chain “${entryName(added)}” from ${file.name}, at the end.${renamed} It has no sound yet: add one on the Sounds tab after uploading.`);
+    this.apply(r.draft, `Added the chain “${entryName(added)}” from ${from}, at the end.${credit}${renamed} It has no sound yet: add one on the Sounds tab after uploading.`);
+  }
+
+  /**
+   * Add chain from library: the base set the app carries (library/), each
+   * chain offered if the connected pedal has its effect types and firmware.
+   */
+  async addFromLibrary() {
+    if (!this.history) return;
+    /** @type {ReturnType<typeof readIndex>} */
+    let index;
+    try {
+      const res = await fetch(`${BUILT_IN_LIBRARY}index.json`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      index = readIndex(new Uint8Array(await res.arrayBuffer()));
+    } catch (err) {
+      this.say(`The chain library could not be read: ${/** @type {Error} */ (err).message}.`);
+      return;
+    }
+    const { library, problems } = index;
+    if (!library) { this.say(`The chain library could not be read. ${problems.join(' ')}`); return; }
+    const connected = this.conn.isConnected && this.conn.info;
+    const pedal = connected
+      ? { types: this.store.types ? this.store.types.map((t) => t.key) : null, firmwareVersion: this.conn.info?.firmwareVersion ?? null }
+      : null;
+    const offers = new Map(library.chains.map((c) => [c.key, offerChain(c, pedal)]));
+    const chosen = await chooseLibraryChain({ library, offers, problems });
+    if (!chosen || !this.history) return;
+    let bytes;
+    try {
+      const res = await fetch(`${BUILT_IN_LIBRARY}${chosen.file}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      this.say(`${chosen.name} could not be read from the library: ${/** @type {Error} */ (err).message}.`);
+      return;
+    }
+    const problem = await chainFileProblem(chosen, bytes);
+    if (problem) { this.say(`${chosen.name} is not added: ${problem}`); return; }
+    await this.addChainBytes(bytes, `the library (${library.name})`);
   }
 
   /** Saves one chain to a file of its own. @param {number} index */
@@ -469,6 +523,10 @@ export class ConfigEditor {
       const head = make('p');
       head.append(make('strong', name), ` (${entryKey(e)})`);
       li.append(head, make('p', entrySummary(e), 'hint'));
+      // A chain shared with credits keeps them in view
+      if (e.kind === 'chain' && typeof e.json.author === 'string') {
+        li.append(make('p', `By ${e.json.author}${typeof e.json.licence === 'string' ? `, ${e.json.licence}` : ''}`, 'hint credit'));
+      }
       if (e.kind !== 'effect') {
         const fields = make('div', undefined, 'entry-fields');
         for (const field of /** @type {const} */ (['name', 'key'])) {

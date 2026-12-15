@@ -64,6 +64,7 @@ jobs:
           cp index.html style.css manifest.webmanifest sw.js site/
           cp -r icons site/icons
           cp -r src site/src
+          cp -r library site/library
           if [ -d vendor ]; then cp -r vendor site/vendor; fi
 
       # Named by attempt: re-running a failed deploy uploads the site again,

@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "name": "Perspective Amplification chains",
+  "description": "The base set of chains for DaisyFX, from Perspective Amplification.",
+  "chains": [
+    {
+      "file": "chains/fly.json",
+      "key": "fly",
+      "name": "Fly",
+      "note": "Autowah V2 into a tempo-synced 3/16 delay. Wah shaped for the Fly pulse, leaving gain staging to an external drive before the loop.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "autowah_v2",
+        "delay"
+      ],
+      "format": 1,
+      "requires": "1.0.0",
+      "sha256": "236e0035369437720ff7ed8f05e570902c064cf445adb08ad65c8d5110c7e7cc"
+    },
+    {
+      "file": "chains/mysterious.json",
+      "key": "mysterious",
+      "name": "Mysterious",
+      "note": "Compressor, twelve string, autowah V2, flanger, delay and reverb in series. Echo sets the delay's mix and the reverb's mix; Space sets the delay's feedback and the reverb's size and darkness.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "autowah_v2",
+        "compressor",
+        "delay",
+        "flanger",
+        "reverb",
+        "twelve_string"
+      ],
+      "format": 1,
+      "requires": "1.0.0",
+      "sha256": "cea177d62edfd8284bc8f5f7c1648831bd2016273d9b2dc34d88b787c1276bf0"
+    },
+    {
+      "file": "chains/parallel_delay.json",
+      "key": "parallel_delay",
+      "name": "Parallel Delay",
+      "note": "Two delays in parallel, each wet only, summed with the dry signal. Each delay has its own mix, feedback, note, time and tempo mode. In time mode a delay's time is Time x its note; in tempo mode it follows Time as the beat, with the note applied by the delay.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "delay"
+      ],
+      "format": 1,
+      "requires": "1.0.0",
+      "sha256": "8d027df5b05a276596edcd8d22f45383d9e28db5d1e0fcad27540821fb907b9b"
+    },
+    {
+      "file": "chains/sandman.json",
+      "key": "sandman",
+      "name": "Sandman",
+      "note": "Cascaded asymmetric drive, tone stack, then a gate keyed from the pedal input. A high-gain rhythm voice: the children are held at tuned values and a few macros are exposed. The gate is last: ahead of the cascade the drive would re-amplify whatever it attenuates. No cab stage: the pedal feeds a real amp and cab.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "drive",
+        "noise_gate",
+        "tone_stack"
+      ],
+      "format": 1,
+      "requires": "1.0.0",
+      "sha256": "1d859f5d4e3320ba3ee751b2c4693bfb03f002aa73cd7034c51cbfaa8ece2380"
+    },
+    {
+      "file": "chains/streets.json",
+      "key": "streets",
+      "name": "Streets",
+      "note": "Two delays in parallel, then a 50 ms slapback. Delay 1 is the main echo: in tempo mode the beat x K5's note (a dotted eighth by default), in time mode Time alone. Delay 2 is always a quarter note x Perc, slightly off the beat for the percussive flam, so it stays in step when the tempo changes. Tap tempo sets the Tempo control, which both delays follow.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "delay",
+        "slapback"
+      ],
+      "format": 1,
+      "requires": "1.0.0",
+      "sha256": "a65c208cc7ee43cda7adb21ef727f14bff3f6759575d228f4a17f8509430efda"
+    }
+  ]
+}

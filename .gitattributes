@@ -9,3 +9,5 @@
 *.svg text eol=lf
 *.woff2 binary
 *.png binary
+# The chain library is hashed in its index: keep its bytes exactly
+library/** -text

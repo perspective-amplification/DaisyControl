@@ -169,6 +169,7 @@ function main() {
     addChain: /** @type {HTMLButtonElement} */ (el('editor-add-chain')),
     addChainFile: /** @type {HTMLButtonElement} */ (el('editor-add-chain-file')),
     chainFile: /** @type {HTMLInputElement} */ (el('editor-chain-file')),
+    addLibraryChain: /** @type {HTMLButtonElement} */ (el('editor-add-library-chain')),
     undo: /** @type {HTMLButtonElement} */ (el('editor-undo')),
     redo: /** @type {HTMLButtonElement} */ (el('editor-redo')),
     saveJson: /** @type {HTMLButtonElement} */ (el('editor-save-json')),
