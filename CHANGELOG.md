@@ -2,6 +2,14 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.4.0
+
+Works with the same firmware as v1.3.0: nothing sent to the pedal has changed.
+
+- Add chain from library, in the configuration editor, offers DaisyFX's standard chains (Fly, Mysterious, Parallel Delay, Sandman and Streets) from Perspective Amplification's chain library, [DaisyChains](https://perspective-amplification.github.io/DaisyChains/). The app carries its own copy, so it works offline and fetches nothing. Each chain shows its note, author, licence, the effects it uses and the DaisyFX version it needs. With a pedal connected, a chain is offered only if the pedal has those effects and that firmware, and otherwise says why not; without one, it can be added, noted as not checked.
+- Chain files can carry credits and versions: `author`, `licence`, `format` and `requires`, as DaisyFX's chain file format now describes. The app reads them, keeps them with the chain when it saves, and shows the author and licence under the chain's name in the editor. Before, a chain file with any of these fields was refused. A chain file in a newer format is refused with a message to update the app.
+- DaisyFX's standard chains are no longer in its `chains` folder: they are in DaisyChains, shared under CC BY 4.0.
+
 ## v1.3.0
 
 For DaisyFX v1.1.0 (protocol version 18), and works as before with v1.0.0 (protocol version 17).
