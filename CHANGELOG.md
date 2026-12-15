@@ -2,6 +2,15 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.5.0
+
+Works with the same firmware as v1.4.0: nothing sent to the pedal has changed.
+
+- Add chain from library has a choice of library. Refresh from DaisyChains fetches the latest chains from [DaisyChains](https://perspective-amplification.github.io/DaisyChains/) for the rest of the visit; the copy kept with the app is still used offline. Add library adds anyone's chain library by its address, remembered on this device, and Remove library takes it off the list.
+- Add chain from address, beside Add chain from file, fetches a single chain file from a site and adds it as a file from disk is added.
+- What the app fetches, and when: only when you pick a library, press Refresh or add a chain from its address, never on page load. Only JSON is fetched, over https (or http on localhost and 127.0.0.1, to try a library before publishing it), without cookies or credentials, never from a site a redirect leads to, and with size limits. A library's chain is used only if it matches the library's index. The site you fetch from sees your IP address, as any site you visit does.
+- A library or chain file must be published on a site, such as GitHub Pages: raw file links are refused, as they are not served as JSON. DaisyChains' [library format](https://github.com/perspective-amplification/DaisyChains/blob/main/docs/design/library-format.md) says what a site needs.
+
 ## v1.4.0
 
 Works with the same firmware as v1.3.0: nothing sent to the pedal has changed.
