@@ -13,8 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHAIN_FORMATS, CONFIGURATION_FORMAT, SOUND_LIST_FORMAT } from '../src/link/protocol.js';
 import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js';
-import { compileConfiguration } from '../src/model/chain-json.js';
-import { draftBytes, openFile } from '../src/model/config-draft.js';
+import { CHAIN_FILE_FORMAT, compileChain, compileConfiguration } from '../src/model/chain-json.js';
+import { addChainFile, chainFile, draftBytes, newDraft, openFile } from '../src/model/config-draft.js';
 import { BACKUP_VERSION, parseBackup } from '../src/model/sound-backup.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -26,6 +26,7 @@ test('the formats this app writes are those of the test files', () => {
   assert.equal(BACKUP_VERSION, 1);
   assert.equal(CONFIGURATION_FORMAT, 1);
   assert.equal(SOUND_LIST_FORMAT, 1);
+  assert.equal(CHAIN_FILE_FORMAT, 1);
   assert.deepEqual([...CHAIN_FORMATS], [1, 2]);
 });
 
@@ -57,4 +58,19 @@ test('a configuration in the JSON form is read, and gives the same record', () =
   const compiled = compileConfiguration(JSON.parse(new TextDecoder().decode(bytes)));
   assert.deepEqual(compiled.problems, []);
   assert.deepEqual(encodeConfiguration(/** @type {any} */ (compiled.configuration)), read('configuration-format-1.bin'));
+});
+
+test('a chain file of format 1, with credits, is read, adds to a configuration and keeps them', () => {
+  const bytes = read('chain-format-1.json');
+  const json = JSON.parse(new TextDecoder().decode(bytes));
+  const compiled = compileChain(json);
+  assert.deepEqual(compiled.problems, []);
+  const cfg = decodeConfiguration(read('configuration-format-1.bin'));
+  const demo = cfg.chains.find((e) => e.kind === 'chain' && e.key === 'demo_chain');
+  assert.deepEqual(encodeConfiguration({ name: 'x', chains: [{ kind: 'chain', key: 'demo_chain', chain: /** @type {any} */ (compiled.record) }], sounds: [] }),
+    encodeConfiguration({ name: 'x', chains: [/** @type {any} */ (demo)], sounds: [] }), 'the same chain record as the configuration’s');
+  const added = addChainFile(newDraft(), bytes);
+  assert.deepEqual(added.problems, []);
+  const saved = chainFile(/** @type {any} */ (added.draft), 0).json;
+  for (const f of ['author', 'licence', 'format', 'requires']) assert.equal(saved[f], json[f], f);
 });

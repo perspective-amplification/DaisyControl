@@ -203,7 +203,7 @@ export function draftBytes(d) {
 }
 
 /** A chain's fields, and its controls' and mappings', in the order the app writes them from a record (chainToJson); others after. */
-const CHAIN_FIELDS = ['key', 'name', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls'];
+const CHAIN_FIELDS = ['key', 'name', 'author', 'licence', 'format', 'requires', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls'];
 const CONTROL_FIELDS = ['id', 'name', 'kind', 'min', 'max', 'default', 'options', 'wrap', 'knob', 'step', 'reversed', 'macro', 'primary',
   'row', 'scale', 'tempoName', 'modeToggle', 'tempoLink', 'map'];
 const MAPPING_FIELDS = ['to', 'id', 'kind', 'scale', 'offset', 'when'];

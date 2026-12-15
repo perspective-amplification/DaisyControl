@@ -71,6 +71,18 @@ test('a chain saved on its own goes into another configuration as it was', () =>
   assert.match(chainFile(d, 0).problems[0], /Only a chain written as JSON/);
 });
 
+test('a chain’s credits stay with it: added, edited, renamed and saved', () => {
+  const pair = { ...sample().chains[1].chain, author: 'Zoë Example', licence: 'CC-BY-4.0', format: 1, requires: '1.1.0' };
+  const r = addChainFile(newDraft(), utf8(JSON.stringify(pair)));
+  assert.deepEqual(r.problems, []);
+  const renamed = renameEntry(/** @type {any} */ (r.draft), 0, { name: 'Pair Two' });
+  const saved = chainFile(renamed, 0).json;
+  assert.deepEqual(Object.keys(saved).slice(0, 6), ['key', 'name', 'author', 'licence', 'format', 'requires'], 'after the name, in one order');
+  assert.equal(saved.author, 'Zoë Example');
+  const whole = draftJson(renamed).json;
+  assert.equal(whole.chains[0].chain.licence, 'CC-BY-4.0', 'and in a configuration file');
+});
+
 test('a chain from a file whose key is taken gets a free one', () => {
   const pair = sample().chains[1].chain;
   const r = addChainFile(open(), utf8(JSON.stringify(pair)));

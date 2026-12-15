@@ -117,6 +117,13 @@ test('every problem chainc.py finds is reported, in plain words', () => {
     [(c) => { c.tempo = 9; }, /the tempo control must be a value control of this chain/],
     [(c) => { c.envelope = 'nowhere'; }, /envelope: no node named “nowhere”/],
     [(c) => { c.controls[0].map[0].id = 300; }, /id must be 0-255/],
+    [(c) => { c.format = 2; }, /chain file format 2, newer than this app reads \(1\): update DaisyControl/],
+    [(c) => { c.format = true; }, /format must be a whole number from 1/],
+    [(c) => { c.author = ''; }, /author must be text of 1 to 100 characters/],
+    [(c) => { c.author = 'a\u0007b'; }, /author has control characters/],
+    [(c) => { c.licence = 'CC BY'; }, /licence must be an SPDX licence identifier/],
+    [(c) => { c.requires = 'v1.1.0'; }, /requires must be a DaisyFX version such as 1.1.0, without a v/],
+    [(c) => { c.requires = '1.1'; }, /requires must be a DaisyFX version/],
   ];
   for (const [change, pattern] of cases) {
     const c = small();
@@ -125,6 +132,13 @@ test('every problem chainc.py finds is reported, in plain words', () => {
     assert.equal(r.record, null, String(pattern));
     assert.ok(texts(r).some((t) => pattern.test(t)), `${pattern}: ${texts(r).join(' | ')}`);
   }
+});
+
+test('a chain’s credits and versions are checked, and never reach the record', () => {
+  const plain = compileChain(small());
+  const credited = compileChain({ ...small(), format: 1, author: 'Zoë Example', licence: 'CC-BY-4.0', requires: '1.1.0' });
+  assert.deepEqual(texts(credited), []);
+  assert.equal(hex(encodeChainRecord(credited.record)), hex(encodeChainRecord(plain.record)));
 });
 
 test('several problems are reported at once, each pointing at its control', () => {

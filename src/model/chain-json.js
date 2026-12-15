@@ -46,6 +46,15 @@ export const ChainJsonLimits = Object.freeze({
   nodes: 32, depth: 6, controls: 32, fixed: 128, mappings: 64, starts: 64, options: 16, optionLength: 15,
 });
 
+/**
+ * The newest chain file format this app reads, and the limits on a chain's
+ * credits (DaisyFX docs/design/chain-json.md, Credits and versions). None of
+ * format, author, licence and requires reaches the record.
+ */
+export const CHAIN_FILE_FORMAT = 1;
+const MAX_AUTHOR_LENGTH = 100;
+const MAX_LICENCE_LENGTH = 64;
+
 const NONE = 255;
 const ROW_AUTO = 254;
 const ROW_HIDDEN = 255;
@@ -131,6 +140,34 @@ class Checker {
 // ---------------------------------------------------------------- JSON to record
 
 /**
+ * Checks a chain's format, author, licence and requires as chainc.py's
+ * check_credits() does.
+ * @param {Checker} ck @param {Record<string, any>} json
+ */
+function checkCredits(ck, json) {
+  const format = 'format' in json ? json.format : 1;
+  if (!Number.isInteger(format) || format < 1) ck.fail('format must be a whole number from 1');
+  else if (format > CHAIN_FILE_FORMAT) {
+    ck.fail(`the file is in chain file format ${format}, newer than this app reads (${CHAIN_FILE_FORMAT}): update DaisyControl`);
+  }
+  if ('author' in json) {
+    const a = json.author;
+    if (typeof a !== 'string' || a.length < 1 || a.length > MAX_AUTHOR_LENGTH) ck.fail(`author must be text of 1 to ${MAX_AUTHOR_LENGTH} characters`);
+    else if (/[\u0000-\u001f\u007f-\u009f]/.test(a)) ck.fail('author has control characters');
+  }
+  if ('licence' in json) {
+    const l = json.licence;
+    if (typeof l !== 'string' || !new RegExp(`^[A-Za-z0-9.+-]{1,${MAX_LICENCE_LENGTH}}$`).test(l)) {
+      ck.fail('licence must be an SPDX licence identifier, such as CC-BY-4.0');
+    }
+  }
+  if ('requires' in json) {
+    const r = json.requires;
+    if (typeof r !== 'string' || !/^\d+\.\d+\.\d+$/.test(r)) ck.fail('requires must be a DaisyFX version such as 1.1.0, without a v');
+  }
+}
+
+/**
  * @typedef {object} CompiledChain
  * @property {ChainRecord | null} record Null when there are problems
  * @property {Map<string, number>} names Node name to node number, "root" for 0
@@ -152,7 +189,9 @@ export function compileChain(json) {
     ck.fail('a chain is a JSON object');
     return { record: null, names, problems: ck.problems };
   }
-  ck.fields(json, ['key', 'name', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls'], 'chain');
+  ck.fields(json, ['key', 'name', 'schema', 'envelope', 'pulse', 'tempo', 'tree', 'fixed', 'start', 'controls',
+    'format', 'author', 'licence', 'requires'], 'chain');
+  checkCredits(ck, json);
   const key = ck.text(json.key, MAX_KEY_LENGTH, 'key', { key: true });
   const name = ck.text(json.name, MAX_NAME_LENGTH, 'name');
   const schema = 'schema' in json ? json.schema : 1;

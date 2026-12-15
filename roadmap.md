@@ -476,7 +476,9 @@ Decided by the owner 2026-12-15 (all four questions the proposal left open):
   - an index `format` newer than the app knows means "update the app";
   - limits proposed (chosen, not measured): an index up to 256 KB and 500 chains, a chain file up to 64 KB; the base set's five chains are about 18 KB together.
 
-Order proposed: (1) this proposal; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in base set, copied into the app, with no fetching; (5) fetching: Refresh from DaisyChains, other libraries and Add chain from address, with AGENTS.md's rule widened in the same step. Each step gets a plan before code.
+Order proposed: (1) this proposal; (1a) the chain file fields `format`, `author`, `licence` and `requires`, which DaisyFX's `chainc.py` and this app refused as unknown fields; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in base set, copied into the app, with no fetching; (5) fetching: Refresh from DaisyChains, other libraries and Add chain from address, with AGENTS.md's rule widened in the same step. Each step gets a plan before code.
+
+Step 1a, done 2026-12-15, not yet released: DaisyFX `docs/design/chain-json.md` ("Credits and versions") and `chainc.py` (which also checks chain files from anywhere with `--chain`) first, then this app: `compileChain()` accepts and checks the four fields as `chainc.py` does, a chain keeps them through Add chain from file, edits, renaming, Save as JSON and a configuration file (never in the record, so a chain read back from the pedal has none), and `test/fixtures/chain-format-1.json` is the first chain file fixture. DaisyControl up to v1.3.0 refuses a chain with these fields, so DaisyChains' files need the next release (v1.4.0).
 
 ## Protocol document issues
 
