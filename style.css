@@ -574,6 +574,17 @@ dialog.library[open] {
   max-height: calc(100vh - 2 * var(--pa-4));
 }
 
+.library-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-2);
+}
+
+.library-pick select {
+  max-width: 100%;
+}
+
 ul.library-chains {
   list-style: none;
   padding: 0;

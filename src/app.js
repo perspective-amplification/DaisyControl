@@ -170,6 +170,7 @@ function main() {
     addChainFile: /** @type {HTMLButtonElement} */ (el('editor-add-chain-file')),
     chainFile: /** @type {HTMLInputElement} */ (el('editor-chain-file')),
     addLibraryChain: /** @type {HTMLButtonElement} */ (el('editor-add-library-chain')),
+    addAddressChain: /** @type {HTMLButtonElement} */ (el('editor-add-address-chain')),
     undo: /** @type {HTMLButtonElement} */ (el('editor-undo')),
     redo: /** @type {HTMLButtonElement} */ (el('editor-redo')),
     saveJson: /** @type {HTMLButtonElement} */ (el('editor-save-json')),
@@ -185,7 +186,7 @@ function main() {
     openNew: /** @type {HTMLButtonElement} */ (el('editor-open-new')),
     openFile: /** @type {HTMLButtonElement} */ (el('editor-open-file')),
     file: /** @type {HTMLInputElement} */ (el('editor-file')),
-  }, { store: configurationStore, session, conn, catalogue });
+  }, { store: configurationStore, session, conn, catalogue, storage: safeStorage() });
 
   const updater = new Updater(conn, {
     dfu: webUsbDfu,

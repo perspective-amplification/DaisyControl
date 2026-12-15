@@ -13,7 +13,8 @@ import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
 import { askConfirm } from './dialog.js';
 import { chooseLibraryChain } from './library-dialog.js';
-import { BUILT_IN_LIBRARY, chainFileProblem, offerChain, readIndex } from '../model/chain-library.js';
+import { BUILT_IN_LIBRARY, offerChain } from '../model/chain-library.js';
+import { LibraryFetchError, LibraryShelf, chainAddress, fetchChainFile } from '../model/library-fetch.js';
 import { ChainEditor } from './chain-editor.js';
 import { button, make } from './dom.js';
 
@@ -38,6 +39,7 @@ import { button, make } from './dom.js';
  * @property {HTMLButtonElement} addChain
  * @property {HTMLButtonElement} addChainFile
  * @property {HTMLButtonElement} addLibraryChain
+ * @property {HTMLButtonElement} addAddressChain
  * @property {HTMLInputElement} chainFile
  * @property {HTMLButtonElement} undo
  * @property {HTMLButtonElement} redo
@@ -91,7 +93,7 @@ function saveBlob(blob, name) {
 export class ConfigEditor {
   /**
    * @param {ConfigEditorElements} els
-   * @param {{ store: ConfigurationStore, session: PedalSession, conn: Connection, catalogue: TypeCatalogue }} deps
+   * @param {{ store: ConfigurationStore, session: PedalSession, conn: Connection, catalogue: TypeCatalogue, storage?: Storage | null }} deps
    */
   constructor(els, deps) {
     this.els = els;
@@ -115,6 +117,17 @@ export class ConfigEditor {
     /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
     this.asked = new Set();
     this.chainEditor = new ChainEditor(els.chainView, this);
+    /** Fetches from other sites, only when the user acts (AGENTS.md). @type {import('../model/library-fetch.js').FetchFn} */
+    this.fetch = (input, init) => fetch(input, init);
+    this.shelf = new LibraryShelf({
+      fetch: this.fetch,
+      storage: deps.storage ?? null,
+      readBuiltIn: async (path) => {
+        const res = await fetch(`${BUILT_IN_LIBRARY}${path}`);
+        if (!res.ok) throw new LibraryFetchError(`The chain library kept with the app cannot be read (HTTP ${res.status}).`);
+        return new Uint8Array(await res.arrayBuffer());
+      },
+    });
 
     els.openRunning.addEventListener('click', () => void this.openRunning());
     els.openNew.addEventListener('click', () => void this.open(newDraft(), 'A new configuration.'));
@@ -132,6 +145,7 @@ export class ConfigEditor {
     els.addChainFile.addEventListener('click', () => els.chainFile.click());
     els.chainFile.addEventListener('change', () => void this.addChosenChain());
     els.addLibraryChain.addEventListener('click', () => void this.addFromLibrary());
+    els.addAddressChain.addEventListener('click', () => void this.addFromAddress());
     els.section.addEventListener('keydown', (e) => this.onKey(e));
     this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
     // The Configuration section is hidden while the editor is open, so the
@@ -322,42 +336,57 @@ export class ConfigEditor {
   }
 
   /**
-   * Add chain from library: the base set the app carries (library/), each
-   * chain offered if the connected pedal has its effect types and firmware.
+   * Add chain from library: the libraries on the shelf (the base set kept
+   * with the app, and those the user has added), each chain offered if the
+   * connected pedal has its effect types and firmware. A library is fetched
+   * only when the user picks it or presses Refresh in the dialog.
    */
   async addFromLibrary() {
     if (!this.history) return;
-    /** @type {ReturnType<typeof readIndex>} */
-    let index;
-    try {
-      const res = await fetch(`${BUILT_IN_LIBRARY}index.json`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      index = readIndex(new Uint8Array(await res.arrayBuffer()));
-    } catch (err) {
-      this.say(`The chain library could not be read: ${/** @type {Error} */ (err).message}.`);
-      return;
-    }
-    const { library, problems } = index;
-    if (!library) { this.say(`The chain library could not be read. ${problems.join(' ')}`); return; }
-    const connected = this.conn.isConnected && this.conn.info;
-    const pedal = connected
-      ? { types: this.store.types ? this.store.types.map((t) => t.key) : null, firmwareVersion: this.conn.info?.firmwareVersion ?? null }
-      : null;
-    const offers = new Map(library.chains.map((c) => [c.key, offerChain(c, pedal)]));
-    const chosen = await chooseLibraryChain({ library, offers, problems });
+    const pedal = this.pedalForLibrary();
+    const chosen = await chooseLibraryChain({ shelf: this.shelf, offer: (c) => offerChain(c, pedal) });
     if (!chosen || !this.history) return;
     let bytes;
     try {
-      const res = await fetch(`${BUILT_IN_LIBRARY}${chosen.file}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      bytes = new Uint8Array(await res.arrayBuffer());
+      bytes = await this.shelf.chainBytes(chosen.id, chosen.chain);
     } catch (err) {
-      this.say(`${chosen.name} could not be read from the library: ${/** @type {Error} */ (err).message}.`);
+      this.say(err instanceof LibraryFetchError ? err.message : `${chosen.chain.name} could not be read: ${/** @type {Error} */ (err).message}.`);
       return;
     }
-    const problem = await chainFileProblem(chosen, bytes);
-    if (problem) { this.say(`${chosen.name} is not added: ${problem}`); return; }
-    await this.addChainBytes(bytes, `the library (${library.name})`);
+    await this.addChainBytes(bytes, `the library ${chosen.library.name}`);
+  }
+
+  /** What offerChain() checks a chain against: the connected pedal, or null. */
+  pedalForLibrary() {
+    if (!this.conn.isConnected || !this.conn.info) return null;
+    return { types: this.store.types ? this.store.types.map((t) => t.key) : null, firmwareVersion: this.conn.info.firmwareVersion ?? null };
+  }
+
+  /** Add chain from address: a single chain file on a site, fetched once the user confirms. */
+  async addFromAddress() {
+    if (!this.history) return;
+    const r = await askConfirm({
+      title: 'Add chain from address',
+      lines: [
+        'The address of a chain’s .json file, published on a site such as GitHub Pages.',
+        'It is fetched once, now; the site sees your IP address, as any site you visit does. Nothing else is sent.',
+      ],
+      input: { label: 'Address', value: '', problem: (t) => chainAddress(t).problem },
+      confirmLabel: 'Fetch and add',
+    });
+    if (!r || !this.history) return;
+    const { url } = chainAddress(r.value);
+    if (!url) return;
+    this.say(`Fetching the chain from ${url.host}…`);
+    let bytes;
+    try {
+      bytes = await fetchChainFile(this.fetch, url);
+    } catch (err) {
+      this.say(err instanceof LibraryFetchError ? err.message : `The chain could not be fetched: ${/** @type {Error} */ (err).message}.`);
+      return;
+    }
+    if (!this.history) return;
+    await this.addChainBytes(bytes, url.host);
   }
 
   /** Saves one chain to a file of its own. @param {number} index */

@@ -200,7 +200,7 @@
             <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
             <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
             <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
-            <li>A chain’s own Save as JSON writes that chain alone to a file, which Add chain from file puts into any configuration. Add chain from library offers Fly, Mysterious and DaisyFX’s other standard chains, each credited to its author.</li>
+            <li>A chain’s own Save as JSON writes that chain alone to a file, which Add chain from file puts into any configuration. Add chain from library offers Fly, Mysterious and DaisyFX’s other standard chains, each credited to its author, and any library you add by its address. Nothing is fetched from another site until you pick a library, press Refresh or add a chain from its address.</li>
           </ul>
         </details>
         <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
@@ -215,9 +215,10 @@
         <div class="buttons">
           <button type="button" id="editor-add-library-chain" aria-describedby="editor-add-chain-file-hint">Add chain from library…</button>
           <button type="button" id="editor-add-chain-file" aria-describedby="editor-add-chain-file-hint">Add chain from file…</button>
+          <button type="button" id="editor-add-address-chain" aria-describedby="editor-add-chain-file-hint">Add chain from address…</button>
           <input type="file" id="editor-chain-file" accept=".json,application/json" hidden aria-label="Chain file">
         </div>
-        <p id="editor-add-chain-file-hint" class="hint">The library holds DaisyFX’s standard chains, such as Fly and Mysterious, from <a href="https://perspective-amplification.github.io/DaisyChains/">DaisyChains</a>, and is kept with the app, so it works offline. A file can be a chain saved on its own with its Save as JSON button, or one from a chain library. Either goes in at the end, renamed if its key is taken.</p>
+        <p id="editor-add-chain-file-hint" class="hint">The library holds DaisyFX’s standard chains, such as Fly and Mysterious, from <a href="https://perspective-amplification.github.io/DaisyChains/">DaisyChains</a>, and is kept with the app, so it works offline; its Refresh fetches the latest, and other libraries can be added by their address. A file can be a chain saved on its own with its Save as JSON button, or one from a chain library; Add chain from address fetches a chain file from a site. Any of them goes in at the end, renamed if its key is taken.</p>
         <h3>Checks</h3>
         <ul id="editor-problems"></ul>
         <h3>Estimate</h3>
