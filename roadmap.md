@@ -421,16 +421,17 @@ Changes to the app after v1.0.0, each released with its own version (see AGENTS.
 
 Proposed by the owner 2026-12-15, not yet planned in detail or started. Chains are the user's choice, and people should be able to share them: Perspective Amplification provides a base set, and anyone can publish a library of their own. Replaces the idea of copying DaisyFX's standard chains into the app.
 
-- **The library, DaisyChains** (`perspective-amplification/DaisyChains`, created empty by the owner). It holds the base set, moved from DaisyFX's `chains/` (Fly, Mysterious, Parallel Delay, Sandman and Streets), each a chain file in DaisyFX's JSON form, as Save as JSON writes it. An `index.json` lists each chain: its key, name, description, file, author, licence, the effect types it uses, its format and the oldest DaisyFX it works with (`requires`). CI checks that every chain compiles and that the index matches the files, and GitHub Pages publishes the files so a browser can fetch them. The repository is also the template for anyone else's library: copy the layout, add chains, and the same check and publishing work.
+- **The library, DaisyChains** (`perspective-amplification/DaisyChains`, created empty by the owner). It holds the base set, moved from DaisyFX's `chains/` (Fly, Mysterious, Parallel Delay, Sandman and Streets), each a chain file in DaisyFX's JSON form, as Save as JSON writes it. A script builds its `index.json` from the chain files when the Pages workflow publishes, and CI checks that every chain compiles. The repository is also the template for anyone else's library: copy the layout, add chains, and the same check, index and publishing work, with no index written by hand.
 - **DaisyFX** takes its standard chains from DaisyChains instead of its own `chains/` folder; see DaisyFX's roadmap.
 - **In the app, a chain browser** in the configuration editor, beside Add chain from file:
-  - Perspective Amplification's library built in, kept in the offline cache so it works without a network;
+  - Perspective Amplification's base set built in: each app release copies it in (recorded in `docs/third-party.md` with its CC BY credits) and keeps it in the offline cache, so the browser works without a network and fetches nothing to show it;
   - other libraries added by their address, remembered on the device, with every chain showing which library it came from;
   - adding a chain does what Add chain from file does (at the end, a free key if its own is taken, focus on it, undo); a chain using an effect type the pedal lacks, or needing newer firmware, is shown but not added, with the reason;
+  - Add chain from address, beside Add chain from file, for a single chain file that is not in a library;
   - a chain made in the editor is saved with Save as JSON, as now, to go into a library of one's own.
 - **Untrusted data.** What a library serves is treated like a file or what the pedal sends: size and count limits, a full compile and check before anything is added, text only through `textContent`, and nothing sent to the pedal except through an upload the user confirms, which the pedal checks again.
 
-Decided by the owner 2026-12-15:
+Decided by the owner 2026-12-15 (all four questions the proposal left open):
 
 - **Licence.** DaisyChains is CC BY 4.0, so whoever wrote a chain keeps the credit wherever it goes. The Free Software Foundation lists CC BY 4.0 as compatible with GPLv3, so DaisyFX's `default.json` can carry the base set, with the credits in its release notice (our reading, not legal advice). Not NonCommercial (not GPL-compatible, and it would stop chains shipping on a pedal that is sold) and not ShareAlike (it would bind every configuration built from a chain). Each chain file gains `author` and `licence` (an SPDX id such as `CC-BY-4.0`); other libraries choose their own licence, and the browser shows each chain's. Contributions to DaisyChains come in under its licence.
 - **The firmware a chain needs.** What a chain depends on is its effect types and parameter ids, not the protocol version, as a release can add an effect without a protocol change. So:
@@ -440,12 +441,42 @@ Decided by the owner 2026-12-15:
   - Ideally DaisyChains' CI works out `requires` by checking the chain against each release's effects; whether releases publish an effect list it can use is not yet checked. Failing that, CI checks the chain against the current effects and the author states `requires`.
   - Processor cost is not stated: it depends on the platform and on the other chains, and the pedal checks it when a configuration is uploaded.
 
-Open, for the owner to decide:
+- **Fetching at runtime.** AGENTS.md's rule is widened, in the step that first fetches a library and not before, to: at runtime the app fetches only (1) DaisyFX's firmware release index and binaries, and (2) chain library indexes and chain files, as JSON data over https, from Perspective Amplification's DaisyChains site and from addresses the user has added; never code, styles, fonts or images from anywhere else; and only when the user acts, never on page load or timer. In practice:
+  - the built-in base set needs no fetch; newer chains from DaisyChains and the user's own libraries are fetched only when the user opens the browser or presses Refresh, so a user who adds no library reaches no other site;
+  - adding a library shows its address and asks for confirmation, as its host sees the user's IP address;
+  - fetches send no cookies or credentials (`credentials: 'omit'`), refuse a redirect to another site and anything not served as JSON, and have size limits, then go through the same checks as Add chain from file;
+  - GitHub Pages sends the headers a browser needs to allow fetches from another site, as far as is known; not yet checked from the app.
+- **The index.** Required, and generated, not written by hand: a browser cannot list a folder, so a library without an index cannot be browsed (a single chain is added by its address instead). A library's address is its `index.json`, or the folder that holds it. Proposed form, to be settled when DaisyChains is set up:
 
-- The rule on fetching at runtime. AGENTS.md allows only DaisyFX's firmware index and binaries; libraries need it widened. Proposed: JSON data only, never code, from Perspective Amplification's library and from libraries the user adds.
-- The index format, and whether the app also reads a library that has no index (a folder of chain files).
+  ```json
+  {
+    "format": 1,
+    "name": "Perspective Amplification chains",
+    "description": "The base set.",
+    "chains": [
+      {
+        "file": "chains/fly.json",
+        "key": "fly",
+        "name": "Fly",
+        "note": "…",
+        "author": "Perspective Amplification",
+        "licence": "CC-BY-4.0",
+        "effects": ["autowah_v2", "delay"],
+        "format": 1,
+        "requires": "1.1.0",
+        "sha256": "…"
+      }
+    ]
+  }
+  ```
 
-Order proposed: (1) this proposal; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in library; (5) other libraries. Each step gets a plan before code.
+  - `file` is relative to the index and must stay on the same site, so an index cannot point the app at other addresses;
+  - an entry holds everything the browser lists and filters on, and a chain file is fetched only when the user picks it;
+  - the chain file must match its `sha256` before it is used, which catches an index out of step with its files and lets the app cache by hash;
+  - an index `format` newer than the app knows means "update the app";
+  - limits proposed (chosen, not measured): an index up to 256 KB and 500 chains, a chain file up to 64 KB; the base set's five chains are about 18 KB together.
+
+Order proposed: (1) this proposal; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in base set, copied into the app, with no fetching; (5) fetching: Refresh from DaisyChains, other libraries and Add chain from address, with AGENTS.md's rule widened in the same step. Each step gets a plan before code.
 
 ## Protocol document issues
 
