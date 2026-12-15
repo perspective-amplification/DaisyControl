@@ -498,9 +498,18 @@ For this app, after DaisyFX has written version 19 into its protocol document:
 - **Protocol version 19 only** (no backwards compatibility while the only pedals are the owner's; see "Decisions so far"): `APP_PROTOCOL_VERSION` 19, and the code for versions 17 and 18 goes (`FEATURE_VERSIONS`, the fake pedal's older versions and their tests), as that decision says.
 - **The chain model**: node kind 3 in the chain record codec, `split` in the JSON form and `compileChain()`, with the document's checks (exactly two children, no split inside a split's children); the fake pedal builds and describes split chains.
 - **The chain editor**: a split block in the tree, its two children labelled Left and Right; adding one (with two empty series blocks, say), changing a series block into a split and back where it has two children, and the same keyboard and drag operations as the other blocks. Text says that inside a split each side runs mono, and that with one output plugged in both sides are mixed.
-- **Checks and estimate**: if DaisyFX refuses a split on the amp build, the configuration checks say so before an upload. The estimate keeps using each type's stereo cost, which should overstate a split slightly; the pedal's measurement decides.
+- **Checks and estimate**: on the amp build DaisyFX is proposed to sum a split to mono (both sides run on the mono input and are averaged; its question 1), so a split chain plays on both builds and the estimate counts both sides there too. The estimate keeps using each type's stereo cost, which should overstate a split slightly; the pedal's measurement decides.
 - **Chain files and libraries**: chain file format 2 read and written as DaisyFX's `chain-json.md` settles it; a library chain with a split `requires` the DaisyFX release with version 19, so `offerChain()` already says when a pedal's firmware is too old.
 - **Tests**: codec round trips with a split, compile checks, the editor's model operations, and a fixture of chain file format 2 (replacing format 1's only if format 1 is retired).
+
+## Proposal: cab impulse responses
+
+Asked by the owner 2026-12-15, parked until DaisyFX's measurement check step 7 and split blocks are done; not planned in detail or started. The amp build's cab simulator is a set of filters; the pedal has no SD card, so a recorded cab impulse response (IR) would be uploaded from this app. The firmware's part, the storage, the processor cost (the deciding question) and the questions to settle are in [DaisyFX's roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md#proposal-cab-impulse-responses-over-the-control-link). For this app, once DaisyFX has written the message into its protocol document:
+
+- **Reading an IR**: a `.wav` file chosen by the user, read in the browser (no fetching), checked (length, channels, sample rate) and converted to the pedal's format, saying what it changed (for example a stereo file taken as its left channel, or a long one cut).
+- **Uploading**: paged as `PUT_CONFIGURATION` is, only from an explicit action, with a confirmation that says what will change on the pedal; shown only on the amp build. The fake pedal keeps it in step with the document.
+- **Choosing**: as DaisyFX settles it, a setting or per sound.
+- **Tests**: the WAV reader and conversion, with small fixtures, and the upload's paging.
 
 ## Protocol document issues
 
@@ -533,4 +542,4 @@ Next, nearly all on the owner's pedals (do not connect to a pedal unless the own
 3. The tablet trial (hardware-check section 11, with a second pedal on a Daisy Seed 3 that the owner is building): Web Serial and a firmware update from the tablet; then 9b (WebUSB) only if Web Serial does not work there, and 9e (finishing).
 4. Split blocks (dual mono), after 1 and 2: planned with the owner, the protocol document and firmware first ("Proposal: split blocks (dual mono)" here and in DaisyFX's roadmap).
 
-Parked: the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.
+Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.
