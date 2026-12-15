@@ -445,7 +445,7 @@ Decided by the owner 2026-12-15 (all four questions the proposal left open):
   - the built-in base set needs no fetch; newer chains from DaisyChains and the user's own libraries are fetched only when the user opens the browser or presses Refresh, so a user who adds no library reaches no other site;
   - adding a library shows its address and asks for confirmation, as its host sees the user's IP address;
   - fetches send no cookies or credentials (`credentials: 'omit'`), refuse a redirect to another site and anything not served as JSON, and have size limits, then go through the same checks as Add chain from file;
-  - GitHub Pages sends the headers a browser needs to allow fetches from another site, as far as is known; not yet checked from the app.
+  - GitHub Pages sends the headers a browser needs to allow fetches from another site: DaisyChains' `index.json` comes with `Access-Control-Allow-Origin: *` and `Content-Type: application/json` (checked with curl 2026-12-15); not yet checked from the app.
 - **The index.** Required, and generated, not written by hand: a browser cannot list a folder, so a library without an index cannot be browsed (a single chain is added by its address instead). A library's address is its `index.json`, or the folder that holds it. Proposed form, to be settled when DaisyChains is set up:
 
   ```json
@@ -479,6 +479,8 @@ Decided by the owner 2026-12-15 (all four questions the proposal left open):
 Order proposed: (1) this proposal; (1a) the chain file fields `format`, `author`, `licence` and `requires`, which DaisyFX's `chainc.py` and this app refused as unknown fields; (2) DaisyChains with the base set, its index, check and Pages; (3) DaisyFX checks its copies against DaisyChains; (4) the app's browser for the built-in base set, copied into the app, with no fetching; (5) fetching: Refresh from DaisyChains, other libraries and Add chain from address, with AGENTS.md's rule widened in the same step. Each step gets a plan before code.
 
 Step 1a, done 2026-12-15, not yet released: DaisyFX `docs/design/chain-json.md` ("Credits and versions") and `chainc.py` (which also checks chain files from anywhere with `--chain`) first, then this app: `compileChain()` accepts and checks the four fields as `chainc.py` does, a chain keeps them through Add chain from file, edits, renaming, Save as JSON and a configuration file (never in the record, so a chain read back from the pedal has none), and `test/fixtures/chain-format-1.json` is the first chain file fixture. DaisyControl up to v1.3.0 refuses a chain with these fields, so DaisyChains' files need the next release (v1.4.0).
+
+Step 2, done 2026-12-15: DaisyChains 3f8ef9e holds the base set with credits (`requires` 1.0.0: the files are unchanged since DaisyFX v1.0.0, whose built-in configuration had all five), `tools/make_index.py`, its tests, the check and Pages workflow, and the library format (`docs/design/library-format.md`), the contract this app will read. Published at https://perspective-amplification.github.io/DaisyChains/ by run 49545668764; each published chain file matches its `sha256` and the repository's bytes, and this app (ce96774) compiles each.
 
 ## Protocol document issues
 
