@@ -221,7 +221,7 @@ textarea {
 
 /* Chrome on Android draws a drop-down's list itself, and on the owner's
    tablet (2026-12-19) it came out empty in the light theme: give the
-   options the theme's colours explicitly. Not yet confirmed on the tablet. */
+   options the theme's colours explicitly. Confirmed on the tablet with v1.7.1. */
 option {
   background-color: var(--pa-card);
   color: var(--pa-text);
@@ -1188,7 +1188,7 @@ body.editing #configuration-section {
   }
 
   /* A wider target: on the tablet (2026-12-19) drop-downs were hard to open
-     by touch. Not yet confirmed on the tablet. */
+     by touch. Confirmed on the tablet with v1.7.1. */
   select {
     min-width: 8rem;
   }
