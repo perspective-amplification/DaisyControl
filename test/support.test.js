@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily } from '../src/ui/support.js';
+import { LINK_KEY, browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily, storedLinkChoice } from '../src/ui/support.js';
 
 /**
  * A minimal stand-in for the browser window.
@@ -68,4 +68,33 @@ test('Connect uses Web Serial on a computer and WebUSB on Android', () => {
   assert.match(linkText('usb'), /^WebUSB/);
   assert.match(linkText('serial'), /^Web Serial/);
   assert.match(linkText(null), /cannot connect/);
+});
+
+test('an Android tablet asking for desktop sites (Linux, finger first) counts as Android', () => {
+  const desktopUa = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+  const w = (coarse, extra = {}) => ({ navigator: { userAgent: desktopUa, ...extra }, matchMedia: () => ({ matches: coarse }) });
+  assert.equal(osFamily(w(true)), 'android');
+  assert.equal(osFamily(w(true, { userAgentData: { platform: 'Linux' } })), 'android', 'with hints');
+  assert.equal(osFamily(w(false)), 'other', 'a Linux computer, mouse first');
+  assert.equal(osFamily({ navigator: { userAgent: desktopUa } }), 'other', 'no matchMedia');
+  const cros = 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+  assert.equal(osFamily({ navigator: { userAgent: cros }, matchMedia: () => ({ matches: true }) }), 'other', 'a ChromeOS tablet');
+  assert.equal(osFamily({ navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, matchMedia: () => ({ matches: true }) }), 'windows', 'a Windows tablet');
+});
+
+test('Connect with overrides the guess, where the browser has what it names', () => {
+  const all = { secure: true, hasSerial: true, hasUsb: true };
+  assert.equal(chooseLink({ ...all, os: 'windows', choice: 'usb' }), 'usb');
+  assert.equal(chooseLink({ ...all, os: 'android', choice: 'serial' }), 'serial');
+  assert.equal(chooseLink({ ...all, os: 'other', choice: 'auto' }), 'serial');
+  assert.equal(chooseLink({ ...all, hasUsb: false, os: 'other', choice: 'usb' }), 'serial', 'falls back to the guess');
+  assert.equal(chooseLink({ ...all, secure: false, os: 'other', choice: 'usb' }), null);
+  assert.match(linkText('usb', 'usb'), /^WebUSB, as chosen below/);
+  assert.match(linkText('serial', 'usb'), /^Web Serial\.$/);
+  const store = (v) => ({ getItem: (k) => (k === LINK_KEY ? v : null) });
+  assert.equal(storedLinkChoice(store('usb')), 'usb');
+  assert.equal(storedLinkChoice(store('serial')), 'serial');
+  assert.equal(storedLinkChoice(store('bluetooth')), 'auto');
+  assert.equal(storedLinkChoice(null), 'auto');
+  assert.equal(storedLinkChoice({ getItem: () => { throw new Error('refused'); } }), 'auto');
 });

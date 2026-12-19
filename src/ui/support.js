@@ -45,8 +45,13 @@ export function checkSupport(win) {
 /**
  * The operating system, from what the browser says (User-Agent Client Hints
  * where it has them, else the user-agent string); 'unknown' if it says
- * nothing. Used only to choose which help to show.
- * @param {{ navigator: { userAgent?: string, userAgentData?: { platform?: string } } }} win
+ * nothing. Chrome on an Android tablet asking for desktop sites calls itself
+ * Linux (found on the owner's tablet, 2026-12-19), so Linux, not ChromeOS,
+ * whose main pointer is a finger counts as Android: a Linux computer's main
+ * pointer is a mouse or touchpad, even with a touch screen. Used to choose
+ * which help to show and how Connect reaches the pedal; Browser support's
+ * Connect with can override the latter.
+ * @param {{ navigator: { userAgent?: string, userAgentData?: { platform?: string } }, matchMedia?: (query: string) => { matches: boolean } }} win
  * @returns {OsFamily}
  */
 export function osFamily(win) {
@@ -55,6 +60,9 @@ export function osFamily(win) {
   if (!text) return 'unknown';
   if (/windows/i.test(text)) return 'windows';
   if (/android/i.test(text)) return 'android';
+  const ua = win.navigator.userAgent ?? '';
+  const linux = /linux/i.test(text) && !/cros|chrome ?os/i.test(`${text} ${ua}`);
+  if (linux && win.matchMedia?.('(pointer: coarse)').matches) return 'android';
   return 'other';
 }
 
@@ -74,28 +82,48 @@ export function browserReport(win) {
 
 /** @typedef {'serial' | 'usb'} LinkKind */
 
+/** Where Browser support's Connect with choice is kept. */
+export const LINK_KEY = 'daisycontrol-link';
+
+/**
+ * The Connect with choice kept on this device: 'serial', 'usb', or 'auto'
+ * (also for anything else stored, or no storage).
+ * @param {Pick<Storage, 'getItem'> | null} storage
+ * @returns {'auto' | LinkKind}
+ */
+export function storedLinkChoice(storage) {
+  let v = null;
+  try { v = storage?.getItem(LINK_KEY) ?? null; } catch { /* refused */ }
+  return v === 'serial' || v === 'usb' ? v : 'auto';
+}
+
 /**
  * How Connect reaches the pedal: Web Serial on a computer, WebUSB on Android,
  * whose Chrome reports Web Serial but offers it no USB serial port (found on
  * the owner's tablet 2026-12-19; DaisyFX docs/protocol.md). On Windows WebUSB
  * cannot claim the serial interface, which Windows' own driver holds, so a
- * computer keeps to Web Serial. Null if neither can be used.
- * @param {{ secure: boolean, hasSerial: boolean, hasUsb: boolean, os: OsFamily }} env
+ * computer keeps to Web Serial. Null if neither can be used. `choice`, from
+ * Browser support's Connect with, overrides the guess where the browser has
+ * what it names.
+ * @param {{ secure: boolean, hasSerial: boolean, hasUsb: boolean, os: OsFamily, choice?: 'auto' | LinkKind }} env
  * @returns {LinkKind | null}
  */
-export function chooseLink({ secure, hasSerial, hasUsb, os }) {
+export function chooseLink({ secure, hasSerial, hasUsb, os, choice = 'auto' }) {
   if (!secure) return null;
+  if (choice === 'usb' && hasUsb) return 'usb';
+  if (choice === 'serial' && hasSerial) return 'serial';
   if (os === 'android') return hasUsb ? 'usb' : null;
   return hasSerial ? 'serial' : null;
 }
 
 /**
  * What Browser support says about the connection Connect uses.
- * @param {LinkKind | null} link
+ * @param {LinkKind | null} link @param {'auto' | LinkKind} [choice]
  */
-export function linkText(link) {
-  if (link === 'usb') return 'WebUSB (on Android, where Web Serial offers no USB port).';
-  if (link === 'serial') return 'Web Serial.';
+export function linkText(link, choice = 'auto') {
+  const chosen = choice !== 'auto' && choice === link ? ', as chosen below' : '';
+  if (link === 'usb') return chosen ? `WebUSB${chosen}.` : 'WebUSB (on Android, where Web Serial offers no USB port).';
+  if (link === 'serial') return `Web Serial${chosen}.`;
   return 'none: this browser cannot connect to a pedal.';
 }
 

@@ -13,7 +13,48 @@ import { TransportClosedError } from './transport.js';
 export const PEDAL_USB = Object.freeze({ vendorId: 0x0483, productId: 0x5740 });
 
 /** USB class codes: CDC communications, and CDC data. */
+const CLASS_CDC_COMM = 0x02;
 const CLASS_CDC_DATA = 0x0a;
+
+/**
+ * A step of opening the pedal over WebUSB that failed, with the browser's own
+ * error, so the page can say which step and why (found needed on the tablet,
+ * 2026-12-19, where the browser's NetworkError alone said too little).
+ */
+export class UsbStepError extends Error {
+  /** @param {string} step What was being done @param {unknown} cause The browser's error */
+  constructor(step, cause) {
+    const c = /** @type {{ name?: string, message?: string }} */ (cause ?? {});
+    const why = [c.message, c.name && c.name !== 'Error' ? `(${c.name})` : ''].filter(Boolean).join(' ');
+    super(`Could not ${step}${why ? `: ${why}` : '.'}`);
+    this.name = 'UsbStepError';
+    this.step = step;
+    this.cause = cause;
+  }
+}
+
+/**
+ * Runs one step of opening, turning its failure into a UsbStepError.
+ * @template T @param {string} step @param {() => Promise<T>} fn @returns {Promise<T>}
+ */
+async function usbStep(step, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    throw err instanceof UsbStepError ? err : new UsbStepError(step, err);
+  }
+}
+
+/**
+ * The CDC communications interface's number, or null.
+ * @param {UsbConfigurationLike | null | undefined} configuration
+ */
+export function findCdcComm(configuration) {
+  for (const iface of configuration?.interfaces ?? []) {
+    if ((iface.alternates ?? []).some((a) => a.interfaceClass === CLASS_CDC_COMM)) return iface.interfaceNumber;
+  }
+  return null;
+}
 
 /**
  * The parts of WebUSB's USBDevice this transport uses. Declared here because
@@ -138,6 +179,8 @@ export class WebUsbTransport {
     this.onClose = () => {};
     /** @type {ReturnType<typeof findCdcData>} */
     this.data = null;
+    /** The communications interface, if it had to be claimed too. @type {number | null} */
+    this.comm = null;
     /** @type {Promise<void> | null} */
     this.readLoopDone = null;
     this.closing = false;
@@ -153,25 +196,35 @@ export class WebUsbTransport {
   async open() {
     if (this.isOpen) return;
     const device = this.device;
-    if (!device.opened) await device.open();
-    if (!device.configuration) {
-      const first = device.configurations[0];
-      if (!first) throw new Error('The USB device has no configuration.');
-      await device.selectConfiguration(first.configurationValue);
-    }
-    const data = findCdcData(device.configuration);
-    if (!data) {
-      await device.close().catch(() => {});
-      throw new Error('The USB device has no serial data interface: it may not be a pedal, or it may be in update mode.');
-    }
+    if (!device.opened) await usbStep('open the pedal’s USB device', () => device.open());
     try {
-      await device.claimInterface(data.interfaceNumber);
-      if (data.alternateSetting !== 0) await device.selectAlternateInterface(data.interfaceNumber, data.alternateSetting);
+      if (!device.configuration) {
+        const first = device.configurations[0];
+        if (!first) throw new UsbStepError('use the USB device: it has no configuration', null);
+        await usbStep('select the USB device’s configuration', () => device.selectConfiguration(first.configurationValue));
+      }
+      const data = findCdcData(device.configuration);
+      if (!data) throw new UsbStepError('find a serial data interface: the device may not be a pedal, or may be in update mode', null);
+      try {
+        await device.claimInterface(data.interfaceNumber);
+      } catch (first) {
+        // Some systems let go of the serial data interface only once the
+        // communications interface is claimed too: try that, then again.
+        const comm = findCdcComm(device.configuration);
+        if (comm === null) throw new UsbStepError(`claim the pedal’s serial interface (interface ${data.interfaceNumber})`, first);
+        await usbStep(`claim the pedal’s serial interface (interface ${data.interfaceNumber}; claiming the communications interface ${comm} first also failed)`, () => device.claimInterface(comm));
+        this.comm = comm;
+        await usbStep(`claim the pedal’s serial interface (interface ${data.interfaceNumber}, after the communications interface ${comm})`, () => device.claimInterface(data.interfaceNumber));
+      }
+      if (data.alternateSetting !== 0) {
+        await usbStep('select the serial interface’s setting', () => device.selectAlternateInterface(data.interfaceNumber, data.alternateSetting));
+      }
+      this.data = data;
     } catch (err) {
-      await device.close().catch(() => {});
+      this.data = null;
+      await this.release();
       throw err;
     }
-    this.data = data;
     this.isOpen = true;
     this.closing = false;
     this.closed = false;
@@ -234,6 +287,10 @@ export class WebUsbTransport {
     try {
       if (this.data) await this.device.releaseInterface(this.data.interfaceNumber);
     } catch { /* already gone */ }
+    try {
+      if (this.comm !== null) await this.device.releaseInterface(this.comm);
+    } catch { /* already gone */ }
+    this.comm = null;
     try {
       await this.device.close();
     } catch { /* already gone */ }

@@ -125,8 +125,11 @@ export function explainError(err) {
   }
   if (err instanceof PedalError) return `The pedal refused: ${err.codeName}.`;
   const e = /** @type {{ name?: string, message?: string }} */ (err ?? {});
+  // WebUSB: which step failed, with the browser's own words (web-usb.js)
+  if (e.name === 'UsbStepError' && e.message) return e.message;
   if (e.name === 'NetworkError' || e.name === 'InvalidStateError') {
-    return 'Could not open the port. It may be in use by another program or browser tab.';
+    const said = e.message ? ` The browser said: ${e.message}` : '';
+    return `Could not open the port. It may be in use by another program or browser tab.${said}`;
   }
   return e.message ? `Could not connect: ${e.message}` : 'Could not connect.';
 }

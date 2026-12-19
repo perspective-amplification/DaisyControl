@@ -2,6 +2,14 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.7.1
+
+- Browser support, on the Log tab, has a Connect with choice: Automatic, Web Serial or WebUSB, kept on this device. Changing it reloads the page; it cannot be changed while connected to a pedal.
+- An Android tablet whose Chrome asks for desktop sites, and so calls itself Linux, is now recognised as Android, and Connect uses WebUSB on it.
+- When opening the pedal over WebUSB fails, the message says which step failed and gives the browser's own words, instead of the general "Could not open the port".
+- If the pedal's serial interface cannot be claimed on its own, the app claims the serial control interface first and tries again.
+- None of this has yet been tried with a pedal on a tablet. Works with the same firmware as v1.7.0.
+
 ## v1.7.0
 
 - On Android, Connect reaches the pedal over WebUSB: Chrome on Android says it has Web Serial but lists no USB device in it, so Connect found nothing. Choose port… reads Choose device… there, and lists only the pedal. On computers nothing changes: Connect uses Web Serial as before. Browser support, on the Log tab, says which the app uses. Not yet tried with a pedal on a tablet.

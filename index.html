@@ -353,6 +353,15 @@
         <p id="support-summary">Checking…</p>
         <ul id="support-list"></ul>
         <p>Connects to the pedal with: <span id="support-link">Checking…</span></p>
+        <p class="hint" id="link-choice-hint">Automatic uses WebUSB on Android and Web Serial elsewhere. If Connect lists no pedal, choose the other; the page reloads to use it. Kept on this device.</p>
+        <div class="buttons">
+          <label for="link-choice">Connect with</label>
+          <select id="link-choice" aria-describedby="link-choice-hint">
+            <option value="auto">Automatic</option>
+            <option value="serial">Web Serial</option>
+            <option value="usb">WebUSB</option>
+          </select>
+        </div>
         <p>This browser says it is: <span id="support-browser" class="browser-report">Checking…</span></p>
         <p>This app: <span id="support-app">DaisyControl</span>.</p>
       </section>

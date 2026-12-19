@@ -9,10 +9,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PEDAL_USB, WebUsbTransport, findCdcData, knownPedalDevices, requestPedalDevice } from '../src/transport/web-usb.js';
+import { PEDAL_USB, UsbStepError, WebUsbTransport, findCdcComm, findCdcData, knownPedalDevices, requestPedalDevice } from '../src/transport/web-usb.js';
 import { TransportClosedError } from '../src/transport/transport.js';
 import { createMemoryPair } from '../src/transport/memory.js';
-import { Connection } from '../src/model/connection.js';
+import { Connection, explainError } from '../src/model/connection.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
 import { settle } from './helpers.js';
 
@@ -144,7 +144,7 @@ test('open claims the data interface; bytes go both ways; close releases it', as
 test('a device with no serial data interface is refused and closed', async () => {
   const { device, log } = fakeDevice({ configuration: { configurationValue: 1, interfaces: [] } });
   const t = new WebUsbTransport(device);
-  await assert.rejects(t.open(), /no serial data interface/);
+  await assert.rejects(t.open(), /Could not find a serial data interface/);
   assert.equal(log.at(-1), 'close');
   assert.equal(t.isOpen, false);
 });
@@ -177,4 +177,46 @@ test('a whole connection to the fake pedal runs over WebUSB', async () => {
   await conn.disconnect();
   assert.equal(conn.state, 'disconnected');
   assert.deepEqual(device.claimed, []);
+});
+
+const browserError = (name, message) => Object.assign(new Error(message), { name });
+
+test('a failed step is named, with the browser’s own words, and shown as such', async () => {
+  const { device, log } = fakeDevice();
+  device.open = async () => { throw browserError('SecurityError', 'Access denied.'); };
+  const t = new WebUsbTransport(device);
+  const err = await t.open().catch((e) => e);
+  assert.ok(err instanceof UsbStepError);
+  assert.equal(err.message, 'Could not open the pedal’s USB device: Access denied. (SecurityError)');
+  assert.equal(explainError(err), err.message, 'not the general port wording');
+  assert.deepEqual(log, []);
+  // The general wording keeps the browser's message too
+  assert.match(explainError(browserError('NetworkError', 'Unable to claim interface.')), /in use by another program.*The browser said: Unable to claim interface\./);
+});
+
+test('if the data interface will not be claimed alone, the communications interface is claimed first', async () => {
+  assert.equal(findCdcComm(cdcConfiguration()), 0);
+  const { device, pedalEnd, log } = fakeDevice();
+  await pedalEnd.open();
+  const claim = device.claimInterface.bind(device);
+  device.claimInterface = async (n) => {
+    if (n === 1 && !device.claimed.includes(0)) { log.push('refuse 1'); throw browserError('NetworkError', 'Unable to claim interface.'); }
+    return claim(n);
+  };
+  const t = new WebUsbTransport(device);
+  await t.open();
+  assert.deepEqual(log, ['open', 'refuse 1', 'claim 0', 'claim 1']);
+  await t.close();
+  assert.ok(log.includes('release 1') && log.includes('release 0'));
+  assert.deepEqual(device.claimed, []);
+});
+
+test('if neither claim works, the error says so and everything is let go', async () => {
+  const { device, log } = fakeDevice();
+  device.claimInterface = async (n) => { log.push(`refuse ${n}`); throw browserError('NetworkError', 'Unable to claim interface.'); };
+  const t = new WebUsbTransport(device);
+  const err = await t.open().catch((e) => e);
+  assert.match(err.message, /^Could not claim the pedal’s serial interface \(interface 1; claiming the communications interface 0 first also failed\): Unable to claim interface\. \(NetworkError\)$/);
+  assert.deepEqual(log, ['open', 'refuse 1', 'refuse 0', 'close']);
+  assert.equal(t.isOpen, false);
 });

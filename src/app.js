@@ -25,7 +25,7 @@ import { webUsbDfu } from './firmware/dfu.js';
 import { createFakeDfu } from './fake/fake-dfu.js';
 import { startAppUpdate } from './ui/app-update.js';
 import { startTheme } from './ui/theme.js';
-import { browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily, showSupport } from './ui/support.js';
+import { LINK_KEY, browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily, showSupport, storedLinkChoice } from './ui/support.js';
 import { shortStatus, updateConnectPanel } from './ui/connect-panel.js';
 import { Tabs, unseenText } from './ui/tabs.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -59,9 +59,24 @@ function main() {
   const serial = webSerial();
   const usb = webUsb();
   // Web Serial on a computer, WebUSB on Android (support.js chooseLink)
-  const link = chooseLink({ secure: window.isSecureContext, hasSerial: serial !== null, hasUsb: usb !== null, os });
+  const linkChoice = storedLinkChoice(safeStorage());
+  const link = chooseLink({ secure: window.isSecureContext, hasSerial: serial !== null, hasUsb: usb !== null, os, choice: linkChoice });
   const serialAvailable = link !== null;
-  el('support-link').textContent = linkText(link);
+  el('support-link').textContent = linkText(link, linkChoice);
+  const linkSelect = /** @type {HTMLSelectElement} */ (el('link-choice'));
+  linkSelect.value = linkChoice;
+  linkSelect.addEventListener('change', () => {
+    // Connect's wiring is set up once, so the page reloads to use the choice;
+    // only when not connected, so a connection is never dropped by surprise.
+    const busy = conn.state !== 'disconnected' && conn.state !== 'lost' && conn.kind !== 'demo';
+    if (busy) {
+      linkSelect.value = linkChoice;
+      addLog({ source: 'app', level: LogLevel.WARN, time: null, dropped: 0, text: 'Disconnect from the pedal before changing Connect with.' });
+      return;
+    }
+    try { safeStorage()?.setItem(LINK_KEY, linkSelect.value); } catch { /* refused */ }
+    window.location.reload();
+  });
   // In the Pedal section, so a browser that cannot connect says so where Connect is.
   const supportNote = el('support-note');
   const note = connectNote(window.isSecureContext, link, os);
