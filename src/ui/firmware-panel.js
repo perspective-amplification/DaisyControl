@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { MAX_APP_SIZE, platformLabel } from '../firmware/checks.js';
+import { MAX_APP_SIZE, platformLabel, switchNote } from '../firmware/checks.js';
 import { Platform } from '../link/protocol.js';
 import { versionChange } from '../model/updater.js';
 import { askConfirm } from './dialog.js';
@@ -13,6 +13,7 @@ import { askConfirm } from './dialog.js';
 /**
  * @typedef {object} FirmwarePanelElements
  * @property {HTMLElement} update Update area, shown while connected
+ * @property {HTMLSelectElement} platform The build to write: the pedal's own, or the other to switch
  * @property {HTMLButtonElement} check
  * @property {HTMLButtonElement} chooseFile
  * @property {HTMLInputElement} file
@@ -61,6 +62,7 @@ export class FirmwarePanel {
     this.updater = updater;
     this.conn = conn;
 
+    els.platform.addEventListener('change', () => updater.setTargetPlatform(Number(els.platform.value) || null));
     els.check.addEventListener('click', () => { void updater.checkForUpdates(); });
     els.chooseFile.addEventListener('click', () => els.file.click());
     els.recoveryChooseFile.addEventListener('click', () => els.file.click());
@@ -126,6 +128,7 @@ export class FirmwarePanel {
     this.renderChosen(chosenEl);
 
     const busy = updater.busy;
+    this.renderPlatform(connected);
     els.check.disabled = busy || updater.fetching || !connected;
     els.chooseFile.disabled = busy || updater.fetching || !usbOk;
     els.recoveryChooseFile.disabled = busy || updater.fetching;
@@ -161,6 +164,23 @@ export class FirmwarePanel {
     if (updater.driverHelp && !els.driver.hidden) els.driver.open = true;
   }
 
+  /**
+   * The Build choice: the pedal's own build is marked, and shown unless the
+   * user chose the other.
+   * @param {boolean} connected
+   */
+  renderPlatform(connected) {
+    const { els, updater } = this;
+    const own = connected ? updater.connectedPedal()?.platform ?? null : null;
+    for (const option of els.platform.options) {
+      const value = Number(option.value);
+      option.textContent = value === own ? `${platformLabel(value)} (this pedal)` : platformLabel(value);
+    }
+    const shown = updater.targetPlatform ?? own;
+    if (shown !== null) els.platform.value = String(shown);
+    els.platform.disabled = updater.busy || updater.fetching || !connected;
+  }
+
   /** @param {HTMLElement} box */
   renderReleases(box) {
     const { updater } = this;
@@ -194,7 +214,8 @@ export class FirmwarePanel {
       }
       list.append(li);
     }
-    box.append(make('p', 'Releases for this build, newest first:'), list);
+    const target = updater.targetPlatform;
+    box.append(make('p', target === null ? 'Releases for this build, newest first:' : `Releases for the ${platformLabel(target)} build, newest first:`), list);
   }
 
   /** @param {HTMLElement} box */
@@ -223,10 +244,14 @@ export class FirmwarePanel {
     const pedal = updater.connectedPedal();
     if (!updater.canUpdate || !file || !pedal) return;
     const simulated = updater.simulated;
+    const switching = file.identity.platform !== pedal.platform;
     const answer = await askConfirm({
-      title: simulated ? 'Update the demo pedal' : 'Update the pedal’s firmware',
+      title: switching
+        ? `Switch the ${simulated ? 'demo pedal' : 'pedal'} to the ${platformLabel(file.identity.platform)} build`
+        : simulated ? 'Update the demo pedal' : 'Update the pedal’s firmware',
       lines: [
         `${pedal.firmwareName} ${versionChange(conn.info?.firmwareVersion ?? pedal.firmwareVersion, file.identity.version)}, ${platformLabel(file.identity.platform)} build, from ${file.label}.`,
+        ...(switching ? [switchNote(pedal.platform, file.identity.platform)] : []),
         simulated
           ? 'Demo: nothing is sent to a real pedal. The steps of an update are simulated.'
           : 'The pedal stops processing audio and restarts into update mode, then the new firmware is written and started. Do not unplug the pedal or close this page until the update is confirmed.',
@@ -234,9 +259,9 @@ export class FirmwarePanel {
         // The driver help is hidden where it does not apply (not Windows).
         ...(simulated || els.driver.hidden ? [] : ['On Windows, update mode needs the WinUSB driver: see “Windows driver” below if this is the first update from this computer.']),
       ],
-      // The demo note is already said above.
-      list: updater.check?.warnings.filter((w) => !w.startsWith('Demo:')),
-      confirmLabel: simulated ? 'Simulate the update' : 'Update pedal',
+      // The demo note and the switch are already said above.
+      list: updater.check?.warnings.filter((w) => !w.startsWith('Demo:') && !w.startsWith('This switches the pedal')),
+      confirmLabel: simulated ? 'Simulate the update' : switching ? `Switch to ${platformLabel(file.identity.platform)}` : 'Update pedal',
     });
     if (answer) await updater.update();
   }

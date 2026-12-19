@@ -150,7 +150,9 @@ export function compareVersions(a, b) {
  * @param {Uint8Array} bytes
  * @param {Identity} identity
  * @param {PedalIdentity | null} pedal The connected pedal, or null (recovery)
- * @param {number | null} [expectedPlatform] For recovery, the platform the user chose
+ * @param {number | null} [expectedPlatform] The build the user chose: for
+ *   recovery, the pedal's; for a connected pedal, the build to switch it to
+ *   (DaisyFX docs/firmware-update.md, "Switching builds"), or null to keep its own
  * @returns {{ errors: string[], warnings: string[] }}
  */
 export function checkFile(bytes, identity, pedal, expectedPlatform = null) {
@@ -165,8 +167,13 @@ export function checkFile(bytes, identity, pedal, expectedPlatform = null) {
     if (identity.name !== pedal.firmwareName) {
       errors.push(`The file is ${identity.name || 'unnamed'} firmware; the pedal runs ${pedal.firmwareName || 'unnamed firmware'}.`);
     }
-    if (identity.platform !== pedal.platform) {
-      errors.push(`The file is for the ${platformLabel(identity.platform)} build; the pedal is the ${platformLabel(pedal.platform)} build.`);
+    const target = expectedPlatform ?? pedal.platform;
+    if (identity.platform !== target) {
+      errors.push(target === pedal.platform
+        ? `The file is for the ${platformLabel(identity.platform)} build; the pedal is the ${platformLabel(pedal.platform)} build. To switch the pedal to the ${platformLabel(identity.platform)} build, choose it under Build first.`
+        : `The file is for the ${platformLabel(identity.platform)} build, not the ${platformLabel(target)} build you chose.`);
+    } else if (target !== pedal.platform) {
+      warnings.push(switchNote(pedal.platform, target));
     }
     if (pedal.bootloader === Bootloader.NONE) errors.push('The pedal reports no Daisy bootloader, so it cannot be updated from the browser.');
     const cmp = compareVersions(identity.version, pedal.firmwareVersion);
@@ -185,6 +192,19 @@ export function checkFile(bytes, identity, pedal, expectedPlatform = null) {
     errors.push('Choose which build the pedal is, so the file can be checked.');
   }
   return { errors, warnings };
+}
+
+/**
+ * What switching builds does, for the check's warnings and the confirmation
+ * (DaisyFX docs/firmware-update.md, "Switching builds").
+ * @param {number} from @param {number} to
+ */
+export function switchNote(from, to) {
+  return `This switches the pedal from the ${platformLabel(from)} build to the ${platformLabel(to)} build. `
+    + 'Its sounds, configuration and settings are kept; each chain is measured again on the new build, and one now at or over the pedal’s limit is left out. '
+    + (to === Platform.STEREO
+      ? 'The stereo build ignores the amp build’s cab settings, and drops them when it next stores its settings.'
+      : 'The cab settings start from their defaults unless the pedal ran the amp build before and has not stored settings since.');
 }
 
 /** @param {Uint8Array} bytes */

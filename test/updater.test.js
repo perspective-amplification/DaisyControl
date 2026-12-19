@@ -22,11 +22,15 @@ const INDEX_URL = 'https://example.test/DaisyFX/firmware/index.json';
 async function setup({ pedal = {}, dfu = {}, release = {} } = {}) {
   const firmware = makeFirmware({ version: 'v0.4.0', platform: release.platform ?? 1 });
   const sha = await sha256Hex(firmware);
+  const ampFirmware = makeFirmware({ version: 'v0.4.0', platform: 2 });
+  const ampSha = await sha256Hex(ampFirmware);
   const files = new Map([
     [INDEX_URL, { schema: 1, releases: [{ version: 'v0.4.0', files: [
       { platform: 'stereo', platform_id: 1, url: 'v0.4.0/s.bin', size: firmware.length, sha256: release.sha ?? sha },
+      { platform: 'amp', platform_id: 2, url: 'v0.4.0/a.bin', size: ampFirmware.length, sha256: ampSha },
     ] }] }],
     ['https://example.test/DaisyFX/firmware/v0.4.0/s.bin', firmware],
+    ['https://example.test/DaisyFX/firmware/v0.4.0/a.bin', ampFirmware],
   ]);
   const fetched = [];
   const fetchStub = async (url) => {
@@ -35,14 +39,14 @@ async function setup({ pedal = {}, dfu = {}, release = {} } = {}) {
     if (!body) return { ok: false, status: 404 };
     return { ok: true, status: 200, json: async () => body, arrayBuffer: async () => body.slice().buffer };
   };
-  const made = { fake: null, version: 'v0.3.0', count: 0 };
+  const made = { fake: null, version: 'v0.3.0', platform: null, count: 0 };
   const conn = new Connection({ heartbeatMs: 0, timeoutMs: 100 });
   const logs = [];
   conn.on('log', (e) => logs.push(e));
   const factory = async () => {
     const { app, pedal: end } = createMemoryPair();
     await end.open();
-    made.fake = new FakePedal(end, { firmwareName: 'DaisyFX', firmwareVersion: made.version, ...pedal });
+    made.fake = new FakePedal(end, { firmwareName: 'DaisyFX', firmwareVersion: made.version, ...pedal, ...(made.platform ? { platform: made.platform } : {}) });
     made.count++;
     return { transport: app };
   };
@@ -73,11 +77,62 @@ test('the index is fetched only when asked, and lists releases for the pedal', a
   assert.deepEqual(updater.releases.map((r) => r.release.version), ['v0.4.0']);
 });
 
-test('an amp pedal is offered no stereo file', async () => {
+test('an amp pedal is offered the amp file, not the stereo one', async () => {
   const { updater } = await setup({ pedal: { platform: Platform.AMP } });
   await updater.checkForUpdates();
-  assert.deepEqual(updater.releases, []);
-  assert.match(updater.message, /No release has a file for the Amp build/);
+  assert.deepEqual(updater.releases.map((r) => r.file.url), ['https://example.test/DaisyFX/firmware/v0.4.0/a.bin']);
+});
+
+test('switching builds: releases and checks follow the build the user chose, and the pedal comes back as it', async () => {
+  const { conn, updater, made, fetched } = await setup();
+  assert.equal(updater.targetPlatform, null);
+  updater.chooseLocal('amp.bin', makeFirmware({ version: 'v0.4.0', platform: Platform.AMP }));
+  assert.equal(updater.canUpdate, false, 'refused until the build is chosen');
+
+  updater.setTargetPlatform(Platform.AMP);
+  assert.equal(updater.targetPlatform, Platform.AMP);
+  assert.deepEqual(updater.check.errors, []);
+  assert.match(updater.check.warnings[0], /from the Stereo build to the Amp build/);
+  assert.equal(updater.canUpdate, true);
+  assert.equal(made.fake.inBootloader, false, 'choosing sends nothing');
+  assert.deepEqual(fetched, [], 'choosing fetches nothing');
+
+  await updater.checkForUpdates();
+  assert.deepEqual(updater.releases.map((r) => r.file.url), ['https://example.test/DaisyFX/firmware/v0.4.0/a.bin']);
+  await updater.chooseRelease(updater.releases[0]);
+  assert.equal(updater.canUpdate, true);
+
+  assert.equal(await updater.update(), true);
+  await until(() => conn.state === 'lost');
+  made.platform = Platform.AMP;
+  await pedalRestarts(conn, made, 'v0.4.0');
+  await until(() => updater.phase === 'done', 'done');
+  assert.match(updater.message, /now runs v0.4.0 on the Amp build/);
+  assert.equal(conn.info.platform, Platform.AMP);
+});
+
+test('switching builds: choosing the pedal’s own build again, or disconnecting, clears the choice', async () => {
+  const { conn, updater } = await setup();
+  updater.chooseLocal('amp.bin', makeFirmware({ platform: Platform.AMP }));
+  updater.setTargetPlatform(Platform.AMP);
+  assert.equal(updater.check.errors.length, 0);
+  updater.setTargetPlatform(Platform.STEREO);
+  assert.equal(updater.targetPlatform, null);
+  assert.equal(updater.check.errors.length, 1);
+  updater.setTargetPlatform(Platform.AMP);
+  await conn.disconnect();
+  assert.equal(updater.targetPlatform, null);
+});
+
+test('a switch that comes back on the old build is reported', async () => {
+  const { conn, updater, made } = await setup();
+  updater.chooseLocal('amp.bin', makeFirmware({ version: 'v0.4.0', platform: Platform.AMP }));
+  updater.setTargetPlatform(Platform.AMP);
+  await updater.update();
+  await until(() => conn.state === 'lost');
+  await pedalRestarts(conn, made, 'v0.4.0');
+  await until(() => updater.phase === 'failed');
+  assert.match(updater.message, /reports DaisyFX v0.4.0 for the Stereo build, not DaisyFX v0.4.0 for the Amp build/);
 });
 
 test('a download that fails its hash is not used', async () => {
@@ -121,7 +176,7 @@ test('a pedal that comes back with another version is reported', async () => {
   await until(() => conn.state === 'lost');
   await pedalRestarts(conn, made, 'v0.3.0');
   await until(() => updater.phase === 'failed');
-  assert.match(updater.message, /reports DaisyFX v0.3.0, not DaisyFX v0.4.0/);
+  assert.match(updater.message, /reports DaisyFX v0.3.0 for the Stereo build, not DaisyFX v0.4.0 for the Stereo build/);
 });
 
 test('a pedal that does not come back is reported', async () => {

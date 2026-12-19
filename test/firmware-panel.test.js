@@ -9,6 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FirmwarePanel } from '../src/ui/firmware-panel.js';
+import { switchNote } from '../src/firmware/checks.js';
 
 /** A stand-in element: records text and listeners, nothing more. */
 function fakeElement() {
@@ -35,9 +36,9 @@ const allText = (el) => (typeof el === 'string' ? el : [el.textContent, ...el.ch
 
 /**
  * Opens the update confirmation, reads it and cancels it.
- * @param {{ simulated: boolean, driverHidden: boolean }} opts
+ * @param {{ simulated: boolean, driverHidden: boolean, filePlatform?: number, warnings?: string[] }} opts
  */
-async function openConfirmation({ simulated, driverHidden }) {
+async function openConfirmation({ simulated, driverHidden, filePlatform = 1, warnings = [] }) {
   const g = /** @type {any} */ (globalThis);
   const saved = g.document;
   /** @type {any} */
@@ -61,9 +62,9 @@ async function openConfirmation({ simulated, driverHidden }) {
   panel.updater = {
     canUpdate: true,
     simulated,
-    file: { identity: { name: 'DaisyFX', version: 'v0.8.0', platform: 1 }, label: 'v0.8.0 release' },
+    file: { identity: { name: 'DaisyFX', version: 'v0.8.0', platform: filePlatform }, label: 'v0.8.0 release' },
     connectedPedal: () => ({ firmwareName: 'DaisyFX', firmwareVersion: 'v0.7.0', platform: 1, bootloader: 2 }),
-    check: { errors: [], warnings: [] },
+    check: { errors: [], warnings },
     update: async () => { updated = true; },
   };
   try {
@@ -92,4 +93,13 @@ test('the update confirmation opens for the demo pedal', async () => {
   const text = await openConfirmation({ simulated: true, driverHidden: false });
   assert.match(text, /Update the demo pedal/);
   assert.doesNotMatch(text, /WinUSB driver/);
+});
+
+test('the update confirmation names a switch of build, once', async () => {
+  const note = switchNote(1, 2);
+  const text = await openConfirmation({ simulated: false, driverHidden: true, filePlatform: 2, warnings: [note] });
+  assert.match(text, /Switch the pedal to the Amp build/);
+  assert.match(text, /This switches the pedal from the Stereo build to the Amp build/);
+  assert.equal(text.split('This switches the pedal').length - 1, 1, 'said once, not again in the warnings');
+  assert.match(text, /Switch to Amp/);
 });

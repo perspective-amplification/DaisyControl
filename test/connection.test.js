@@ -5,10 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection, describeVersion, explainError } from '../src/model/connection.js';
 import { TimeoutError } from '../src/link/client.js';
-import { FEATURE_VERSIONS, featuresFor, hasFeature, LogLevel, MsgType } from '../src/link/protocol.js';
+import { FEATURE_VERSIONS, featuresFor, hasFeature, LogLevel, MsgType, Platform } from '../src/link/protocol.js';
 import { createMemoryPair } from '../src/transport/memory.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
-import { createDemoLink } from '../src/fake/demo.js';
+import { createDemoLink, demoFirmware } from '../src/fake/demo.js';
 import { settle } from './helpers.js';
 
 /**
@@ -250,6 +250,38 @@ test('demo link: connects, and disposing stops the fake pedal', async () => {
   assert.ok(link.fake.ticker !== null);
   await conn.disconnect();
   assert.equal(link.fake.ticker, null);
+});
+
+test('the demo pedal starts its new firmware after a simulated update, on the build written', async () => {
+  const saved = { ...demoFirmware };
+  const conn = new Connection({ ...fast, heartbeatMs: 0 });
+  /** @type {any} */
+  let fake;
+  const factory = async () => {
+    const link = await createDemoLink({ fake, logEveryMs: 1e6 });
+    fake = link.fake;
+    return link;
+  };
+  try {
+    await conn.connect(factory, 'demo');
+    assert.equal(conn.info.platform, Platform.STEREO);
+    fake.settingValues.set(0, 432);
+    await conn.client.enterBootloader();
+    await settle(300);
+    assert.equal(fake.inBootloader, true);
+    demoFirmware.version = 'v9.9.9';
+    demoFirmware.platform = Platform.AMP;
+    await conn.reconnect();
+    assert.equal(conn.state, 'connected');
+    assert.equal(conn.info.firmwareVersion, 'v9.9.9');
+    assert.equal(conn.info.platform, Platform.AMP);
+    // Settings kept by ID; the amp build's cab settings from their defaults
+    assert.equal(fake.settingValues.get(0), 432);
+    assert.ok(fake.settings.some((s) => s.id === 4));
+  } finally {
+    Object.assign(demoFirmware, saved);
+    await conn.disconnect();
+  }
 });
 
 test('explainError', () => {

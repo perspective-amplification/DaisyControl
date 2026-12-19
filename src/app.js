@@ -194,13 +194,17 @@ function main() {
     // Demo: a fake update-mode device that writes nothing, slowly enough to watch.
     simulatedDfu: createFakeDfu({ stepMs: 100 }),
     simulatedFirmwareName: 'DaisyFX',
-    onSimulatedWrite: (version) => { demoFirmware.version = version; },
+    onSimulatedWrite: (version, platform) => {
+      demoFirmware.version = version;
+      demoFirmware.platform = platform;
+    },
   });
   updater.on('log', (text) => addLog({ source: 'app', level: LogLevel.INFO, time: null, dropped: 0, text }));
   /** @param {string} id */
   const button = (id) => /** @type {HTMLButtonElement} */ (el(id));
   new FirmwarePanel({
     update: el('update-area'),
+    platform: /** @type {HTMLSelectElement} */ (el('update-platform')),
     check: button('update-check'),
     chooseFile: button('update-choose-file'),
     file: /** @type {HTMLInputElement} */ (el('firmware-file')),

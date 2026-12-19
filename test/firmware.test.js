@@ -45,7 +45,7 @@ test('file checks against the pedal', () => {
   assert.match(older.warnings[0], /back up the sounds and the configuration first/);
 
   const amp = makeFirmware({ platform: 2 });
-  assert.match(checkFile(amp, parseIdentity(amp), pedal).errors[0], /Amp build; the pedal is the Stereo build/);
+  assert.match(checkFile(amp, parseIdentity(amp), pedal).errors[0], /Amp build; the pedal is the Stereo build. To switch the pedal to the Amp build, choose it under Build first/);
   const other = makeFirmware({ name: 'Other' });
   assert.match(checkFile(other, parseIdentity(other), pedal).errors[0], /Other firmware; the pedal runs DaisyFX/);
   assert.match(checkFile(ok, parseIdentity(ok), { ...pedal, bootloader: Bootloader.NONE }).errors[0], /no Daisy bootloader/);
@@ -53,6 +53,33 @@ test('file checks against the pedal', () => {
   assert.match(checkFile(big, parseIdentity(big), pedal).errors[0], /at most 491520 bytes/);
   const unknown = makeFirmware({ platform: 9 });
   assert.ok(checkFile(unknown, parseIdentity(unknown), pedal).errors.some((e) => /unknown platform/.test(e)));
+});
+
+test('switching builds: the other build’s file only when the user chose that build', () => {
+  const amp = makeFirmware({ platform: Platform.AMP, version: 'v0.4.0' });
+  const stereo = makeFirmware({ platform: Platform.STEREO, version: 'v0.4.0' });
+  // Choosing the pedal's own build is the same as choosing nothing
+  assert.equal(checkFile(amp, parseIdentity(amp), pedal, Platform.STEREO).errors.length, 1);
+  assert.deepEqual(checkFile(stereo, parseIdentity(stereo), pedal, Platform.STEREO), { errors: [], warnings: [] });
+
+  const toAmp = checkFile(amp, parseIdentity(amp), pedal, Platform.AMP);
+  assert.deepEqual(toAmp.errors, []);
+  assert.match(toAmp.warnings[0], /^This switches the pedal from the Stereo build to the Amp build. Its sounds, configuration and settings are kept/);
+  assert.match(toAmp.warnings[0], /cab settings start from their defaults/);
+  // Chose amp, but the file is stereo
+  assert.match(checkFile(stereo, parseIdentity(stereo), pedal, Platform.AMP).errors[0], /Stereo build, not the Amp build you chose/);
+
+  // Every other check still applies to a switch
+  const other = makeFirmware({ platform: Platform.AMP, name: 'Other' });
+  assert.match(checkFile(other, parseIdentity(other), pedal, Platform.AMP).errors[0], /Other firmware; the pedal runs DaisyFX/);
+  const big = makeFirmware({ platform: Platform.AMP, size: MAX_APP_SIZE + 1 });
+  assert.match(checkFile(big, parseIdentity(big), pedal, Platform.AMP).errors[0], /at most 491520 bytes/);
+  assert.match(checkFile(amp, parseIdentity(amp), { ...pedal, bootloader: Bootloader.NONE }, Platform.AMP).errors[0], /no Daisy bootloader/);
+
+  const back = checkFile(stereo, parseIdentity(stereo), { ...pedal, platform: Platform.AMP }, Platform.STEREO);
+  assert.deepEqual(back.errors, []);
+  assert.match(back.warnings[0], /from the Amp build to the Stereo build/);
+  assert.match(back.warnings[0], /ignores the amp build’s cab settings/);
 });
 
 test('file checks for recovery, against the build the user chose', () => {

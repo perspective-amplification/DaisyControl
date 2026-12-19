@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Binding, LogLevel, Mode } from '../link/protocol.js';
+import { Binding, LogLevel, Mode, Platform } from '../link/protocol.js';
 import { knobLabel } from '../model/panel.js';
 import { createMemoryPair } from '../transport/memory.js';
 import { DEMO_CONFIGURATION } from './fake-effects.js';
@@ -112,10 +112,11 @@ export function demoControls(fake) {
 }
 
 /**
- * What the demo pedal reports as its firmware version. A simulated update
- * changes it, so the demo pedal comes back reporting the version "written".
+ * What the demo pedal reports as its firmware version and build. A simulated
+ * update changes them, so the demo pedal comes back reporting the version and
+ * build "written".
  */
-export const demoFirmware = { version: 'v0.0.0' };
+export const demoFirmware = { version: 'v0.0.0', platform: Platform.STEREO };
 
 /**
  * Makes a link to a new fake pedal, or a new link to one that restarted (its
@@ -132,6 +133,9 @@ export async function createDemoLink(options = {}) {
   if (fake) {
     fake.attach(pedal);
     fake.firmwareVersion = demoFirmware.version;
+    fake.setPlatform(demoFirmware.platform);
+    // Back from a simulated update: the new firmware starts
+    if (fake.inBootloader) fake.boot();
   } else {
     // The built-in configuration's sounds, and one on an effect the demo pedal
     // does not have, so it shows as invalid.
@@ -139,7 +143,7 @@ export async function createDemoLink(options = {}) {
       ...structuredClone(DEMO_CONFIGURATION.sounds),
       { chain: 'demo_retired', name: 'Old favourite', flags: 0, schemaVersion: 1, values: [] },
     ];
-    fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, sounds });
+    fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, platform: demoFirmware.platform, sounds });
     fake.log(LogLevel.INFO, 'Demo pedal started. Nothing here is real firmware.');
   }
   const pedalFake = fake;

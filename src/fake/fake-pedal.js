@@ -448,6 +448,23 @@ export class FakePedal {
   }
 
   /**
+   * Restarts as the other build, as after a firmware update that switched it
+   * (DaisyFX docs/firmware-update.md, "Switching builds"): the stored sounds
+   * and configuration are kept, and the settings by ID; a setting the new
+   * build has and the old did not starts from its default. (A real stereo
+   * build keeps the cab settings stored until it next writes; this one drops
+   * them at once.)
+   * @param {number} platform
+   */
+  setPlatform(platform) {
+    if (platform === this.platform) return;
+    this.platform = platform;
+    this.settings = demoSettings(platform === Platform.AMP);
+    const old = this.settingValues;
+    this.settingValues = new Map(this.settings.map((s) => [s.id, old.get(s.id) ?? Math.fround(s.defaultValue)]));
+  }
+
+  /**
    * Connects the pedal to a transport, as after it restarts and its port comes
    * back.
    * @param {import('../transport/memory.js').MemoryTransport} transport The pedal end
@@ -524,6 +541,15 @@ export class FakePedal {
   restart() {
     this.transport.disconnect();
     this.goneAway();
+    this.boot();
+  }
+
+  /**
+   * Starts the firmware, as after a restart or after leaving update mode with
+   * new firmware written (the demo's simulated update).
+   */
+  boot() {
+    this.inBootloader = false;
     this.restartPending = false;
     this.mode = Mode.PLAYING;
     this.soundMenuOpen = false;

@@ -65,7 +65,7 @@ export class Updater {
    * @param {string} [options.indexUrl]
    * @param {number} [options.deviceWaitMs]
    * @param {number} [options.restartWaitMs]
-   * @param {(version: string) => void} [options.onSimulatedWrite] Demo: what the demo pedal reports after restarting
+   * @param {(version: string, platform: number) => void} [options.onSimulatedWrite] Demo: what the demo pedal reports after restarting
    * @param {string} [options.simulatedFirmwareName] Demo: the firmware the demo pedal stands in for, when checking files
    */
   constructor(conn, options) {
@@ -93,6 +93,11 @@ export class Updater {
     this.pedal = null;
     /** For recovery: the build the user says the pedal is. @type {number | null} */
     this.recoveryPlatform = null;
+    /**
+     * For the connected pedal: the build the user chose to switch it to, or
+     * null for its own. @type {number | null}
+     */
+    this.targetPlatform = null;
     this.progress = { done: 0, total: 0 };
     /** @type {string | null} */
     this.message = null;
@@ -112,6 +117,8 @@ export class Updater {
       if (state === 'connected' && this.phase === 'restarting') this.confirmRestart();
       if (state === 'disconnected' && !this.busy) {
         this.releases = null;
+        // The next pedal connected may be another: a switch is chosen afresh
+        this.targetPlatform = null;
         if (this.file && !this.recovering) this.recheck();
       }
       this.emit('change');
@@ -199,7 +206,8 @@ export class Updater {
    * @param {number | null} [platform]
    */
   async checkForUpdates(platform = null) {
-    const pedal = platform === null ? this.connectedPedal() : { platform };
+    const connected = this.connectedPedal();
+    const pedal = platform !== null ? { platform } : connected ? { platform: this.targetPlatform ?? connected.platform } : null;
     if (!pedal || this.busy) return;
     this.fetching = true;
     this.message = null;
@@ -278,7 +286,7 @@ export class Updater {
     if (!this.file) return;
     const pedal = this.recovering ? null : this.connectedPedal();
     this.pedal = pedal;
-    this.check = checkFile(this.file.bytes, this.file.identity, pedal, this.recovering ? this.recoveryPlatform : null);
+    this.check = checkFile(this.file.bytes, this.file.identity, pedal, this.recovering ? this.recoveryPlatform : this.targetPlatform);
     if (pedal?.bootloader === Bootloader.BEFORE_V6 && this.check.errors.length === 0) {
       this.check.warnings.push('The pedal\'s Daisy bootloader is older than v6 and stays in update mode only briefly, so the browser must already be allowed to use it in update mode.');
     }
@@ -286,6 +294,22 @@ export class Updater {
       this.check.warnings.unshift('Demo: nothing is sent to a real pedal; the update is simulated.');
     }
     this.setPhase('ready', null);
+  }
+
+  /**
+   * The build to write to the connected pedal: its own (null, or its
+   * platform), or the other, to switch it. Only the user's choice sets this.
+   * @param {number | null} platform
+   */
+  setTargetPlatform(platform) {
+    if (this.busy) return;
+    const own = this.connectedPedal()?.platform ?? null;
+    const target = platform === own ? null : platform;
+    if (target === this.targetPlatform) return;
+    this.targetPlatform = target;
+    this.releases = null;
+    if (this.file) this.recheck();
+    else this.emit('change');
   }
 
   /**
@@ -329,7 +353,7 @@ export class Updater {
       await this.writeTo(dfu, device, file);
       this.setPhase('restarting', 'Written. Waiting for the pedal to restart with the new firmware…');
       if (this.simulated) {
-        this.onSimulatedWrite(file.identity.version);
+        this.onSimulatedWrite(file.identity.version, file.identity.platform);
         void this.conn.reconnect();
       }
       this.waitForRestart();
@@ -446,11 +470,14 @@ export class Updater {
     const file = this.file;
     if (!info || !file) return;
     const want = file.identity;
-    if (info.firmwareVersion === want.version && (this.simulated || info.firmwareName === want.name)) {
-      this.log(`Update confirmed: the pedal reports ${info.firmwareName} ${info.firmwareVersion}.`);
-      this.setPhase('done', `Update confirmed: the pedal now runs ${info.firmwareVersion}.`);
+    if (info.firmwareVersion === want.version && info.platform === want.platform
+        && (this.simulated || info.firmwareName === want.name)) {
+      const switched = this.pedal && this.pedal.platform !== want.platform;
+      const build = switched ? ` on the ${platformLabel(want.platform)} build` : '';
+      this.log(`Update confirmed: the pedal reports ${info.firmwareName} ${info.firmwareVersion}${build}.`);
+      this.setPhase('done', `Update confirmed: the pedal now runs ${info.firmwareVersion}${build}.`);
     } else {
-      this.setPhase('failed', `The pedal restarted but reports ${info.firmwareName} ${info.firmwareVersion}, not ${want.name} ${want.version}.`);
+      this.setPhase('failed', `The pedal restarted but reports ${info.firmwareName} ${info.firmwareVersion} for the ${platformLabel(info.platform)} build, not ${want.name} ${want.version} for the ${platformLabel(want.platform)} build.`);
     }
   }
 

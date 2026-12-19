@@ -187,6 +187,18 @@ On the amp build: repeat 1 to 6, with the amp build's file, and section 4.4 (the
 
 When both builds pass, put the pedals back as they were (Upload from file and Restore from file, **changes the pedal**).
 
+## 17. Switching builds
+
+Needs DaisyControl with the Build choice (after v1.5.1) and a DaisyFX release with files for both builds. Every pedal runs either build; for the amp build's sound, patch the left output to the right input and send the right output to the amplifier. Run it on one pedal, the original one, say.
+
+1. Back up the sounds (Sounds tab, Back up to file) and the configuration (Configuration tab, Download to file). On the Settings and firmware tab, note the settings.
+2. Under Update, Choose a .bin file and pick the amp build's file (for example `DaisyFX-<version>-amp.bin` from the release). Look for: refused, saying the file is for the Amp build and to choose it under Build first. Update pedal… stays disabled.
+3. Under Build, choose Amp. Look for: the file accepted, with the switch explained among its warnings. Check for updates now lists releases for the Amp build: Use this release instead of the file if you like.
+4. Update pedal… (**changes the pedal**). Look for: the confirmation titled "Switch the pedal to the Amp build", naming the switch and what happens to the sounds, configuration and settings, its button "Switch to Amp". Confirm. Sends `ENTER_BOOTLOADER`, then writes the file.
+5. Look for: "Update confirmed: the pedal now runs <version> on the Amp build"; Firmware shows Platform Amp; Build shows "Amp (this pedal)". The sounds and configuration are the same as in step 1; the settings too, with the cab settings added. The Log tab's start-up lines measure each chain again.
+6. Switch back the same way, choosing Stereo under Build and the stereo build's file (**changes the pedal**). Look for: the same, now for the Stereo build, and the cab settings gone from the settings.
+7. Disconnect and connect again. Look for: Build back on the pedal's own build.
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f (phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16): what passed, on which build, firmware and browser, and anything that did not.
