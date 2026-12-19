@@ -2,6 +2,12 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.7.0
+
+- On Android, Connect reaches the pedal over WebUSB: Chrome on Android says it has Web Serial but lists no USB device in it, so Connect found nothing. Choose port… reads Choose device… there, and lists only the pedal. On computers nothing changes: Connect uses Web Serial as before. Browser support, on the Log tab, says which the app uses. Not yet tried with a pedal on a tablet.
+- Drop-down lists use the theme's colours, for a tablet where they showed empty in the light theme, and are wider on touch screens, to be easier to open by touch. Not yet confirmed on the tablet.
+- Works with the same firmware as v1.6.0: nothing new is sent to the pedal.
+
 ## v1.6.0
 
 - Switch a pedal between the stereo and amp builds from the firmware update. Every pedal runs either build: under Update, choose the other build under Build, then Check for updates or choose a file for that build. The confirmation says it switches the build, and that the sounds, configuration and settings are kept (each chain is measured again on the new build; the amp build's cab settings start from their defaults, and the stereo build drops them). Without that choice, a file for the other build is still refused, now saying how to switch.
