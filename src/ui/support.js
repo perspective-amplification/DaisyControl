@@ -32,12 +32,12 @@ export function checkSupport(win) {
     {
       name: 'Web Serial',
       ok: 'serial' in nav,
-      needed: 'Needed to control the pedal. Use Chrome or Edge on a computer.',
+      needed: 'Needed to control the pedal on a computer. Use Chrome or Edge.',
     },
     {
       name: 'WebUSB',
       ok: 'usb' in nav,
-      needed: 'Needed to update the pedal’s firmware. Use Chrome or Edge on a computer.',
+      needed: 'Needed to update the pedal’s firmware, and on Android to control it. Use Chrome or Edge on a computer, or Chrome on Android.',
     },
   ];
 }
@@ -72,15 +72,46 @@ export function browserReport(win) {
   return [ua, [brands, data.platform, data.mobile ? 'mobile' : ''].filter(Boolean).join('; ')].filter(Boolean).join(' — ');
 }
 
+/** @typedef {'serial' | 'usb'} LinkKind */
+
+/**
+ * How Connect reaches the pedal: Web Serial on a computer, WebUSB on Android,
+ * whose Chrome reports Web Serial but offers it no USB serial port (found on
+ * the owner's tablet 2026-12-19; DaisyFX docs/protocol.md). On Windows WebUSB
+ * cannot claim the serial interface, which Windows' own driver holds, so a
+ * computer keeps to Web Serial. Null if neither can be used.
+ * @param {{ secure: boolean, hasSerial: boolean, hasUsb: boolean, os: OsFamily }} env
+ * @returns {LinkKind | null}
+ */
+export function chooseLink({ secure, hasSerial, hasUsb, os }) {
+  if (!secure) return null;
+  if (os === 'android') return hasUsb ? 'usb' : null;
+  return hasSerial ? 'serial' : null;
+}
+
+/**
+ * What Browser support says about the connection Connect uses.
+ * @param {LinkKind | null} link
+ */
+export function linkText(link) {
+  if (link === 'usb') return 'WebUSB (on Android, where Web Serial offers no USB port).';
+  if (link === 'serial') return 'Web Serial.';
+  return 'none: this browser cannot connect to a pedal.';
+}
+
 /**
  * The note by Connect when the page cannot connect to a pedal, or null when
  * it can.
- * @param {boolean} secure @param {boolean} hasSerial
+ * @param {boolean} secure @param {LinkKind | null} link @param {OsFamily} [os]
  * @returns {string | null}
  */
-export function connectNote(secure, hasSerial) {
+export function connectNote(secure, link, os = 'unknown') {
   if (!secure) return 'This page cannot connect to a pedal: it is not a secure page (HTTPS or localhost). The demo works. See Browser support at the end of the page.';
-  if (!hasSerial) return 'This browser cannot connect to a pedal: it has no Web Serial. The demo works. See Browser support at the end of the page.';
+  if (link === null) {
+    return os === 'android'
+      ? 'This browser cannot connect to a pedal: it has no WebUSB. The demo works. See Browser support at the end of the page.'
+      : 'This browser cannot connect to a pedal: it has no Web Serial. The demo works. See Browser support at the end of the page.';
+  }
   return null;
 }
 

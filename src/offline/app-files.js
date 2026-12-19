@@ -73,6 +73,7 @@ export const APP_FILES = Object.freeze([
   'src/transport/memory.js',
   'src/transport/transport.js',
   'src/transport/web-serial.js',
+  'src/transport/web-usb.js',
   'src/ui/app-update.js',
   'src/ui/chain-controls.js',
   'src/ui/chain-editor.js',

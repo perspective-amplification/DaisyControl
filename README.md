@@ -7,7 +7,7 @@ A browser app for controlling Daisy Seed guitar effects pedals over USB: show an
 | | |
 | --- | --- |
 | Runs in | Chrome or Edge on Windows first, then Android tablets (see the [roadmap](roadmap.md)). Apple devices are not supported. |
-| Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial); firmware update over WebUSB, which on Windows needs the WinUSB driver (see the app's Firmware section, on the Settings and firmware tab) |
+| Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial on a computer, WebUSB on Android); firmware update over WebUSB, which on Windows needs the WinUSB driver (see the app's Firmware section, on the Settings and firmware tab) |
 | Hosted at | https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages, published from release tags) |
 | Licence | GPL-3.0-or-later (see [LICENSE](LICENSE)) |
 | Standard | [software-repo-standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) |

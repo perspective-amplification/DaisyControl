@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { browserReport, checkSupport, connectNote, osFamily } from '../src/ui/support.js';
+import { browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily } from '../src/ui/support.js';
 
 /**
  * A minimal stand-in for the browser window.
@@ -48,7 +48,24 @@ test('the operating system, from client hints or the user-agent string', () => {
 });
 
 test('the note by Connect says why the page cannot connect', () => {
-  assert.equal(connectNote(true, true), null);
-  assert.match(connectNote(true, false), /has no Web Serial\. The demo works/);
-  assert.match(connectNote(false, true), /not a secure page/);
+  assert.equal(connectNote(true, 'serial'), null);
+  assert.equal(connectNote(true, 'usb', 'android'), null);
+  assert.match(connectNote(true, null, 'windows'), /has no Web Serial\. The demo works/);
+  assert.match(connectNote(true, null, 'android'), /has no WebUSB\. The demo works/);
+  assert.match(connectNote(false, 'serial'), /not a secure page/);
+});
+
+test('Connect uses Web Serial on a computer and WebUSB on Android', () => {
+  const all = { secure: true, hasSerial: true, hasUsb: true };
+  assert.equal(chooseLink({ ...all, os: 'windows' }), 'serial', 'Windows keeps the serial interface');
+  assert.equal(chooseLink({ ...all, os: 'other' }), 'serial');
+  assert.equal(chooseLink({ ...all, os: 'unknown' }), 'serial');
+  // Chrome on Android reports Web Serial but offers it no USB port
+  assert.equal(chooseLink({ ...all, os: 'android' }), 'usb');
+  assert.equal(chooseLink({ ...all, hasUsb: false, os: 'android' }), null);
+  assert.equal(chooseLink({ ...all, hasSerial: false, os: 'windows' }), null, 'no WebUSB fallback on a computer');
+  assert.equal(chooseLink({ ...all, secure: false, os: 'android' }), null);
+  assert.match(linkText('usb'), /^WebUSB/);
+  assert.match(linkText('serial'), /^Web Serial/);
+  assert.match(linkText(null), /cannot connect/);
 });

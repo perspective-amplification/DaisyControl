@@ -8,6 +8,7 @@ import { SoundStore } from './model/sounds.js';
 import { SettingsStore } from './model/settings.js';
 import { ConfigurationStore } from './model/configuration.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
+import { PEDAL_USB, WebUsbTransport, knownPedalDevices, requestPedalDevice, webUsb } from './transport/web-usb.js';
 import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
 import { PedalPicture } from './ui/pedal-picture.js';
@@ -24,7 +25,7 @@ import { webUsbDfu } from './firmware/dfu.js';
 import { createFakeDfu } from './fake/fake-dfu.js';
 import { startAppUpdate } from './ui/app-update.js';
 import { startTheme } from './ui/theme.js';
-import { browserReport, checkSupport, connectNote, osFamily, showSupport } from './ui/support.js';
+import { browserReport, checkSupport, chooseLink, connectNote, linkText, osFamily, showSupport } from './ui/support.js';
 import { shortStatus, updateConnectPanel } from './ui/connect-panel.js';
 import { Tabs, unseenText } from './ui/tabs.js';
 import { renderInfo } from './ui/info-panel.js';
@@ -56,10 +57,14 @@ function main() {
   const os = osFamily(window);
   el('driver-help').hidden = os !== 'windows' && os !== 'unknown';
   const serial = webSerial();
-  const serialAvailable = serial !== null && window.isSecureContext;
+  const usb = webUsb();
+  // Web Serial on a computer, WebUSB on Android (support.js chooseLink)
+  const link = chooseLink({ secure: window.isSecureContext, hasSerial: serial !== null, hasUsb: usb !== null, os });
+  const serialAvailable = link !== null;
+  el('support-link').textContent = linkText(link);
   // In the Pedal section, so a browser that cannot connect says so where Connect is.
   const supportNote = el('support-note');
-  const note = connectNote(window.isSecureContext, serial !== null);
+  const note = connectNote(window.isSecureContext, link, os);
   supportNote.hidden = note === null;
   supportNote.textContent = note ?? '';
 
@@ -273,7 +278,39 @@ function main() {
     conn.connect(() => ({ transport: new WebSerialTransport(port) }), 'serial', { patienceMs })
       .catch(() => { /* reported through the state and the log */ });
 
+  /**
+   * A connection over WebUSB to the pedal chosen, or, when the pedal has
+   * restarted (a new device object), to the one the user allowed.
+   * @param {import('./transport/web-usb.js').UsbDeviceLike} chosen
+   * @param {number} [patienceMs]
+   */
+  const connectToUsb = (chosen, patienceMs) =>
+    conn.connect(async () => {
+      if (!usb) throw new Error('This browser has no WebUSB.');
+      const known = await knownPedalDevices(usb);
+      const device = known.includes(chosen) ? chosen : known[0];
+      if (!device) throw new Error('The pedal is not available. Plug it in, then use Choose device….');
+      return { transport: new WebUsbTransport(device, usb) };
+    }, 'serial', { patienceMs })
+      .catch(() => { /* reported through the state and the log */ });
+
+  const chooseUsb = async () => {
+    if (!usb) return;
+    let device;
+    try {
+      device = await requestPedalDevice(usb);
+    } catch (err) {
+      // NotFoundError: the user closed the chooser without picking a device.
+      if (/** @type {Error} */ (err).name !== 'NotFoundError') {
+        addLog({ source: 'app', level: LogLevel.ERROR, time: null, dropped: 0, text: `Could not choose a device: ${/** @type {Error} */ (err).message}` });
+      }
+      return;
+    }
+    await connectToUsb(device);
+  };
+
   const choose = async () => {
+    if (link === 'usb') return chooseUsb();
     if (!serial) return;
     let port;
     try {
@@ -289,13 +326,21 @@ function main() {
   };
 
   panel.connect.addEventListener('click', async () => {
+    if (link === 'usb' && usb) {
+      // Use the pedal the user already allowed, if there is exactly one.
+      const devices = await knownPedalDevices(usb);
+      if (devices.length === 1) await connectToUsb(devices[0]);
+      else await chooseUsb();
+      return;
+    }
     if (!serial) return;
     const ports = await knownPorts(serial);
     // Use the port the user already allowed, if there is exactly one.
     if (ports.length === 1) await connectTo(ports[0]);
     else await choose();
   });
-  panel.choosePort.addEventListener('click', choose);
+  panel.choosePort.addEventListener('click', () => { void choose(); });
+  if (link === 'usb') panel.choosePort.textContent = 'Choose device…';
   /** Controls of the demo pedal, while connected to it. @type {ReturnType<typeof demoControls> | null} */
   let demo = null;
   const demoPanel = el('demo-controls');
@@ -336,10 +381,17 @@ function main() {
   // A port the user chose came back (plugged in again, or the pedal restarted).
   const events = /** @type {EventTarget | null} */ (/** @type {unknown} */ (serial));
   events?.addEventListener('connect', (event) => {
-    if (conn.state !== 'lost' || conn.kind !== 'serial') return;
+    if (link !== 'serial' || conn.state !== 'lost' || conn.kind !== 'serial') return;
     const port = /** @type {import('./transport/web-serial.js').SerialPortLike} */ (/** @type {unknown} */ (event.target));
     // The pedal has only just started, so give it longer to answer.
     void connectTo(port, 10000);
+  });
+  // The same over WebUSB: the pedal, in its serial mode, came back
+  usb?.addEventListener('connect', (event) => {
+    if (link !== 'usb' || conn.state !== 'lost' || conn.kind !== 'serial') return;
+    const d = event.device;
+    if (d.vendorId !== PEDAL_USB.vendorId || d.productId !== PEDAL_USB.productId) return;
+    void connectToUsb(d, 10000);
   });
 }
 

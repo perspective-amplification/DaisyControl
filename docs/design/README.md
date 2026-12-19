@@ -15,7 +15,7 @@ The app and the pedal talk through the DaisyFX control protocol, specified in [d
 ## Constraints
 
 - **Browser APIs.** Web Serial (the control link) and WebUSB (firmware update) work only in a secure context, which means HTTPS (GitHub Pages) or `http://localhost`. A `file://` page does not qualify. Both need a user gesture to choose the device.
-- **Browsers.** Chrome and Edge on desktop. Android Chrome is a later target and needs testing on the actual tablet; Safari and iPadOS have no Web Serial and are out of scope.
+- **Browsers.** Chrome and Edge on desktop, with Web Serial. Chrome on Android, with WebUSB for the control link too: on the owner's tablet (2026-12-19) it reported Web Serial but offered it no USB port, while WebUSB reached the pedal. Safari and iPadOS have neither and are out of scope.
 - **No build step, no CDN.** The app is served as plain files. Dependencies are vendored and listed in [third-party.md](../third-party.md).
 - **Transport independence.** The protocol does not depend on the transport, so the code that frames and decodes messages must not depend on Web Serial.
 - **Windows driver.** The serial link needs no driver, but firmware update needs the WinUSB driver for the Daisy bootloader's update mode (see DaisyFX `docs/firmware-update.md`).
