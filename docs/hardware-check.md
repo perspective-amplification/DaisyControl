@@ -189,7 +189,7 @@ When both builds pass, put the pedals back as they were (Upload from file and Re
 
 ## 17. Switching builds
 
-Needs DaisyControl with the Build choice (after v1.5.1) and a DaisyFX release with files for both builds. Every pedal runs either build; for the amp build's sound, patch the left output to the right input and send the right output to the amplifier. Run it on one pedal, the original one, say.
+Needs DaisyControl v1.6.0 or later and a DaisyFX release with files for both builds. Every pedal runs either build; for the amp build's sound, patch the left output to the right input and send the right output to the amplifier. Run it on one pedal, the original one, say.
 
 1. Back up the sounds (Sounds tab, Back up to file) and the configuration (Configuration tab, Download to file). On the Settings and firmware tab, note the settings.
 2. Under Update, Choose a .bin file and pick the amp build's file (for example `DaisyFX-<version>-amp.bin` from the release). Look for: refused, saying the file is for the Amp build and to choose it under Build first. Update pedal… stays disabled.

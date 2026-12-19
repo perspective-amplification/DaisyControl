@@ -2,6 +2,12 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.6.0
+
+- Switch a pedal between the stereo and amp builds from the firmware update. Every pedal runs either build: under Update, choose the other build under Build, then Check for updates or choose a file for that build. The confirmation says it switches the build, and that the sounds, configuration and settings are kept (each chain is measured again on the new build; the amp build's cab settings start from their defaults, and the stereo build drops them). Without that choice, a file for the other build is still refused, now saying how to switch.
+- The demo pedal comes back after a simulated update, on the build written, rather than staying in update mode.
+- Works with the same firmware as v1.5.1: nothing new is sent to the pedal.
+
 ## v1.5.1
 
 - On a phone-width screen the page fits the screen again, so it is not zoomed out and dialogs such as Add chain from library are not cut off. Two things made it wider: the Log tab's count of new warnings and errors, whose text for screen readers sat outside the tab bar, and the configuration editor's buttons for each chain (Edit chain, Save as JSON, Duplicate, Delete), which now wrap onto a second row when there is no room.
