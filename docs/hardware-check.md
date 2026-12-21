@@ -216,13 +216,13 @@ A repeatable check after a change to connecting, touch, the layout or firmware u
 
 ## 19. Split blocks
 
-Needs DaisyFX with protocol version 20 and this app, both not yet released: serve the app from this repository, and build and load the firmware. Run it on the stereo build with both outputs heard, then steps 5 and 6 as marked. Not yet run.
+Needs DaisyFX with protocol version 20 and this app, both not yet released: serve the app from this repository, and build and load the firmware. Run it on the stereo build with both outputs heard, then steps 5 and 6 as marked. With only the left output plugged in, every sound has both sides on the left, at half level, so steps 3 and 4 need both cables. The results so far are in the [roadmap](../roadmap.md) ("Split blocks (dual mono)").
 
 1. Back up the sounds (Sounds tab, Back up to file) and the configuration (Configuration tab, Download to file).
-2. Edit running configuration, then Add chain from library or a new chain, then Edit chain. Add Split, put a different, easily told apart effect on each side (a drive on the left and a delay on the right, say), and Upload to pedal (**changes the pedal**). Look for: No problems found, and after the restart a cost for the chain on the Configuration tab near the editor's estimate. Write down both figures.
+2. Either Open file in editor and choose DaisyFX's `configs/examples/split.json` (a chorus on the left and a drive on the right, a second chain with the right side dry, and sounds for steps 3 and 4), or build one: Edit running configuration, then Add chain from library or a new chain, then Edit chain, and Add Split, with a different, easily told apart effect on each side. Then Upload to pedal (**changes the pedal**). Look for: No problems found, and after the restart a cost for the chain on the Configuration tab near the editor's estimate. Write down both figures.
 3. Play it. Listen for: only the left effect on the left output and only the right on the right. Delete one side's effect, upload again (**changes the pedal**), and listen for that side dry.
 4. Put a control on a knob with a mapping to the Left level, and tick Mix to mono, then upload (**changes the pedal**). Listen for: the knob fading the left side only, and both sides on both outputs.
-5. With Mix to mono off, plug in one output only. Listen for: both sides in it.
+5. With Mix to mono off, plug in the left output only. Listen for: both sides in it (in the example, Right only then gives the drive on the left). Plug the right one in again: the left output of Right only goes silent.
 6. On the amp build, upload the same configuration (**changes the pedal**). Listen for: both sides together at the amplifier.
 7. Restore the configuration and the sounds from step 1 (**changes the pedal**).
 
