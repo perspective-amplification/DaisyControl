@@ -202,6 +202,18 @@ Needs DaisyControl v1.6.0 or later and a DaisyFX release with files for both bui
 6. Switch back the same way, choosing Stereo under Build and the stereo build's file (**changes the pedal**). Look for: the same, now for the Stereo build, and the cab settings gone from the settings.
 7. Disconnect and connect again. Look for: Build back on the pedal's own build.
 
+## 18. On the Android tablet
+
+A repeatable check after a change to connecting, touch, the layout or firmware update; section 11 is the first trial, with more to write down. Use the published app in Chrome, and the pedal on a USB cable that carries data. Before starting, back up the sounds (Sounds tab, Back up to file) and the configuration (Configuration tab, Download to file).
+
+1. Connect on the Pedal tab. Sends what section 1 sends. Look for: the pedal listed, Connected, every section filled in, and "Connects to the pedal with: WebUSB" under Browser support on the Log tab.
+2. Choose a sound, and drag a parameter by finger. Sends `SELECT_SOUND` and `SET_PARAMETER`. Look for: the pedal following, and a knob turned on the pedal showing in the app.
+3. Unplug the cable, and plug it back in. Look for: "The pedal was disconnected", then either connected again by itself or Connect working at once. Write down which.
+4. On the Sounds tab, Save current sound (**changes the pedal**). Sends `SAVE_SOUND` after the confirmation. Look for: the edited mark cleared. The backup made before starting should be in the tablet's downloads.
+5. On the Configuration tab, Edit running configuration, then Edit chain. By finger, drag a control onto a knob and an effect type into the tree, scroll the page, and Undo. Look for: each working without scrolling the page by mistake, with the tablet held either way.
+6. Install the app from Chrome's menu, turn off the network and open it. Look for: the app opening and Connect working as online.
+7. Turn the network on. On Settings and firmware, Check for updates and update the pedal (**changes the pedal**; the version it already runs will do). Sends `ENTER_BOOTLOADER`, then writes the firmware. Look for: "Update confirmed" after the restart, with the sounds and configuration as they were. Afterwards, restore the sounds from the backup if step 4 saved something not wanted (**changes the pedal**).
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16, phase 9e for section 18): what passed, on which build, firmware and browser, and anything that did not.

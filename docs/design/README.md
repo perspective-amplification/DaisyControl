@@ -14,8 +14,8 @@ The app and the pedal talk through the DaisyFX control protocol, specified in [d
 
 ## Constraints
 
-- **Browser APIs.** Web Serial (the control link) and WebUSB (firmware update) work only in a secure context, which means HTTPS (GitHub Pages) or `http://localhost`. A `file://` page does not qualify. Both need a user gesture to choose the device.
-- **Browsers.** Chrome and Edge on desktop, with Web Serial. Chrome on Android, with WebUSB for the control link too: on the owner's tablet (2026-12-19) it reported Web Serial but offered it no USB port, while WebUSB reached the pedal. Safari and iPadOS have neither and are out of scope.
+- **Browser APIs.** Web Serial (the control link on a computer) and WebUSB (firmware update, and the control link on Android) work only in a secure context, which means HTTPS (GitHub Pages) or `http://localhost`. A `file://` page does not qualify. Both need a user gesture to choose the device.
+- **Browsers.** Chrome and Edge on desktop, with Web Serial. Chrome on Android, with WebUSB for the control link too: on the owner's tablet (2026-12-19) it reported Web Serial but offered it no USB port, while WebUSB reached the pedal, and the owner now uses the app that way. The app chooses between them (`chooseLink()`, `src/ui/support.js`), and Connect with, under Browser support, overrides the choice. A Windows computer has to use Web Serial, as Windows' own driver holds the serial interface. The tablet can use only the published app, as it cannot open a computer's `localhost`. Safari and iPadOS have neither and are out of scope.
 - **No build step, no CDN.** The app is served as plain files. Dependencies are vendored and listed in [third-party.md](../third-party.md).
 - **Transport independence.** The protocol does not depend on the transport, so the code that frames and decodes messages must not depend on Web Serial.
-- **Windows driver.** The serial link needs no driver, but firmware update needs the WinUSB driver for the Daisy bootloader's update mode (see DaisyFX `docs/firmware-update.md`).
+- **Windows driver.** The serial link needs no driver, but firmware update needs the WinUSB driver for the Daisy bootloader's update mode (see DaisyFX `docs/firmware-update.md`). Android needs none.

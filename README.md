@@ -2,11 +2,11 @@
 
 A browser app for controlling Daisy Seed guitar effects pedals over USB: show and select the current effect, edit its parameters, manage and back up its sounds, update the firmware, and build configurations and effect chains, by drag and drop or the keyboard. It is the control half of the Perspective Amplification Daisy platform.
 
-**Status:** early. The page connects to a pedal (or a built-in demo pedal) and shows its firmware and log; shows and edits the current effect, including how a chain is built and its free inner parameters; plays, saves, organises and backs up the pedal's sounds; changes its settings; downloads and uploads its configuration; and updates the pedal's firmware from the DaisyFX releases. Its configuration editor builds and changes configurations and chains: chains added, copied, reordered and deleted; a chain's blocks and effects arranged by drag and drop or the keyboard; its controls, mappings, fixed and starting values in forms, with a live description and an estimate of what the pedal needs; saved as JSON or `.bin`, or uploaded. Roadmap phases 6 and 7 are built and checked in Node and in demo mode; the owner's checks on a pedal ([hardware-check.md](docs/hardware-check.md)) are still to come, and firmware update is checked on the stereo build only. The app is built phase by phase from the [roadmap](roadmap.md).
+**Status:** in use, on the owner's two pedals, from a Windows computer and an Android tablet. The page connects to a pedal (or a built-in demo pedal) and shows its firmware and log; shows and edits the current effect, including how a chain is built and its free inner parameters; plays, saves, organises and backs up the pedal's sounds; changes its settings; downloads and uploads its configuration; and updates the pedal's firmware from the DaisyFX releases, or switches it between the stereo and amp builds. Its configuration editor builds and changes configurations and chains: chains added, copied, reordered and deleted; a chain's blocks and effects arranged by drag and drop or the keyboard; its controls, mappings, fixed and starting values in forms, with a live description and an estimate of what the pedal needs; saved as JSON or `.bin`, or uploaded. What has been checked on a pedal, and what has not, is in the [roadmap](roadmap.md); the checks themselves are in [hardware-check.md](docs/hardware-check.md).
 
 | | |
 | --- | --- |
-| Runs in | Chrome or Edge on Windows first, then Android tablets (see the [roadmap](roadmap.md)). Apple devices are not supported. |
+| Runs in | Chrome or Edge on Windows, and Chrome on [Android tablets](#on-an-android-tablet). Apple devices are not supported: their browsers have neither Web Serial nor WebUSB. |
 | Talks to | Daisy firmware that speaks the DaisyFX control protocol, over USB serial (Web Serial on a computer, WebUSB on Android); firmware update over WebUSB, which on Windows needs the WinUSB driver (see the app's Firmware section, on the Settings and firmware tab) |
 | Hosted at | https://perspective-amplification.github.io/DaisyControl/ (GitHub Pages, published from release tags) |
 | Licence | GPL-3.0-or-later (see [LICENSE](LICENSE)) |
@@ -16,8 +16,19 @@ A browser app for controlling Daisy Seed guitar effects pedals over USB: show an
 
 | Project | Contents | Tested with this repository |
 |---------|----------|-----------------------------|
-| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | Works with protocol version 19 only (DaisyFX v1.2.0); a pedal on another version can still be connected to and updated. |
+| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | Works with protocol version 19 only (DaisyFX v1.2.0 or later); a pedal on another version can still be connected to and updated. |
 | [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform) | Controller board hardware (CERN-OHL-S-2.0) | *Not yet tested.* |
+
+## On an Android tablet
+
+The published app does everything on a tablet that it does on a computer, firmware update included.
+
+1. Join the tablet and the pedal with a USB cable that carries data, not a charge-only one. A Daisy Seed 3 has a USB-C socket, so a USB-C to USB-C cable reaches it; an original Seed is micro USB and needs an OTG adapter.
+2. Open https://perspective-amplification.github.io/DaisyControl/ in Chrome and press Connect on the Pedal tab, then choose the pedal and allow Chrome to use it.
+
+- **If Chrome lists no pedal:** on the Log tab, Browser support should say "Connects to the pedal with: WebUSB". If it says Web Serial, set Connect with, just below, to WebUSB, or turn off Desktop site in Chrome's menu.
+- **Firmware update** needs no driver on Android. Chrome may ask for the pedal again, as "DFU in FS Mode", while it is in update mode.
+- **A copy served from a computer does not work on the tablet** for a pedal: `localhost` there is the tablet itself, and any other plain `http` address is not a secure page. Use the published app.
 
 ## Building and running
 
