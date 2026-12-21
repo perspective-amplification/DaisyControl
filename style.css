@@ -427,6 +427,12 @@ input[aria-invalid="true"] {
   border-top: var(--pa-border);
 }
 
+/* The setting selected in the pedal's settings menu */
+.param.selected {
+  background: var(--pa-paper);
+  box-shadow: -0.4rem 0 0 var(--pa-paper), -0.65rem 0 0 var(--pa-amber);
+}
+
 .param-head {
   display: flex;
   flex-direction: column;

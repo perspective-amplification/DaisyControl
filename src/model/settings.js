@@ -4,7 +4,7 @@
 
 import { PedalError, TimeoutError } from '../link/client.js';
 import { getSettings } from '../link/paging.js';
-import { ErrorCode, Mode, MsgType, ParamKind } from '../link/protocol.js';
+import { ErrorCode, Mode, MsgType, NONE_U8, ParamKind } from '../link/protocol.js';
 
 /** @typedef {import('../link/messages.js').Message} Message */
 /** @typedef {import('../link/messages.js').ParamRecord} ParamRecord */
@@ -76,7 +76,7 @@ export function heelToeProblem(settings, id, value) {
 export function explainSettingError(err, id) {
   if (err instanceof PedalError) {
     if (err.code === ErrorCode.BAD_STATE) {
-      return 'The pedal cannot change settings now: its settings menu or tuner is open, or it is about to restart.';
+      return 'The pedal cannot change this setting now: its tuner is open, its expression pedal is being swept, or it is about to restart.';
     }
     if (err.code === ErrorCode.BAD_PAYLOAD) {
       if (id === SettingId.HEEL || id === SettingId.TOE) {
@@ -95,8 +95,12 @@ export function explainSettingError(err, id) {
  * connected; no DOM code.
  *
  * - Read on each connection, once the session has read the effect list.
- * - Followed through SETTINGS notifications (sent when the settings change on
- *   the pedal), reading further pages when there are more.
+ * - Followed through SETTINGS notifications, sent as the settings change in
+ *   the pedal's settings menu (version 19), reading further pages when there
+ *   are more. They can come faster than the pages are read: only the latest
+ *   waits.
+ * - The menu can be open while the app changes settings; `menuSelection` is
+ *   what is selected in it.
  * - Each change is a SET_SETTING sent only from a user's change to a setting
  *   control (AGENTS.md). Rapid changes are merged as parameter edits are; the
  *   pedal's reply is what is shown. A heel and toe that would be less than
@@ -122,6 +126,10 @@ export class SettingsStore {
     this.edits = new Map();
     /** @type {Map<string, Set<(arg: any) => void>>} */
     this.listeners = new Map();
+    /** Whether a notification is being followed, and the latest to come since. */
+    this.following = false;
+    /** @type {Message | null} */
+    this.nextNote = null;
 
     session.on('change', ({ what }) => {
       if (what === 'effects') {
@@ -135,7 +143,7 @@ export class SettingsStore {
       }
     });
     conn.on('notification', (m) => {
-      if (m.type === MsgType.SETTINGS && this.settings && session.live) void this.follow(m);
+      if (m.type === MsgType.SETTINGS && this.settings && session.live) void this.notified(m);
     });
   }
 
@@ -163,23 +171,38 @@ export class SettingsStore {
     this.emit('message', text);
   }
 
-  /** Whether settings can be changed now: connected and playing (not in the tuner or the settings menu). */
+  /** Whether settings can be changed now: connected, and playing or in the settings menu (not in the tuner). */
   get canEdit() {
     const s = this.session;
-    return s.live && !!s.features?.supported && s.state?.mode === Mode.PLAYING && !!this.settings;
+    return s.live && !!s.features?.supported && !!this.settings
+      && (s.state?.mode === Mode.PLAYING || s.state?.mode === Mode.SETTINGS);
   }
 
-  /** Why settings cannot be changed now, or null. */
+  /**
+   * The row selected in the pedal's settings menu, and whether it is being
+   * edited there (E2, or a sweep of the expression pedal); null when the menu
+   * is not open. Settings that share the row are selected together.
+   * @returns {{ row: number, editing: boolean } | null}
+   */
+  get menuSelection() {
+    const s = this.session;
+    const state = s.live ? s.state : null;
+    if (!state || state.mode !== Mode.SETTINGS || state.selectedRow === undefined || state.selectedRow === null || state.selectedRow === NONE_U8) return null;
+    return { row: state.selectedRow, editing: !!state.editing };
+  }
+
+  /** Why settings cannot be changed now, or what to know when they are; or null. */
   get note() {
     const s = this.session;
     if (!s.live) return 'Not connected: showing the settings as they were.';
-    if (s.state?.mode === Mode.SETTINGS) return 'The pedal’s settings menu is open. Settings can be changed here again when it is closed.';
+    if (s.state?.mode === Mode.SETTINGS) return 'The pedal’s settings menu is open. Changes show both here and on the pedal, which stores them when the menu is closed.';
     if (s.state?.mode === Mode.TUNER) return 'The pedal is in tuner mode. Settings can be changed here again when it leaves the tuner.';
     return null;
   }
 
   clear() {
     this.token++;
+    this.nextNote = null;
     this.cancelEdits();
     this.settings = null;
     this.emit('change', { what: 'list' });
@@ -198,6 +221,25 @@ export class SettingsStore {
     } catch (err) {
       if (token !== this.token) return;
       this.message(`Could not read the pedal’s settings: ${/** @type {Error} */ (err).message}`);
+    }
+  }
+
+  /**
+   * Follows a notification, or the latest one that came meanwhile.
+   * @param {Message} note
+   */
+  async notified(note) {
+    this.nextNote = note;
+    if (this.following) return;
+    this.following = true;
+    try {
+      while (this.nextNote) {
+        const m = this.nextNote;
+        this.nextNote = null;
+        await this.follow(m);
+      }
+    } finally {
+      this.following = false;
     }
   }
 

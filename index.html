@@ -73,6 +73,7 @@
             <button type="button" id="demo-knob-2">Turn K2</button>
             <button type="button" id="demo-e1-turn">Turn E1</button>
             <button type="button" id="demo-e1-push">Push E1</button>
+            <button type="button" id="demo-e2-turn">Turn E2</button>
             <button type="button" id="demo-next">Next sound</button>
             <button type="button" id="demo-tuner">Tuner on or off</button>
             <button type="button" id="demo-menu">Sound menu open or closed</button>
@@ -251,7 +252,7 @@
     <div id="panel-settings" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
         <h2 id="settings-heading">Settings</h2>
-        <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
+        <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once, also in the pedal’s settings menu if it is open. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
         <p id="settings-note" class="message" hidden></p>
         <p id="settings-message" class="message problem" role="alert" hidden></p>
         <div id="settings-list" class="params"></div>

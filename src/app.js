@@ -380,6 +380,7 @@ function main() {
   el('demo-knob-2').addEventListener('click', () => demo?.turnKnob(1));
   el('demo-e1-turn').addEventListener('click', () => demo?.turnE1());
   el('demo-e1-push').addEventListener('click', () => demo?.pushE1());
+  el('demo-e2-turn').addEventListener('click', () => demo?.turnE2());
   el('demo-next').addEventListener('click', () => demo?.nextSound());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
   el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());

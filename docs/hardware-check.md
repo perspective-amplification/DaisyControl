@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app in this repository is DaisyControl v1.0.0 and works with protocol version 17 and later: DaisyFX v0.10.0 and later. A pedal on older firmware gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
+- The app in this repository works with protocol version 19 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
 - From v1.1.0 the sections are on tabs: Pedal (the Pedal and Effect sections), Sounds, Configuration (with the editor), Settings and firmware, and Log (with Browser support). A step that names a section means that section on its tab.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
@@ -35,7 +35,8 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 1. Change the tuner reference and the metronome level. Sends `SET_SETTING` for each change (**changes the pedal**, stored by the pedal about two seconds later). Look for: the pedal's settings menu showing the new values, and no audible dropout while it stores them.
 2. Set the expression pedal heel to within 0.2 of the toe. Look for: a message saying they must be at least 0.2 apart; nothing is sent.
-3. Open the settings menu on the pedal. Look for: the Settings controls turned off, with a note. Change a setting there and leave the menu. Look for: the new value in the page.
+3. Open the settings menu on the pedal (hold footswitches 1 and 2; protocol version 19). Look for: a note that it is open, and the setting selected on the pedal marked as E1 turns through them. Push E1 and turn E2 to change one. Look for: "Being changed on the pedal" and the value following. Change another in the page, which sends `SET_SETTING` (**changes the pedal**). Look for: the new value on the pedal's display. Leave the menu. Look for: both values kept, also after a restart.
+   Select Exp Pedal, push E1 and change the heel in the page. Look for: a refusal naming the sweep. Rock the pedal and push E1. Look for: the new heel and toe in the page.
 4. Amp build only: the cab rolloff, presence and level settings shown, in Hz and dB.
 5. Put the settings back as they were.
 

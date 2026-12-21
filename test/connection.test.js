@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Connection, describeVersion, explainError } from '../src/model/connection.js';
 import { TimeoutError } from '../src/link/client.js';
-import { FEATURE_VERSIONS, featuresFor, hasFeature, LogLevel, MsgType, Platform } from '../src/link/protocol.js';
+import { featuresFor, LogLevel, MsgType, Platform } from '../src/link/protocol.js';
 import { createMemoryPair } from '../src/transport/memory.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
 import { createDemoLink, demoFirmware } from '../src/fake/demo.js';
@@ -76,36 +76,20 @@ test('an older pedal connects, with a message to update its firmware', async () 
   const conn = new Connection(fast);
   await conn.connect(fakeFactory({ protocolVersion: 4 }).factory, 'demo');
   assert.equal(conn.state, 'connected');
-  assert.match(conn.message, /version 4, and this app needs version 17 or later\. Update the firmware/);
+  assert.match(conn.message, /version 4, and this app is for version 19\. Update the firmware/);
   await conn.disconnect();
 });
 
-test('describeVersion: from version 17 on, unless the pedal needs a newer app', () => {
-  const v = (n, oldest) => describeVersion({ protocolVersion: n, features: featuresFor(n, oldest) });
-  assert.deepEqual(v(17), { supported: true, text: null, note: null });
-  assert.deepEqual(v(17, null), { supported: true, text: null, note: null }, 'no oldest app version (DaisyFX v0.10.0): 17');
-  assert.deepEqual(v(18), { supported: true, text: null, note: null });
-  const newer = v(19);
-  assert.equal(newer.supported, true, 'a newer firmware works, as far as the app knows it');
-  assert.equal(newer.text, null);
-  assert.match(newer.note, /version 19, newer than this app knows \(version 18\)/);
-  const tooOld = v(19, 19);
-  assert.equal(tooOld.supported, false);
-  assert.match(tooOld.text, /needs a newer DaisyControl: it works with apps for protocol version 19 or later/);
-  assert.equal(v(16).supported, false);
-  assert.match(v(16).text, /needs version 17 or later\. Update the firmware/);
-  assert.equal(v(0).supported, false);
-});
-
-test('features: on from the version that added them, only for a supported pedal', () => {
-  const f = featuresFor(17);
-  assert.deepEqual([f.version, f.supported, f.older, f.newer, f.appTooOld, f.oldestAppVersion], [17, true, false, false, false, 17]);
-  assert.throws(() => hasFeature(f, 'no such feature'), /unknown feature/);
-  assert.deepEqual(FEATURE_VERSIONS, { keepLevel: 18 });
-  assert.equal(hasFeature(f, 'keepLevel'), false, 'not on a version 17 pedal');
-  assert.equal(hasFeature(featuresFor(18), 'keepLevel'), true);
-  assert.equal(hasFeature(featuresFor(19), 'keepLevel'), true, 'nor off on a newer one');
-  assert.equal(hasFeature(featuresFor(18, 19), 'keepLevel'), false, 'nor on a pedal that needs a newer app');
+test('describeVersion: only the app\'s own version, and otherwise which side to update', () => {
+  const v = (n) => describeVersion({ protocolVersion: n, features: featuresFor(n) });
+  assert.deepEqual(v(19), { supported: true, text: null });
+  for (const n of [0, 17, 18]) {
+    assert.equal(v(n).supported, false);
+    assert.match(v(n).text, new RegExp(`version ${n}, and this app is for version 19\\. Update the firmware`));
+  }
+  assert.equal(v(20).supported, false);
+  assert.match(v(20).text, /needs a newer DaisyControl: it uses protocol version 20, and this app is for version 19/);
+  for (const n of [18, 20]) assert.match(v(n).text, /only the firmware details, the log and firmware update/);
 });
 
 test('a pedal that never answers: back to disconnected with a reason', async () => {

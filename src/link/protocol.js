@@ -4,35 +4,14 @@
 
 /**
  * Constants of the DaisyFX control protocol (docs/protocol.md in DaisyFX),
- * all in one place. From DaisyFX v1.0.0 (protocol version 17) the app works
- * with every protocol version from OLDEST_PROTOCOL_VERSION to its own, and
- * with newer ones as far as it knows them, turning features on by version
- * (the document's "From DaisyFX v1.0.0").
+ * all in one place. The app works with exactly one protocol version, its own:
+ * there is no backwards compatibility for now (the document's
+ * "Compatibility"). With any other version it only identifies the pedal,
+ * shows its log and updates its firmware.
  */
 
-/** The newest protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 18;
-
-/** The oldest protocol version this app works with: DaisyFX v1.0.0's. */
-export const OLDEST_PROTOCOL_VERSION = 17;
-
-/**
- * INFO's oldest app version when a pedal does not send it (DaisyFX v0.10.0):
- * the document says to take 17.
- */
-export const DEFAULT_OLDEST_APP_VERSION = 17;
-
-/**
- * The protocol version that added each feature the app uses after
- * OLDEST_PROTOCOL_VERSION, by name: a feature is on for a pedal of that
- * version or later; check with `hasFeature`.
- * - keepLevel: LIMITS ends with the keep level, and the pedal applies the
- *   refuse level only on the first startup after an upload (version 18).
- *   The app reads the field when it is there, so a pedal without it is
- *   described as before.
- * @type {Readonly<Record<string, number>>}
- */
-export const FEATURE_VERSIONS = Object.freeze({ keepLevel: 18 });
+/** The protocol version this app implements; it sends it in HELLO. */
+export const APP_PROTOCOL_VERSION = 19;
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -246,44 +225,22 @@ export const CHAIN_FORMATS = Object.freeze([1, 2]);
 /**
  * @typedef {object} Features
  * @property {number} version The pedal's protocol version
- * @property {boolean} supported The app works with the pedal: its version is
- *   OLDEST_PROTOCOL_VERSION or later, and it does not need a newer app
- * @property {boolean} older The pedal's version is older than the oldest the app works with
- * @property {boolean} newer The pedal's version is newer than the app's: the app
- *   works with it, without the features added since
- * @property {boolean} appTooOld INFO's oldest app version is newer than the app's
- * @property {number} oldestAppVersion INFO's oldest app version (or its default)
+ * @property {boolean} supported The app works with the pedal: they have the same version
+ * @property {boolean} older The pedal's version is older than the app's: update the firmware
+ * @property {boolean} newer The pedal's version is newer than the app's: update the app
  */
 
 /**
  * What the app can do with a pedal of the given protocol version. Any pedal
  * can still be identified (HELLO always gets INFO) and updated.
  * @param {number} version The pedal's protocol version, from INFO
- * @param {number | null} [oldestAppVersion] INFO's oldest app version; absent: 17
  * @returns {Features}
  */
-export function featuresFor(version, oldestAppVersion) {
-  const oldest = oldestAppVersion ?? DEFAULT_OLDEST_APP_VERSION;
-  const older = version < OLDEST_PROTOCOL_VERSION;
-  const appTooOld = oldest > APP_PROTOCOL_VERSION;
+export function featuresFor(version) {
   return {
     version,
-    supported: !older && !appTooOld,
-    older,
+    supported: version === APP_PROTOCOL_VERSION,
+    older: version < APP_PROTOCOL_VERSION,
     newer: version > APP_PROTOCOL_VERSION,
-    appTooOld,
-    oldestAppVersion: oldest,
   };
-}
-
-/**
- * Whether a feature from FEATURE_VERSIONS is on for the pedal: only for a
- * supported pedal of the version that added it or later.
- * @param {Features | null | undefined} features
- * @param {string} name A key of FEATURE_VERSIONS
- */
-export function hasFeature(features, name) {
-  const since = FEATURE_VERSIONS[name];
-  if (since === undefined) throw new Error(`unknown feature ${name}`);
-  return !!features?.supported && features.version >= since;
 }

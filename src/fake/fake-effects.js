@@ -210,30 +210,30 @@ export const DEMO_CONFIGURATION = Object.freeze({
 
 /**
  * The fake pedal's settings, with the IDs, ranges and options of the protocol
- * document's table. Defaults, steps, display rows, controls and display names
- * are the fake's own choices; the document does not give them.
+ * document's table, laid out as DaisyFX's menu is: heel and toe share the
+ * last row (version 19). Defaults and steps are the fake's own choices; the
+ * document does not give them all.
  * @param {boolean} amp Whether to include the amp build's settings
  * @returns {FakeParam[]}
  */
 export function demoSettings(amp) {
   /** @type {FakeParam[]} */
   const all = [
-    { id: 0, name: 'Tuner reference', displayName: 'Tuner ref', kind: ParamKind.VALUE, min: 420, max: 460, defaultValue: 440, step: 1 },
-    { id: 1, name: 'Metronome level', displayName: 'Click level', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.5, step: 0.05 },
-    { id: 2, name: 'Metronome sound', displayName: 'Click sound', kind: ParamKind.ENUM, min: 0, max: 3, defaultValue: 3, step: 1,
+    { id: 0, name: 'Tuner reference', displayName: 'Tuner Ref', displayRow: 2, kind: ParamKind.VALUE, min: 420, max: 460, defaultValue: 440, step: 1 },
+    { id: 1, name: 'Metronome level', displayName: 'K1 Met Vol', displayRow: 0, binding: Binding.KNOB, control: 0, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0.5, step: 0.05 },
+    { id: 2, name: 'Metronome sound', displayName: 'K2 Met Mode', displayRow: 1, binding: Binding.KNOB, control: 1, kind: ParamKind.ENUM, min: 0, max: 3, defaultValue: 3, step: 1,
       options: ['Bass', 'Snare', 'High', 'Click'] },
-    { id: 3, name: 'Bypass type', displayName: 'Bypass', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+    { id: 3, name: 'Bypass type', displayName: 'Bypass Type', displayRow: 3, kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
       options: ['Pass', 'True'] },
-    { id: 4, name: 'Cab rolloff', displayName: 'Cab rolloff', kind: ParamKind.VALUE, min: 2500, max: 7000, defaultValue: 5000, step: 100 },
-    { id: 5, name: 'Cab presence', displayName: 'Cab presence', kind: ParamKind.VALUE, min: -6, max: 9, defaultValue: 0, step: 0.5 },
-    { id: 6, name: 'Cab level', displayName: 'Cab level', kind: ParamKind.VALUE, min: -12, max: 12, defaultValue: 0, step: 0.5 },
-    { id: 7, name: 'Start On', displayName: 'Start on', kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
-      options: ['First', 'Last'], binding: Binding.BUTTON, control: 1 }, // E2's push
-    { id: 9, name: 'Expression pedal heel', displayName: 'Exp heel', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
-    { id: 10, name: 'Expression pedal toe', displayName: 'Exp toe', kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
+    { id: 4, name: 'Cab rolloff', displayName: 'K3 Cab Roll', displayRow: 4, binding: Binding.KNOB, control: 2, kind: ParamKind.VALUE, min: 2500, max: 7000, defaultValue: 5000, step: 100 },
+    { id: 5, name: 'Cab presence', displayName: 'K4 Cab Pres', displayRow: 5, binding: Binding.KNOB, control: 3, kind: ParamKind.VALUE, min: -6, max: 9, defaultValue: 0, step: 0.5 },
+    { id: 6, name: 'Cab level', displayName: 'K5 Cab Vol', displayRow: 6, binding: Binding.KNOB, control: 4, kind: ParamKind.VALUE, min: -12, max: 12, defaultValue: 0, step: 0.5 },
+    { id: 7, name: 'Start On', displayName: 'Start On', displayRow: amp ? 7 : 4, kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+      options: ['First', 'Last'] },
+    { id: 9, name: 'Expression pedal heel', displayName: 'Exp Heel', displayRow: amp ? 8 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
+    { id: 10, name: 'Expression pedal toe', displayName: 'Exp Toe', displayRow: amp ? 8 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
   ];
-  const shown = all.filter((s) => amp || s.id < 4 || s.id > 6);
-  return shown.map((s, row) => ({ ...s, displayRow: row, binding: s.binding ?? Binding.ENCODER, control: s.control ?? 0 }));
+  return all.filter((s) => amp || s.id < 4 || s.id > 6);
 }
 
 /** Made-up figures for LIMITS. */

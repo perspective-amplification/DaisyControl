@@ -9,7 +9,7 @@ import {
   decodeRequest, encodeDescriptionRecord, encodePedalMessage, isKnownRequestType,
 } from '../link/messages.js';
 import {
-  APP_PROTOCOL_VERSION, Binding, FEATURE_VERSIONS, Bootloader, ChainNodeKind, ConfigSource, DEFAULT_OLDEST_APP_VERSION, ControlFlag, CostTable, ErrorCode,
+  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode,
   LogLevel, MAX_KEY_LENGTH, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
   ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
@@ -341,7 +341,7 @@ export class EffectInstance {
 /**
  * @typedef {object} FakePedalOptions
  * @property {number} [protocolVersion] Reported in INFO; default the app's version
- * @property {number | null} [oldestAppVersion] The oldest app version INFO reports (DaisyFX v1.0.0); default 17, null for none (DaisyFX v0.10.0)
+ * @property {number | null} [oldestAppVersion] The oldest app version INFO reports; default its own protocol version, null for none
  * @property {Uint8Array} [futureTail] Bytes added to the end of every message the fake sends but LOG and PONG, as a later firmware's new fields would be
  * @property {number} [platform] Default stereo
  * @property {number} [bootloader] Default v6.1 or later
@@ -367,7 +367,7 @@ export class FakePedal {
    */
   constructor(transport, options = {}) {
     this.protocolVersion = options.protocolVersion ?? APP_PROTOCOL_VERSION;
-    this.oldestAppVersion = options.oldestAppVersion === undefined ? DEFAULT_OLDEST_APP_VERSION : options.oldestAppVersion;
+    this.oldestAppVersion = options.oldestAppVersion === undefined ? this.protocolVersion : options.oldestAppVersion;
     this.futureTail = options.futureTail ?? new Uint8Array(0);
     this.platform = options.platform ?? Platform.STEREO;
     this.bootloader = options.bootloader ?? Bootloader.V6_1_OR_LATER;
@@ -404,6 +404,12 @@ export class FakePedal {
     /** @type {Map<number, number>} */
     this.settingValues = new Map(this.settings.map((s) => [s.id, Math.fround(s.defaultValue)]));
     this.settingsChangedOnPedal = false;
+    /**
+     * The settings menu (version 19): the row E1 has selected, the row at the
+     * top of the view, whether E2 is editing (or, on the expression pedal's
+     * row, it is being swept), and knobs waiting to be picked up.
+     */
+    this.menu = { row: 0, first: 0, editing: false, armed: /** @type {Set<number>} */ (new Set()) };
     this.lastSoundIndex = 0;
 
     this.mode = Mode.PLAYING;
@@ -757,12 +763,14 @@ export class FakePedal {
     if (this.edited()) flags |= StateFlag.EDITED;
     if (this.editing && this.selectionShown()) flags |= StateFlag.EDITING;
     if (this.soundMenuOpen) flags |= StateFlag.SOUND_MENU;
+    const menu = this.mode === Mode.SETTINGS ? this.menu : null; // version 19
+    if (menu?.editing) flags |= StateFlag.EDITING;
     return {
       mode: this.mode, effectIndex: this.effectIndex, soundIndex: this.soundIndex, flags, soundCount: this.sounds.length,
-      selectedRow: this.selectionShown() ? this.selectedRow : NONE_U8,
-      pickup: [...this.armed].reduce((bits, k) => bits | (1 << k), 0),
-      // Version 17: kept in the tuner and settings; 0 with no current effect.
-      firstRow: this.protocolVersion >= 17 ? (this.current() ? this.firstRow : 0) : undefined,
+      selectedRow: menu ? menu.row : this.selectionShown() ? this.selectedRow : NONE_U8,
+      pickup: [...(menu ?? this).armed].reduce((bits, k) => bits | (1 << k), 0),
+      // Kept in the tuner; 0 with no current effect.
+      firstRow: menu ? menu.first : this.current() ? this.firstRow : 0,
     };
   }
 
@@ -805,10 +813,7 @@ export class FakePedal {
           protocolVersion: this.protocolVersion, platform: this.platform, bootloader: this.bootloader,
           maxPayload: this.maxPayload, firmwareName: this.firmwareName, firmwareVersion: this.firmwareVersion,
           // Version 13's counts; the fake leaves them out when told to speak an older version.
-          panel: this.protocolVersion >= 17 ? this.panel
-            : this.protocolVersion >= 14 ? { ...this.panel, rowLimit: undefined }
-              : this.protocolVersion >= 13 ? { ...this.panel, roleKnobs: undefined, rowLimit: undefined } : null,
-          oldestAppVersion: this.protocolVersion >= 17 ? this.oldestAppVersion : null,
+          panel: this.panel, oldestAppVersion: this.oldestAppVersion,
         });
         this.flushLogs();
         return;
@@ -865,7 +870,7 @@ export class FakePedal {
 
       case MsgType.GET_LIMITS:
         // The keep level ends LIMITS from version 18
-        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS, keep: this.protocolVersion >= FEATURE_VERSIONS.keepLevel ? DEMO_LIMITS.keep : null });
+        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS });
         return;
 
       case MsgType.GET_COSTS:
@@ -1142,8 +1147,11 @@ export class FakePedal {
       const toe = req.id === 10 ? value : /** @type {number} */ (this.settingValues.get(10));
       if (Math.abs(toe - heel) < 0.2) throw refuse(ErrorCode.BAD_PAYLOAD);
     }
-    if (this.mode === Mode.SETTINGS || this.mode === Mode.TUNER || this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+    const sweeping = this.mode === Mode.SETTINGS && this.menu.editing && (req.id === 9 || req.id === 10)
+      && s.displayRow === this.menu.row;
+    if (this.mode === Mode.TUNER || this.restartPending || sweeping) throw refuse(ErrorCode.BAD_STATE);
     this.settingValues.set(req.id, value);
+    if (s.binding === Binding.KNOB && s.control !== undefined) this.menu.armed.add(s.control);
     this.settingsPage(seq, 0);
   }
 
@@ -1358,11 +1366,23 @@ export class FakePedal {
 
   /**
    * Turns E1: moves the selection to the next or previous row in use,
-   * wrapping, and the view just far enough to show it (version 17). Does
-   * nothing while editing, as on the pedal.
+   * wrapping, and the view just far enough to show it (version 17); in the
+   * settings menu, among the settings (version 19). Does nothing while
+   * editing, as on the pedal.
    * @param {number} step 1 or -1
    */
   turnE1(step) {
+    if (this.mode === Mode.SETTINGS) {
+      const m = this.menu;
+      if (m.editing) return;
+      const used = [...new Set(this.settings.map((s) => s.displayRow ?? NONE_U8))].filter((r) => r !== NONE_U8).sort((a, b) => a - b);
+      const i = used.indexOf(m.row);
+      m.row = used[(i + step + used.length) % used.length];
+      const visible = this.panel.displayRows;
+      if (m.row < m.first) m.first = m.row;
+      else if (m.row >= m.first + visible) m.first = m.row - visible + 1;
+      return;
+    }
     const inst = this.current();
     if (!inst || !this.selectionShown() || this.editing) return;
     const rows = [...new Set(this.rows(inst))];
@@ -1381,9 +1401,42 @@ export class FakePedal {
     else if (row >= this.firstRow + visible) this.firstRow = row - visible + 1;
   }
 
-  /** Presses E1: starts or ends editing the selected row. */
+  /**
+   * Presses E1: starts or ends editing the selected row. On the expression
+   * pedal's row in the settings menu it starts or ends a sweep; the fake
+   * takes the sweep to have gone from 0.05 to 0.95.
+   */
   pushE1() {
+    if (this.mode === Mode.SETTINGS) {
+      this.menu.editing = !this.menu.editing;
+      if (!this.menu.editing && this.menuSettings().some((s) => s.id === 9)) {
+        this.changeSettingOnPedal(9, 0.05);
+        this.changeSettingOnPedal(10, 0.95);
+      }
+      return;
+    }
     if (this.selectionShown() && this.selectedRow !== NONE_U8) this.editing = !this.editing;
+  }
+
+  /** The settings on the menu's selected row: one, or the heel and toe. */
+  menuSettings() {
+    return this.settings.filter((s) => s.displayRow === this.menu.row);
+  }
+
+  /**
+   * Turns E2 in the settings menu: changes the selected setting while editing
+   * (version 19); a list wraps. False if nothing changed.
+   * @param {number} steps
+   */
+  turnE2(steps) {
+    const [s] = this.menuSettings();
+    if (this.mode !== Mode.SETTINGS || !this.menu.editing || !s || s.id === 9) return false;
+    const now = /** @type {number} */ (this.settingValues.get(s.id));
+    const n = s.max - s.min + 1;
+    const to = s.kind === ParamKind.ENUM ? s.min + (((now - s.min + steps) % n) + n) % n : now + steps * (s.step ?? 1);
+    this.changeSettingOnPedal(s.id, to);
+    if (s.binding === Binding.KNOB && s.control !== undefined) this.menu.armed.add(s.control);
+    return this.settingValues.get(s.id) !== now;
   }
 
   /**
@@ -1421,6 +1474,10 @@ export class FakePedal {
 
   /** @param {number} mode */
   setMode(mode) {
+    if (mode === Mode.SETTINGS && this.mode !== mode) {
+      const knobs = this.settings.filter((s) => s.binding === Binding.KNOB && s.control !== undefined).map((s) => /** @type {number} */ (s.control));
+      this.menu = { row: 0, first: 0, editing: false, armed: new Set(knobs) };
+    }
     this.mode = mode;
   }
 
@@ -1436,7 +1493,7 @@ export class FakePedal {
 
   /**
    * Changes a setting from the pedal's settings menu; the next tick sends a
-   * SETTINGS notification, as leaving the menu with a change does.
+   * SETTINGS notification, as the pedal does while the menu is open.
    * @param {number} id @param {number} value
    */
   changeSettingOnPedal(id, value) {

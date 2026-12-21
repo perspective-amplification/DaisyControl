@@ -25,8 +25,6 @@ const DEMO_LOGS = [
  * @param {FakePedal} fake
  */
 export function demoControls(fake) {
-  /** A setting changed in the settings menu, sent when it is left. @type {{ id: number, value: number } | null} */
-  let pending = null;
   return {
     /**
      * Turns a knob to a random position, if the current effect uses it.
@@ -44,9 +42,9 @@ export function demoControls(fake) {
     },
     /** Moves E1's selection down a row, back to the top after the last; the view follows. */
     turnE1() {
-      const inst = fake.current();
-      if (!inst || !fake.selectionShown() || fake.editing) {
-        fake.log(LogLevel.INFO, 'Demo pedal: E1 selects a row only while playing a sound and not editing.');
+      const free = fake.mode === Mode.SETTINGS ? !fake.menu.editing : fake.current() && fake.selectionShown() && !fake.editing;
+      if (!free) {
+        fake.log(LogLevel.INFO, 'Demo pedal: E1 selects a row only in a sound or the settings menu, and not while editing.');
         return;
       }
       fake.turnE1(1);
@@ -54,6 +52,10 @@ export function demoControls(fake) {
     /** Starts or ends editing the selected row, as E1's push does. */
     pushE1() {
       fake.pushE1();
+    },
+    /** Changes the selected setting a step, while it is being edited in the settings menu. */
+    turnE2() {
+      if (!fake.turnE2(1)) fake.log(LogLevel.INFO, 'Demo pedal: E2 changes the selected setting only while editing it in the settings menu.');
     },
     /** Steps to the next sound, as footswitch 1 does. */
     nextSound() {
@@ -71,29 +73,17 @@ export function demoControls(fake) {
       if (fake.saveOnPedal()) fake.log(LogLevel.INFO, `Demo pedal: sound ${fake.soundIndex + 1} saved on the pedal.`);
       else fake.log(LogLevel.INFO, 'Demo pedal: nothing to save (tuner, settings or an invalid sound).');
     },
-    /**
-     * Enters or leaves the pedal's settings menu. Leaving it after a change
-     * on the pedal sends the new settings.
-     */
+    /** Enters or leaves the pedal's settings menu, where E1 and E2 select and change a setting. */
     toggleSettingsMenu() {
       fake.setMode(fake.mode === Mode.SETTINGS ? Mode.PLAYING : Mode.SETTINGS);
       fake.log(LogLevel.INFO, `Demo pedal: settings menu ${fake.mode === Mode.SETTINGS ? 'open' : 'closed'}.`);
-      if (fake.mode === Mode.PLAYING && pending) {
-        fake.changeSettingOnPedal(pending.id, pending.value);
-        pending = null;
-      }
     },
-    /**
-     * Changes the tuner reference, as if in the pedal's settings menu. The
-     * page hears of it when the menu is left; outside the menu it is sent at
-     * once, as leaving would.
-     */
+    /** Changes the tuner reference on the pedal; the page follows at once. */
     changeSetting() {
-      const current = pending?.value ?? fake.settingValues.get(0) ?? 440;
+      const current = fake.settingValues.get(0) ?? 440;
       const value = current >= 445 ? 435 : current + 1;
       fake.log(LogLevel.INFO, `Demo pedal: tuner reference set to ${value} Hz on the pedal.`);
-      if (fake.mode === Mode.SETTINGS) pending = { id: 0, value };
-      else fake.changeSettingOnPedal(0, value);
+      fake.changeSettingOnPedal(0, value);
     },
     /**
      * Makes the pedal's next startup fail to build its newest stored

@@ -3,7 +3,7 @@
 // @ts-check
 
 import { DEFAULT_TIMEOUT_MS, PedalClient, PedalError, TimeoutError } from '../link/client.js';
-import { APP_PROTOCOL_VERSION, Bootloader, LogLevel, MsgType, OLDEST_PROTOCOL_VERSION, Platform } from '../link/protocol.js';
+import { APP_PROTOCOL_VERSION, Bootloader, LogLevel, MsgType, Platform } from '../link/protocol.js';
 
 /** @typedef {import('../link/messages.js').Message} Message */
 /** @typedef {import('../transport/transport.js').Transport} Transport */
@@ -80,39 +80,27 @@ export const HELLO_PATIENCE_MS = 10000;
 
 /**
  * Whether the app works with the pedal's protocol version, and what to tell
- * the user: `text` if not (shown with the connection's state), `note` if it
- * works but the firmware is newer than the app knows (the firmware details
- * and the log; the owner chose no banner). A pedal the app does not work
- * with can still be updated.
+ * the user if not: which side to update. A pedal the app does not work with
+ * can still be updated.
  * @param {{ protocolVersion: number, features: import('../link/protocol.js').Features }} info
- * @returns {{ supported: boolean, text: string | null, note: string | null }}
+ * @returns {{ supported: boolean, text: string | null }}
  */
 export function describeVersion(info) {
   const v = info.protocolVersion;
-  const f = info.features;
   const only = 'Until then only the firmware details, the log and firmware update are available.';
-  if (f.appTooOld) {
+  if (info.features.newer) {
     return {
       supported: false,
-      note: null,
-      text: `This pedal's firmware needs a newer DaisyControl: it works with apps for protocol version ${f.oldestAppVersion} or later, and this app is for version ${APP_PROTOCOL_VERSION}. Use the latest version of DaisyControl (reload the page, or reopen the installed app). ${only}`,
+      text: `This pedal's firmware needs a newer DaisyControl: it uses protocol version ${v}, and this app is for version ${APP_PROTOCOL_VERSION}. Use the latest version of DaisyControl (reload the page, or reopen the installed app). ${only}`,
     };
   }
-  if (f.older) {
+  if (info.features.older) {
     return {
       supported: false,
-      note: null,
-      text: `This pedal's firmware uses protocol version ${v}, and this app needs version ${OLDEST_PROTOCOL_VERSION} or later. Update the firmware on the Settings and firmware tab. ${only}`,
+      text: `This pedal's firmware uses protocol version ${v}, and this app is for version ${APP_PROTOCOL_VERSION}. Update the firmware on the Settings and firmware tab. ${only}`,
     };
   }
-  if (f.newer) {
-    return {
-      supported: true,
-      text: null,
-      note: `This pedal's firmware uses protocol version ${v}, newer than this app knows (version ${APP_PROTOCOL_VERSION}): everything here works, and anything added since needs the latest DaisyControl.`,
-    };
-  }
-  return { supported: true, text: null, note: null };
+  return { supported: true, text: null };
 }
 
 /**
@@ -271,7 +259,6 @@ export class Connection {
       const version = describeVersion(info);
       this.setState('connected', version.text);
       this.appLog(LogLevel.INFO, `Connected to ${info.firmwareName} ${info.firmwareVersion}.`);
-      if (version.note) this.appLog(LogLevel.INFO, version.note);
       this.startHeartbeat(gen);
       return info;
     } catch (err) {

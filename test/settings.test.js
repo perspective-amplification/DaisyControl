@@ -59,7 +59,7 @@ test('heel and toe must stay at least 0.2 apart', () => {
 
 test('refusals explained', () => {
   const bad = (code) => new PedalError(code, MsgType.SET_SETTING);
-  assert.match(explainSettingError(bad(ErrorCode.BAD_STATE), 0), /settings menu or tuner is open, or it is about to restart/);
+  assert.match(explainSettingError(bad(ErrorCode.BAD_STATE), 0), /tuner is open.*about to restart/);
   assert.match(explainSettingError(bad(ErrorCode.BAD_PAYLOAD), 9), /heel and toe/);
   assert.match(explainSettingError(bad(ErrorCode.BAD_PAYLOAD), 0), /did not accept/);
 });
@@ -99,23 +99,56 @@ test('a heel too near the toe is not sent', async () => {
   await conn.disconnect();
 });
 
-test('no changes in the tuner or the settings menu, with a note saying why', async () => {
+test('no changes in the tuner, with a note saying why', async () => {
   const { store, made, tick, conn } = await setup();
   assert.equal(store.canEdit, true);
-  made.fake.setMode(Mode.SETTINGS);
+  made.fake.setMode(Mode.TUNER);
   await tick();
   assert.equal(store.canEdit, false);
-  assert.match(store.note, /settings menu is open/);
+  assert.match(store.note, /tuner mode/);
   const before = made.fake.sent.length;
   store.set(0, 441);
   await settle(20);
   assert.equal(made.fake.sent.length, before, 'nothing sent');
-  made.fake.setMode(Mode.TUNER);
-  await tick();
-  assert.match(store.note, /tuner mode/);
   made.fake.setMode(Mode.PLAYING);
   await tick();
   assert.equal(store.note, null);
+  await conn.disconnect();
+});
+
+test('with the pedal\'s settings menu open, changes go both ways and its selection is followed', async () => {
+  const { store, made, tick, conn } = await setup();
+  assert.equal(store.menuSelection, null);
+  made.fake.setMode(Mode.SETTINGS);
+  await tick();
+  assert.equal(store.canEdit, true);
+  assert.match(store.note, /settings menu is open/);
+  assert.deepEqual(store.menuSelection, { row: 0, editing: false });
+  store.set(0, 441);
+  await until(() => !store.isPending('setting:0'));
+  assert.equal(made.fake.settingValues.get(0), 441);
+  made.fake.turnE1(1);
+  made.fake.turnE1(1);
+  made.fake.pushE1();
+  made.fake.turnE2(2);
+  await tick();
+  await until(() => store.get(0).value === 443);
+  assert.deepEqual(store.menuSelection, { row: store.get(0).displayRow, editing: true });
+  made.fake.setMode(Mode.PLAYING);
+  await tick();
+  assert.equal(store.menuSelection, null);
+  await conn.disconnect();
+});
+
+test('notifications faster than their pages are read end on the latest value', async () => {
+  const { store, made, tick, conn } = await setup({ maxItemsPerPage: 3 });
+  for (let i = 1; i <= 20; i++) {
+    made.fake.changeSettingOnPedal(10, 0.3 + i * 0.03);
+    made.fake.tick();
+  }
+  await tick();
+  await until(() => !store.following);
+  assert.equal(store.get(10).value, Math.fround(0.3 + 20 * 0.03));
   await conn.disconnect();
 });
 

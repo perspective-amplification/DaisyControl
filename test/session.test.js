@@ -205,8 +205,8 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
 
 for (const [what, options] of [
   ['protocol version 4', { protocolVersion: 4 }],
-  ['protocol version 16', { protocolVersion: 16 }],
-  ['a version that needs a newer app', { protocolVersion: 19, oldestAppVersion: 19 }],
+  ['protocol version 18', { protocolVersion: 18 }],
+  ['a version that needs a newer app', { protocolVersion: 20 }],
 ]) {
   test(`a pedal on ${what} is not read`, async () => {
     const { session, made } = await setup(options);
@@ -218,12 +218,11 @@ for (const [what, options] of [
   });
 }
 
-test('a newer firmware, with fields and messages the app does not know, works as far as the app knows it', async () => {
-  // As a later version might: a new field at the end of every message, and
+test('fields and messages the app does not know are ignored', async () => {
+  // A new field at the end of every message, and
   // a new notification type
-  const { conn, session, made, tick, messages } = await setup({ protocolVersion: 19, futureTail: Uint8Array.of(0xab, 0xcd, 0xef) });
+  const { conn, session, made, tick, messages } = await setup({ futureTail: Uint8Array.of(0xab, 0xcd, 0xef) });
   assert.equal(conn.info.features.supported, true);
-  assert.equal(conn.info.features.newer, true);
   await until(() => session.effect !== null && made.fake.subscribed);
   assert.equal(session.canEdit, true);
   made.fake.sendUnknown(0xb7, Uint8Array.of(1, 2, 3));

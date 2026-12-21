@@ -285,7 +285,7 @@ export class PedalClient {
     const version = options.version ?? APP_PROTOCOL_VERSION;
     const info = await this.request({ type: MsgType.HELLO, version }, { timeoutMs: options.timeoutMs });
     this.info = info;
-    return { ...info, features: featuresFor(info.protocolVersion, info.oldestAppVersion) };
+    return { ...info, features: featuresFor(info.protocolVersion) };
   }
 
   /** @param {Uint8Array} [data] */

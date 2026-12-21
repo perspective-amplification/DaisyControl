@@ -128,7 +128,9 @@ export function pedalView({ panel, effect, state }) {
   const playing = !!effect && !!state && state.mode === Mode.PLAYING && !state.invalidSound;
   const root = effect?.root.params ?? [];
   const pickup = state?.pickup ?? 0;
-  const selectedRow = state?.selectedRow ?? NONE_U8;
+  // In the settings menu STATE's selection and view are the menu's (version 19)
+  const inMenu = state?.mode === Mode.SETTINGS;
+  const selectedRow = inMenu ? NONE_U8 : state?.selectedRow ?? NONE_U8;
 
   const knobs = Array.from({ length: panel.knobs }, (_, index) => ({
     index,
@@ -139,7 +141,7 @@ export function pedalView({ panel, effect, state }) {
 
   // Version 17: the display shows displayRows of the rows below the row
   // limit, from the first row STATE gives (untrusted: 0 if out of range).
-  const reported = state?.firstRow ?? 0;
+  const reported = inMenu ? 0 : state?.firstRow ?? 0;
   const firstRow = Number.isInteger(reported) && reported >= 0 && reported < panel.rowLimit ? reported : 0;
   const inView = (/** @type {number} */ row) => row >= firstRow && row < firstRow + panel.displayRows;
   const onRow = (/** @type {EffectParam} */ p) => p.displayRow < panel.rowLimit;

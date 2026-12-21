@@ -19,8 +19,7 @@ import { paramRow } from './param-row.js';
 
 /**
  * Where a setting is: its short name on the pedal, if different, and its row
- * in the settings menu. The binding is left out: in the settings menu a
- * button means an encoder's push (Start On is E2's), so "Button 1" would mislead.
+ * in the settings menu. A knob is in the short name already ("K1 Met Vol").
  * @param {Setting} s
  * @returns {string}
  */
@@ -45,7 +44,7 @@ export class SettingsPanel {
   constructor(els, store) {
     this.els = els;
     this.store = store;
-    /** @type {Map<string, { update: () => void, setEnabled: (on: boolean) => void }>} */
+    /** @type {Map<string, { setting: Setting, row: HTMLElement, marker: HTMLElement, update: () => void, setEnabled: (on: boolean) => void }>} */
     this.rows = new Map();
 
     store.on('change', ({ what }) => {
@@ -86,7 +85,12 @@ export class SettingsPanel {
         m.textContent = meta;
         r.head.append(m);
       }
-      this.rows.set(s.key, r);
+      // What is selected in the pedal's settings menu, as it moves
+      const marker = document.createElement('span');
+      marker.className = 'param-meta';
+      marker.hidden = true;
+      r.head.append(marker);
+      this.rows.set(s.key, { ...r, setting: s, marker });
       return r.row;
     }));
     this.updateEnabled();
@@ -98,6 +102,13 @@ export class SettingsPanel {
     els.note.textContent = note ?? '';
     els.note.hidden = !note;
     const on = store.canEdit;
-    for (const r of this.rows.values()) r.setEnabled(on);
+    const selection = store.menuSelection;
+    for (const r of this.rows.values()) {
+      r.setEnabled(on);
+      const selected = selection !== null && r.setting.displayRow === selection.row;
+      r.row.classList.toggle('selected', selected);
+      r.marker.hidden = !selected;
+      r.marker.textContent = selected ? (selection.editing ? 'Being changed on the pedal' : 'Selected on the pedal') : '';
+    }
   }
 }

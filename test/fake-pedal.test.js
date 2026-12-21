@@ -68,15 +68,12 @@ test('BAD_FRAME errors with sequence 0 once connected', async () => {
 
 test('INFO says whether the app supports the pedal version', async () => {
   const older = await connect({ pedal: { protocolVersion: 4 } });
-  const pick = ({ supported, older, newer, appTooOld }) => ({ supported, older, newer, appTooOld });
-  assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false, appTooOld: false });
+  const pick = ({ supported, older, newer }) => ({ supported, older, newer });
+  assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false });
   const same = await connect();
-  assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false, appTooOld: false });
-  const v0100 = await connect({ pedal: { oldestAppVersion: null } });
-  const info = await v0100.client.hello();
-  assert.deepEqual([info.oldestAppVersion, info.features.supported], [null, true], 'DaisyFX v0.10.0 sends none: 17');
-  const later = await connect({ pedal: { protocolVersion: 19, oldestAppVersion: 19 } });
-  assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true, appTooOld: true });
+  assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false });
+  const later = await connect({ pedal: { protocolVersion: 20 } });
+  assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true });
 });
 
 test('the old preset messages are unknown types', async () => {
@@ -528,10 +525,7 @@ test('LIMITS and COSTS', async () => {
   await client.hello();
   const limits = await client.getLimits();
   assert.equal(limits.maxSounds, 64);
-  assert.equal(limits.keep, 920, 'version 18 ends LIMITS with the keep level');
-  const v17 = await connect({ pedal: { protocolVersion: 17 } });
-  await v17.client.hello();
-  assert.equal((await v17.client.getLimits()).keep, null, 'version 17 does not');
+  assert.equal(limits.keep, 920, 'LIMITS ends with the keep level');
   const types = await getCosts(client, CostTable.EFFECT_TYPES);
   assert.deepEqual(types.map((t) => [t.key, t.limit, t.used]), [['demo_delay', 4, 3], ['demo_tremolo', 255, 2]]);
   const chains = await getCosts(client, CostTable.CHAINS);
@@ -571,6 +565,32 @@ test('settings: read, set, checks and notifications', async () => {
   assert.equal(note.start, 0);
   const all = await getSettings(client, note);
   assert.equal(all.find((s) => s.id === 3).value, 1);
+});
+
+test('the settings menu is open to the app: select, edit, sweep, and SET_SETTING while it is open', async () => {
+  const { client, fake } = await connect({ pedal: { platform: Platform.AMP } });
+  await client.hello();
+  fake.setMode(Mode.SETTINGS);
+  const look = async () => { const s = await client.getState(); return [s.selectedRow, s.firstRow, s.editing, s.pickup]; };
+  assert.deepEqual(await look(), [0, 0, false, 0b11111]);
+  fake.turnE1(-1); // wraps to the ninth row, which scrolls
+  assert.deepEqual(await look(), [8, 1, false, 0b11111]);
+  fake.pushE1();
+  assert.deepEqual(await look(), [8, 1, true, 0b11111], 'the expression pedal is being swept');
+  await refusedWith(client.setSetting(9, 0.1), ErrorCode.BAD_STATE);
+  await client.setSetting(0, 442);
+  assert.equal(fake.settingValues.get(0), 442);
+  fake.turnE1(1);
+  assert.equal((await client.getState()).selectedRow, 8, 'locked while editing');
+  fake.pushE1();
+  assert.equal(fake.settingValues.get(10), Math.fround(0.95));
+  for (let i = 0; i < 3; i++) fake.turnE1(1);
+  assert.equal(fake.turnE2(1), false, 'not editing');
+  fake.pushE1();
+  assert.equal(fake.turnE2(1), true);
+  assert.equal(fake.settingValues.get(0), 443);
+  fake.setMode(Mode.PLAYING);
+  assert.deepEqual((await look()).slice(0, 3), [0, 0, false], 'the sound\'s own selection again');
 });
 
 test('ENTER_BOOTLOADER: ACK then the port goes away; NOT_SUPPORTED without a bootloader', async () => {
