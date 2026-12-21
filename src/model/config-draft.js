@@ -3,12 +3,14 @@
 // @ts-check
 
 import { APP_NAME, APP_VERSION } from '../version.js';
-import { ChainNodeKind, MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
+import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { decodeConfiguration, encodeChainRecord, encodeConfiguration } from '../link/records.js';
 import { DecodeError } from '../link/bytes.js';
 import { chainToJson, compileChain, compileConfiguration, shortestFloat } from './chain-json.js';
-import { chainProblems, nodeNumberChanges, renumberSound, sharedKnobWarnings, walk, withNames } from './chain-model.js';
-import { NOT_MEASURED, checkConfigurationFile, cpuLevel, largerCost } from './configuration.js';
+import {
+  chainProblems, isInsideSplit, nodeNumberChanges, renumberSound, sharedKnobWarnings, walk, withFileFormat, withNames,
+} from './chain-model.js';
+import { NOT_MEASURED, chainEffects, checkConfigurationFile, cpuLevel, largerCost, typeCost } from './configuration.js';
 
 /**
  * A configuration being edited (phase 7c): its name, its entries in effect
@@ -29,6 +31,7 @@ import { NOT_MEASURED, checkConfigurationFile, cpuLevel, largerCost } from './co
 /** @typedef {import('../link/records.js').Sound} Sound */
 /** @typedef {import('./chain-json.js').Problem} Problem */
 /** @typedef {import('./configuration.js').TypeCost} TypeCost */
+/** @typedef {import('./configuration.js').EntryEffect} EntryEffect */
 /** @typedef {import('./chain-model.js').CheckContext} CheckContext */
 /** @typedef {import('../link/messages.js').Message} Message */
 
@@ -221,7 +224,7 @@ function ordered(obj, order) {
  * @param {Record<string, any>} json
  */
 function inFieldOrder(json) {
-  const out = ordered(json, CHAIN_FIELDS);
+  const out = ordered(withFileFormat(json), CHAIN_FIELDS);
   if (Array.isArray(out.controls)) {
     out.controls = out.controls.map((/** @type {any} */ c) => {
       const oc = ordered(c, CONTROL_FIELDS);
@@ -454,7 +457,7 @@ export function editChain(d, index, edit, opts = {}) {
   const e = d.entries[index];
   if (!e || e.kind !== 'chain') throw new RangeError('only a chain held as JSON can be edited');
   const before = withNames(e.json);
-  const after = edit(before);
+  const after = withFileFormat(edit(before));
   if (after === before && after === e.json) return { draft: d, droppedValues: 0 };
   const out = copy(d);
   out.entries[index] = { kind: 'chain', json: after };
@@ -595,8 +598,8 @@ export function soundFitWarnings(d) {
 /**
  * Estimates what the draft needs from the pedal. A chain the pedal runs now,
  * unchanged, uses its own measurement (COSTS table 1); any other is the sum of
- * its effect types' figures (table 0), which the pedal measures only when it
- * builds it.
+ * its effect types' figures (table 0; the mono ones for an effect inside a
+ * split), as the pedal measures a chain only when it builds it.
  *
  * Heap available is the app's estimate, not a figure the protocol gives: the
  * heap free now, plus what the running chains take, less the reserve.
@@ -611,7 +614,8 @@ export function capacity(d, pedal) {
   let heapNeeded = /** @type {number | null} */ (0);
   const chains = d.entries.map((e) => {
     const key = entryKey(e);
-    const types = entryTypeKeys(e);
+    const effects = entryEffects(e);
+    const types = effects.map((x) => x.key);
     for (const k of types) uses.set(k, (uses.get(k) ?? 0) + 1);
     const record = e.kind === 'effect' ? null : e.kind === 'record' ? e.record : compileChain(e.json).record;
     const own = measured.get(key);
@@ -623,8 +627,11 @@ export function capacity(d, pedal) {
       est = { key, name: entryName(e, pedal.described), cpu, level: levelOf(cpu, pedal.limits), heap: own.heap, measured: true };
     } else {
       const figures = types.map((k) => byType.get(k));
-      const known = figures.every((t) => t && largerCost(t) !== NOT_MEASURED);
-      const cpu = known ? figures.reduce((a, t) => a + largerCost(/** @type {TypeCost} */ (t)), 0) : NOT_MEASURED;
+      const cpu = effects.reduce((a, x) => {
+        const t = byType.get(x.key);
+        const cost = t ? typeCost(t, x.mono) : NOT_MEASURED;
+        return a === NOT_MEASURED || cost === NOT_MEASURED ? NOT_MEASURED : a + cost;
+      }, 0);
       const heap = figures.every(Boolean) ? figures.reduce((a, t) => a + /** @type {TypeCost} */ (t).heap, 0) : null;
       est = { key, name: entryName(e, pedal.described), cpu, level: levelOf(cpu, pedal.limits), heap, measured: false };
     }
@@ -648,16 +655,23 @@ function levelOf(cpu, limits) {
   return limits ? cpuLevel(cpu, limits) : 'ok';
 }
 
-/** Effect type keys an entry builds. @param {DraftEntry} e @returns {string[]} */
-export function entryTypeKeys(e) {
-  if (e.kind === 'effect') return [e.key];
-  if (e.kind === 'record') return e.record.nodes.filter((n) => n.kind === ChainNodeKind.EFFECT).map((n) => n.key ?? '');
+/**
+ * The effects an entry builds, each with its type key and whether it runs one
+ * channel only, inside a split.
+ * @param {DraftEntry} e @returns {EntryEffect[]}
+ */
+function entryEffects(e) {
+  if (e.kind === 'effect') return [{ key: e.key, mono: false }];
+  if (e.kind === 'record') return chainEffects(e.record);
   try {
-    return walk(e.json).filter((x) => 'effect' in x.node).map((x) => String(x.node.effect));
+    return walk(e.json).filter((x) => 'effect' in x.node).map((x) => ({ key: String(x.node.effect), mono: isInsideSplit(e.json, x.path) }));
   } catch {
     return [];
   }
 }
+
+/** Effect type keys an entry builds. @param {DraftEntry} e @returns {string[]} */
+export const entryTypeKeys = (e) => entryEffects(e).map((x) => x.key);
 
 /**
  * A short description of an entry: what it is and what it holds.

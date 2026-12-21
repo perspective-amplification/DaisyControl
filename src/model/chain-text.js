@@ -37,6 +37,11 @@ import { bindingPhrases, formatValue, paramKey } from './effect.js';
  */
 
 /** @type {Record<number, string>} */
+const BLOCK_NAMES = {
+  [ChainNodeKind.SERIES]: 'Series block', [ChainNodeKind.PARALLEL]: 'Parallel block', [ChainNodeKind.SPLIT]: 'Split',
+};
+
+/** @type {Record<number, string>} */
 const CURVE_NAMES = {
   [KnobCurve.LINEAR]: 'linear', [KnobCurve.LOG]: 'log', [KnobCurve.LOG_A]: 'log A', [KnobCurve.REVERSE_LOG]: 'reverse log',
   [KnobCurve.W]: 'W', [KnobCurve.SQUARED]: 'squared', [KnobCurve.CUBED]: 'cubed',
@@ -59,7 +64,7 @@ export function nodeNames(record, effect) {
     if (i === 0) return effect.root.name || record.name || record.key;
     const described = effect.nodes[i];
     if (n.kind === ChainNodeKind.EFFECT) return described?.name || n.key || `Node ${i}`;
-    return n.kind === ChainNodeKind.PARALLEL ? 'Parallel block' : 'Series block';
+    return BLOCK_NAMES[n.kind] ?? 'Block';
   });
   const counts = new Map();
   for (const name of base) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -73,10 +78,27 @@ export function nodeNames(record, effect) {
 }
 
 /**
- * Text for a block setting (a fixed value with an ID from 128 on a block node).
- * @param {number} id @param {number} value
+ * The name of a block's setting, or null if it has none with that ID.
+ * @param {number} kind The block's @param {number} id
  */
-export function blockSetting(id, value) {
+export function blockSettingName(kind, id) {
+  if (kind === ChainNodeKind.SPLIT) return id === 129 ? 'Mix to mono' : id === 144 ? 'Left level' : id === 145 ? 'Right level' : null;
+  if (kind !== ChainNodeKind.PARALLEL) return null;
+  if (id === 128) return 'Dry level';
+  if (id >= 144 && id < 176) return `Branch ${id - 144 + 1} gain`;
+  return id >= 176 && id < 208 ? `Branch ${id - 176 + 1} wet only` : null;
+}
+
+/**
+ * Text for a block setting (a fixed value with an ID from 128 on a block node).
+ * @param {number} id @param {number} value @param {number} [kind] The block's
+ */
+export function blockSetting(id, value, kind = ChainNodeKind.PARALLEL) {
+  if (kind === ChainNodeKind.SPLIT) {
+    if (id === 129) return value === 1 ? 'mixed to mono' : 'not mixed to mono';
+    if (id === 144 || id === 145) return `${id === 144 ? 'Left' : 'Right'} level ${tidy(value)}`;
+    return `Setting ${id} is ${tidy(value)}`;
+  }
   if (id === 128) return `Dry level ${tidy(value)}`;
   if (id >= 144 && id < 176) return `Branch ${id - 144 + 1} gain ${tidy(value)}`;
   if (id >= 176 && id < 208) return `Branch ${id - 176 + 1} ${value === 1 ? 'wet only' : 'not wet only'}`;
@@ -97,7 +119,9 @@ function namer(record, effect) {
   /** @param {number} node @param {number} id */
   const paramName = (node, id) => {
     const p = effect.params.get(paramKey(node, id));
-    const name = p?.name || `parameter ${id}`;
+    const block = record.nodes[node];
+    const setting = block && block.kind !== ChainNodeKind.EFFECT ? blockSettingName(block.kind, id) : null;
+    const name = p?.name || setting || `parameter ${id}`;
     return node === 0 ? name : `${nodes[node] ?? `Node ${node}`} › ${name}`;
   };
   /** @param {number} node @param {number} id @param {number} value */
@@ -164,18 +188,24 @@ export function describeChain(record, effect) {
   /** @type {StructureItem[]} */
   const items = record.nodes.map((node, i) => {
     let text = n.nodes[i];
-    if (i === 0) text += `, a ${node.kind === ChainNodeKind.PARALLEL ? 'parallel' : 'series'} chain`;
+    if (i === 0) text += `, a ${node.kind === ChainNodeKind.SPLIT ? 'split' : node.kind === ChainNodeKind.PARALLEL ? 'parallel' : 'series'} chain`;
     else if (node.kind === ChainNodeKind.EFFECT && node.key && node.key !== n.nodes[i]) text += ` (${node.key})`;
     return { text, settings: [], children: [] };
   });
   record.nodes.forEach((node, i) => {
-    if (i > 0 && node.parent < i) items[node.parent].children.push(items[i]);
+    if (i === 0 || node.parent >= i) return;
+    const parent = items[node.parent];
+    if (record.nodes[node.parent].kind === ChainNodeKind.SPLIT) {
+      const empty = !record.nodes.some((x, k) => k > i && x.parent === i) && node.kind !== ChainNodeKind.EFFECT;
+      items[i].text = `${parent.children.length ? 'Right' : 'Left'}: ${empty ? 'dry (empty)' : items[i].text}`;
+    }
+    parent.children.push(items[i]);
   });
   /** @type {string[]} */
   const fixed = [];
   for (const f of record.fixed) {
     const node = record.nodes[f.node];
-    if (node && node.kind !== ChainNodeKind.EFFECT && f.id >= 128) items[f.node].settings.push(blockSetting(f.id, f.value));
+    if (node && node.kind !== ChainNodeKind.EFFECT && f.id >= 128) items[f.node].settings.push(blockSetting(f.id, f.value, node.kind));
     else fixed.push(`${n.paramName(f.node, f.id)} is fixed at ${n.valueText(f.node, f.id, f.value)}.`);
   }
 

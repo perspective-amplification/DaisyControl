@@ -1,0 +1,27 @@
+{
+  "key": "demo_split",
+  "name": "Demo Split",
+  "author": "Perspective Amplification",
+  "licence": "CC-BY-4.0",
+  "format": 2,
+  "requires": "1.4.0",
+  "tree": {
+    "series": [
+      { "effect": "demo_tremolo", "as": "demo_tremolo" },
+      {
+        "split": [
+          { "series": [{ "effect": "demo_delay", "as": "demo_delay" }], "as": "series_1" },
+          { "series": [], "as": "series_2" }
+        ],
+        "as": "split_1"
+      }
+    ]
+  },
+  "fixed": [
+    { "node": "split_1", "id": 129, "value": 1 },
+    { "node": "split_1", "id": 145, "value": 0.8 }
+  ],
+  "controls": [
+    { "id": 0, "name": "Left", "min": 0, "max": 1, "default": 0.5, "knob": { "index": 0 }, "map": [{ "to": "split_1", "id": 144 }] }
+  ]
+}

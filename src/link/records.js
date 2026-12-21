@@ -30,7 +30,7 @@ import {
 
 /**
  * @typedef {object} ChainNode
- * @property {number} kind 0 effect, 1 series block, 2 parallel block
+ * @property {number} kind 0 effect, 1 series block, 2 parallel block, 3 split block
  * @property {number} parent 255 for node 0
  * @property {string} [key] Effect type key, for an effect
  */
@@ -176,7 +176,7 @@ function readChain(r) {
     /** @type {ChainNode} */
     const node = { kind, parent };
     if (kind === ChainNodeKind.EFFECT) node.key = r.str8('node key');
-    else if (kind !== ChainNodeKind.SERIES && kind !== ChainNodeKind.PARALLEL) {
+    else if (kind !== ChainNodeKind.SERIES && kind !== ChainNodeKind.PARALLEL && kind !== ChainNodeKind.SPLIT) {
       throw new DecodeError(`chain node ${i}: unknown kind ${kind}`);
     }
     nodes.push(node);

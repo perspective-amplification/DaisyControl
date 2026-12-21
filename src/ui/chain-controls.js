@@ -3,7 +3,7 @@
 // @ts-check
 
 import {
-  BlockSetting, ControlKinds, addControl, changeControlKind, controlProblems, mappingRange, moveControl, moveMapping,
+  BlockSetting, ControlKinds, SIDE_NAMES, addControl, changeControlKind, controlProblems, mappingRange, moveControl, moveMapping,
   newControl, nextControlId, nodeKind, removeControl, removeMapping, replaceControl, setMapping, walk,
 } from '../model/chain-model.js';
 import { shortestFloat } from '../model/chain-json.js';
@@ -397,7 +397,7 @@ export class ControlsPart {
     return box;
   }
 
-  /** What a mapping can target: effects' parameters and parallel blocks' settings. */
+  /** What a mapping can target: effects' parameters and parallel and split blocks' settings. */
   targets() {
     const types = this.editor.host.catalogue.types;
     /** @type {{ node: string, text: string, params: { id: number, name: string, min?: number, max?: number }[] | null }[]} */
@@ -418,6 +418,10 @@ export class ControlsPart {
         for (let k = 0; k < n; k++) params.push({ id: BlockSetting.BRANCH_GAIN + k, name: `Branch ${k + 1} gain`, min: 0, max: 2 });
         for (let k = 0; k < n; k++) params.push({ id: BlockSetting.WET_ONLY + k, name: `Branch ${k + 1} wet only`, min: 0, max: 1 });
         out.push({ node: name, text: `${name} (parallel block)`, params });
+      } else if (kind === 'split') {
+        const params = SIDE_NAMES.map((side, k) => ({ id: BlockSetting.BRANCH_GAIN + k, name: `${side} level`, min: 0, max: 2 }));
+        params.push({ id: BlockSetting.MIX_TO_MONO, name: 'Mix to mono', min: 0, max: 1 });
+        out.push({ node: name, text: `${name} (split)`, params });
       }
     }
     return out;

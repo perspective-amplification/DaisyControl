@@ -21,7 +21,7 @@ const FIELD_TEXT = { fixed: 'Fixed value', start: 'Starting value' };
  * sets a parameter for good; a starting value is where a parameter the chain
  * leaves free starts, and where Reset goes back to. Parameters are chosen by
  * name from the effect types' descriptions (DESCRIBE_TYPE), and values are
- * checked against their ranges. A parallel block's settings are edited with
+ * checked against their ranges. A parallel or split block's settings are edited with
  * the tree, not here.
  */
 export class ValuesPart {

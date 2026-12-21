@@ -132,3 +132,18 @@ test('a chain described from its effect types reads as the pedal’s own descrip
   const bare = describeChain(DEMO_CHAIN, effectFromTypes(DEMO_CHAIN, DEMO_CHAIN.name, new Map()));
   assert.equal(bare.structure.children[0].text, 'demo_tremolo', 'a type not described yet is named by its key');
 });
+
+test('a split reads as its two sides, a dry one said so', async () => {
+  const { compileChain } = await import('../src/model/chain-json.js');
+  const { effectFromTypes } = await import('../src/model/chain-text.js');
+  const { record } = compileChain({
+    key: 's', name: 'S', format: 2, tree: { series: [{ split: [{ series: [] }, { effect: 'demo_delay' }], as: 'x' }] },
+    fixed: [{ node: 'x', id: 129, value: 1 }, { node: 'x', id: 144, value: 0.5 }],
+    controls: [{ id: 0, name: 'Right', min: 0, max: 1, default: 1, map: [{ to: 'x', id: 145 }] }],
+  });
+  const t = describeChain(record, effectFromTypes(record, 'S', new Map()));
+  assert.equal(t.structure.children[0].text, 'Split');
+  assert.deepEqual(t.structure.children[0].settings, ['mixed to mono', 'Left level 0.5']);
+  assert.deepEqual(t.structure.children[0].children.map((c) => c.text), ['Left: dry (empty)', 'Right: demo_delay']);
+  assert.deepEqual(t.mappings, ['Split › Right level = Right.']);
+});

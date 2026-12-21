@@ -109,6 +109,28 @@ function controlParam(c, displayRow) {
 }
 
 /**
+ * Refuses a chain whose blocks break the chain record's rules (version 20):
+ * a split has two sides and no split inside them, and only a split's side
+ * may be an empty series block.
+ * @param {ChainRecord['nodes']} nodes
+ */
+function checkTree(nodes) {
+  /** @type {boolean[]} */
+  const inSplit = [];
+  nodes.forEach((n, i) => {
+    if (i === 0 ? n.parent !== NONE_U8 : n.parent >= i || nodes[n.parent].kind === ChainNodeKind.EFFECT) throw new Error(`node ${i}: its parent is not an earlier block`);
+    const side = i > 0 && nodes[n.parent].kind === ChainNodeKind.SPLIT;
+    inSplit.push(i > 0 && (side || inSplit[n.parent]));
+    const children = nodes.filter((x, k) => k > 0 && x.parent === i).length;
+    if (n.kind === ChainNodeKind.EFFECT) return;
+    if (n.kind === ChainNodeKind.SPLIT) {
+      if (inSplit[i]) throw new Error(`node ${i}: a split inside a split`);
+      if (children !== 2) throw new Error(`node ${i}: a split with ${children} sides`);
+    } else if (!children && !(side && n.kind === ChainNodeKind.SERIES)) throw new Error(`node ${i}: an empty block`);
+  });
+}
+
+/**
  * @typedef {object} InstanceNode
  * @property {number} node
  * @property {number} parent
@@ -150,6 +172,7 @@ export class EffectInstance {
       const c = this.chain;
       this.name = c.name;
       this.schemaVersion = c.schemaVersion;
+      checkTree(c.nodes);
       const usedRows = c.controls.map((x) => x.displayRow).filter((r) => r < NEXT_FREE_ROW);
       let nextRow = usedRows.length ? Math.max(...usedRows) + 1 : 0;
       c.nodes.forEach((n, i) => {
@@ -170,12 +193,13 @@ export class EffectInstance {
             key: type.key, name: type.name, params: type.params,
           });
         } else {
-          // Choice: the document does not say what key and name a block node
-          // reports; the fake uses made-up ones.
-          const parallel = n.kind === ChainNodeKind.PARALLEL;
+          // Choice: the protocol document does not say what key and name a
+          // block node reports; the fake uses made-up ones.
+          const [key, name] = n.kind === ChainNodeKind.SPLIT ? ['demo_split', 'Split']
+            : n.kind === ChainNodeKind.PARALLEL ? ['demo_parallel', 'Parallel block'] : ['demo_series', 'Series block'];
           this.nodes.push({
             node: i, parent: n.parent, routing: n.kind, schemaVersion: 1,
-            key: parallel ? 'demo_parallel' : 'demo_series', name: parallel ? 'Parallel block' : 'Series block', params: [],
+            key, name, params: [],
           });
         }
       });
@@ -335,6 +359,14 @@ export class EffectInstance {
   /** The effect types it uses, once per use. */
   typeKeys() {
     return this.isChain ? this.nodes.filter((n) => n.routing === Routing.PRIMITIVE).map((n) => n.key) : [this.key];
+  }
+
+  /** Whether each effect, in typeKeys()'s order, runs one channel inside a split. @returns {boolean[]} */
+  monoFlags() {
+    /** @type {boolean[]} */
+    const inSplit = [];
+    for (const n of this.nodes) inSplit.push(n.parent !== NONE_U8 && (inSplit[n.parent] || this.nodes[n.parent].routing === Routing.SPLIT));
+    return this.nodes.flatMap((n, i) => (n.routing === Routing.PRIMITIVE ? [inSplit[i]] : []));
   }
 }
 
@@ -1092,18 +1124,19 @@ export class FakePedal {
       const uses = this.typeUses();
       entries = Object.keys(this.types).sort().map((key) => {
         const t = this.types[key];
-        return { key, limit: t.poolLimit, used: uses.get(key) ?? 0, ...t.cost };
+        return { key, limit: t.poolLimit, used: uses.get(key) ?? 0, ...t.cost, ...(this.platform === Platform.AMP ? { monoDefaultCost: t.cost.defaultCost, monoMaxCost: t.cost.maxCost } : {}) };
       });
-      sizes = entries.map((e) => 15 + utf8Length(e.key));
+      sizes = entries.map((e) => 19 + utf8Length(e.key));
     } else if (table === CostTable.CHAINS) {
       entries = this.instances.map((inst) => {
         const total = inst.isChain ? { ...DEMO_CHAIN_OVERHEAD } : { heap: 0, external: 0, defaultCost: 0, maxCost: 0 };
-        for (const k of inst.typeKeys()) {
+        const mono = this.platform === Platform.AMP ? [] : inst.monoFlags(); // on amp every figure is mono
+        for (const [i, k] of inst.typeKeys().entries()) {
           const c = this.types[k].cost;
           total.heap += c.heap;
           total.external += c.external;
-          total.defaultCost += c.defaultCost;
-          total.maxCost += c.maxCost;
+          total.defaultCost += mono[i] ? c.monoDefaultCost : c.defaultCost;
+          total.maxCost += mono[i] ? c.monoMaxCost : c.maxCost;
         }
         return total;
       });

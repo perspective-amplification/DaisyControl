@@ -37,7 +37,7 @@ The app can only do what the protocol offers. Phases 1 to 5 were built for proto
 
 New protocol work is still done in the DaisyFX document first, then here.
 
-The app works with protocol version 19 only, from the settings menu work of 2026-12-21 (17 and 18 from phase 12b, 16 in phase 11b, 15 in phase 10b, 14 in phase 8d, 13 from phase 8a, 12 in phase 7, 11 in phase 6) (see [Decisions so far](#decisions-so-far)). It still connects to any firmware (`HELLO` always gets `INFO`), says clearly when the version is not supported, and offers the firmware update, which needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`; everything else is turned off for other versions.
+The app works with protocol version 20 only, from split blocks (built 2026-12-21, not released; v1.8.0, the published app, works with 19, from the settings menu work; 17 and 18 from phase 12b, 16 in phase 11b, 15 in phase 10b, 14 in phase 8d, 13 from phase 8a, 12 in phase 7, 11 in phase 6) (see [Decisions so far](#decisions-so-far)). It still connects to any firmware (`HELLO` always gets `INFO`), says clearly when the version is not supported, and offers the firmware update, which needs only `HELLO`, `INFO` and `ENTER_BOOTLOADER`; everything else is turned off for other versions.
 
 ## Decisions so far
 
@@ -500,7 +500,7 @@ Asked by the owner 2026-12-21: nothing could be changed in the app while the ped
 
 ## Split blocks (dual mono)
 
-Proposed by the owner 2026-12-15; planned and agreed 2026-12-21. A split block runs different effects on the left and right channels of a chain, in mono. DaisyFX has the design ("Split blocks" in its [effect chains](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chains.md)), the rules (its protocol document, version 20) and the order of work ("Split blocks (dual mono)" in its [roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md)). This app's part follows the firmware's and is released after it. Not started:
+Proposed by the owner 2026-12-15; planned and agreed 2026-12-21. A split block runs different effects on the left and right channels of a chain, in mono. DaisyFX has the design ("Split blocks" in its [effect chains](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chains.md)), the rules (its protocol document, version 20) and the order of work ("Split blocks (dual mono)" in its [roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md)). This app's part follows the firmware's (DaisyFX a00f920, not released) and is released after it. Built 2026-12-21, not released. Checked: `npm test`, which includes the record bytes against `chainc.py`, and the page in demo mode in the light theme on a wide page and the dark on a narrow one (adding, filling, dragging, swapping, mapping, estimating and uploading a split to the demo pedal). Not checked on a pedal: hardware-check section 19. What it does:
 
 - **Protocol version 20 only** (no backwards compatibility while the only pedals are the owner's; see "Decisions so far"): `APP_PROTOCOL_VERSION` 20.
 - **The chain model**: node kind 3 in the chain record codec, routing 3 in descriptions, `split` in the JSON form and `compileChain()`, with the document's checks (exactly two sides, no split inside a split, an empty series block only as a side); the fake pedal builds and describes split chains.
@@ -545,6 +545,6 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
 1. Hardware-check section 17 (switching builds), on the owner's original pedal; not yet reported.
-2. Split blocks (dual mono): agreed 2026-12-21. The protocol document (version 20) and chain file format are written; DaisyFX's firmware is next, then this app ("Split blocks (dual mono)" above).
+2. Split blocks (dual mono): agreed 2026-12-21. The protocol document (version 20) and chain file format are written; DaisyFX's firmware (a00f920) and this app are built, not released. Next: hardware-check section 19 with the owner, then the releases, firmware first ("Split blocks (dual mono)" above), and then a chain with a split in DaisyChains.
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

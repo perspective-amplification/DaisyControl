@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app in this repository works with protocol version 19 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
+- The app in this repository works with protocol version 20 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
 - From v1.1.0 the sections are on tabs: Pedal (the Pedal and Effect sections), Sounds, Configuration (with the editor), Settings and firmware, and Log (with Browser support). A step that names a section means that section on its tab.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
@@ -214,6 +214,18 @@ A repeatable check after a change to connecting, touch, the layout or firmware u
 6. Install the app from Chrome's menu, turn off the network and open it. Look for: the app opening and Connect working as online.
 7. Turn the network on. On Settings and firmware, Check for updates and update the pedal (**changes the pedal**; the version it already runs will do). Sends `ENTER_BOOTLOADER`, then writes the firmware. Look for: "Update confirmed" after the restart, with the sounds and configuration as they were. Afterwards, restore the sounds from the backup if step 4 saved something not wanted (**changes the pedal**).
 
+## 19. Split blocks
+
+Needs DaisyFX with protocol version 20 and this app, both not yet released: serve the app from this repository, and build and load the firmware. Run it on the stereo build with both outputs heard, then steps 5 and 6 as marked. Not yet run.
+
+1. Back up the sounds (Sounds tab, Back up to file) and the configuration (Configuration tab, Download to file).
+2. Edit running configuration, then Add chain from library or a new chain, then Edit chain. Add Split, put a different, easily told apart effect on each side (a drive on the left and a delay on the right, say), and Upload to pedal (**changes the pedal**). Look for: No problems found, and after the restart a cost for the chain on the Configuration tab near the editor's estimate. Write down both figures.
+3. Play it. Listen for: only the left effect on the left output and only the right on the right. Delete one side's effect, upload again (**changes the pedal**), and listen for that side dry.
+4. Put a control on a knob with a mapping to the Left level, and tick Mix to mono, then upload (**changes the pedal**). Listen for: the knob fading the left side only, and both sides on both outputs.
+5. With Mix to mono off, plug in one output only. Listen for: both sides in it.
+6. On the amp build, upload the same configuration (**changes the pedal**). Listen for: both sides together at the amplifier.
+7. Restore the configuration and the sounds from step 1 (**changes the pedal**).
+
 ## Results
 
-Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16, phase 9e for section 18): what passed, on which build, firmware and browser, and anything that did not.
+Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16, phase 9e for section 18, "Split blocks (dual mono)" for section 19): what passed, on which build, firmware and browser, and anything that did not.

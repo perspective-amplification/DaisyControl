@@ -72,7 +72,7 @@ test('INFO says whether the app supports the pedal version', async () => {
   assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false });
   const same = await connect();
   assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false });
-  const later = await connect({ pedal: { protocolVersion: 20 } });
+  const later = await connect({ pedal: { protocolVersion: 21 } });
   assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true });
 });
 
@@ -670,4 +670,18 @@ test('a chain control at or past the row limit is refused', async () => {
   const controls = entry.chain.controls.map((c, i) => (i ? c : { ...c, displayRow: 32 }));
   await refusedWith(putConfiguration(client, encodeConfiguration({ ...configuration, chains: [{ ...entry, chain: { ...entry.chain, controls } }], sounds: [] }), (await client.getSoundsPage(0)).listVersion), ErrorCode.BAD_PAYLOAD);
   assert.equal(fake.stored.current, null);
+});
+
+test('a split chain: described with routing 3, and costed at its effects’ mono figures', async () => {
+  const { compileChain } = await import('../src/model/chain-json.js');
+  const build = (/** @type {any} */ tree) => ({ format: 1, name: 'Split', sounds: [{ chain: 's', name: '', flags: 0, schemaVersion: 1, values: [] }], chains: [{ kind: 'chain', key: 's', chain: compileChain({ key: 's', name: 'S', format: 2, tree }).record }] });
+  const configuration = build({ series: [{ effect: 'demo_tremolo' }, { split: [{ series: [] }, { effect: 'demo_delay' }] }] });
+  const { client } = await connect({ pedal: { configuration } });
+  await client.hello();
+  const records = await describeEffect(client, 0);
+  assert.deepEqual(records.filter((r) => r.tag === 1).map((r) => [r.parent, r.routing]), [[255, 1], [0, 0], [0, 3], [2, 1], [2, 0]]);
+  const types = await getCosts(client, CostTable.EFFECT_TYPES);
+  const [chain] = await getCosts(client, CostTable.CHAINS);
+  assert.equal(chain.maxCost, types[1].maxCost + types[0].monoMaxCost + 4, 'its effects and the chain itself');
+  assert.ok(types[0].monoMaxCost < types[0].maxCost);
 });

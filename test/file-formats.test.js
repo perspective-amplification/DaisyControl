@@ -21,12 +21,12 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const read = (name) => new Uint8Array(fs.readFileSync(path.join(dir, name)));
 
 test('the formats this app writes are those of the test files', () => {
-  // If one of these changes, the app writes a newer format: keep the old
-  // test file, add one of the new format, and keep reading both.
+  // If one of these changes, the app writes a newer format: see
+  // fixtures/README.md. Chain files are written as format 2 only with a split.
   assert.equal(BACKUP_VERSION, 1);
   assert.equal(CONFIGURATION_FORMAT, 1);
   assert.equal(SOUND_LIST_FORMAT, 1);
-  assert.equal(CHAIN_FILE_FORMAT, 1);
+  assert.equal(CHAIN_FILE_FORMAT, 2);
   assert.deepEqual([...CHAIN_FORMATS], [1, 2]);
 });
 
@@ -73,4 +73,16 @@ test('a chain file of format 1, with credits, is read, adds to a configuration a
   assert.deepEqual(added.problems, []);
   const saved = chainFile(/** @type {any} */ (added.draft), 0).json;
   for (const f of ['author', 'licence', 'format', 'requires']) assert.equal(saved[f], json[f], f);
+});
+
+test('a chain file of format 2, with a split, is read, checks and keeps its format while it has the split', () => {
+  const bytes = read('chain-format-2.json');
+  const json = JSON.parse(new TextDecoder().decode(bytes));
+  const compiled = compileChain(json);
+  assert.deepEqual(compiled.problems, []);
+  assert.deepEqual(/** @type {any} */ (compiled.record).nodes.map((/** @type {any} */ n) => n.kind), [1, 0, 3, 1, 0, 1]);
+  const added = addChainFile(newDraft(), bytes);
+  assert.deepEqual(added.problems, []);
+  const saved = chainFile(/** @type {any} */ (added.draft), 0).json;
+  assert.deepEqual(saved, json);
 });

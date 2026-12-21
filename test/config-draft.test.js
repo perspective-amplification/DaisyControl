@@ -259,6 +259,22 @@ test('the estimate: the pedal’s own figures for unchanged chains, sums for oth
   assert.equal(cap.heapAvailable, null);
 });
 
+test('the estimate counts an effect inside a split at its mono figures; one added makes the file format 2', () => {
+  let d = open();
+  d = editChain(d, 1, (c) => ({ ...c, tree: { series: [{ effect: 'demo_tremolo', as: 't' }, { split: [{ effect: 'demo_tremolo', as: 'l' }, { series: [{ effect: 'demo_delay', as: 'r' }], as: 's' }], as: 'sp' }] }, fixed: undefined, controls: undefined })).draft;
+  assert.equal(d.entries[1].json.format, 2);
+  const t = (key, defaultCost, monoDefaultCost) => ({ key, limit: 255, used: 0, heap: 1, external: 0, defaultCost, maxCost: defaultCost, monoDefaultCost, monoMaxCost: monoDefaultCost });
+  const limits = { warn: 700, refuse: 850, heapFree: 10000, heapReserve: 2000 };
+  const types = [t('demo_delay', 300, 200), t('demo_tremolo', 50, 30)];
+  assert.equal(capacity(d, { limits, types, chains: null }).chains[1].cpu, 50 + 30 + 200);
+  const record = draftFromConfiguration(decodeConfiguration(encodeConfiguration({ name: 'x', sounds: [], chains: [{ kind: 'chain', key: 'p', chain: compileChain({ key: 'p', name: 'P', format: 2, tree: { split: [{ effect: 'demo_delay' }, { effect: 'demo_tremolo' }] } }).record }] })), { fromPedal: false });
+  assert.equal(capacity(record, { limits, types, chains: null }).chains[0].cpu, 230);
+  types[0].monoMaxCost = 0xffff;
+  assert.equal(capacity(d, { limits, types, chains: null }).chains[1].level, 'unmeasured');
+  const back = editChain(d, 1, (c) => ({ ...c, tree: { series: [{ effect: 'demo_tremolo', as: 't' }] } })).draft;
+  assert.equal(back.entries[1].json.format, 1);
+});
+
 test('the running configuration from the fake pedal opens, and saves to the same bytes', async () => {
   const { client } = await connect();
   await client.hello();

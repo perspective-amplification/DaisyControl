@@ -3,8 +3,9 @@
 // @ts-check
 
 import {
-  BlockSetting, BlockSettingRange, blockSettings, chainProblems, childrenOf, dropPlace, effectNode, insertNode,
-  moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings, unwrapNode, walk, wrapNode,
+  BlockSetting, BlockSettingRange, SIDE_NAMES, blockSettings, chainProblems, childrenOf, dropPlace, effectNode, insertNode, isEmptyBlock,
+  isInsideSplit, isSplitSide, moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings,
+  splitNode, splitSettings, unwrapNode, walk, whyNotSplit, wrapNode,
 } from '../model/chain-model.js';
 import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
 import { isValidKey } from '../link/records.js';
@@ -20,9 +21,15 @@ import { DescriptionPart, ValuesPart } from './chain-values.js';
 /** @typedef {import('../model/chain-model.js').NodePath} NodePath */
 /** @typedef {import('../model/chain-model.js').TreeRow} TreeRow */
 /** @typedef {import('./config-editor.js').ConfigEditor} ConfigEditor */
+/** @typedef {import('../model/chain-model.js').BlockKind} BlockKind */
 
 /** @param {NodePath} a @param {NodePath} b */
 const samePath = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** The word for each kind of block, as the tree shows it. */
+const BLOCK_LABELS = Object.freeze({ series: 'Series block', parallel: 'Parallel block', split: 'Split' });
+/** The palette's entry for a split, in place of an effect type key (which cannot hold a space). */
+const SPLIT_ITEM = ' split';
 
 /** How far the pointer moves before a press becomes a drag, in pixels. */
 const DRAG_THRESHOLD = 5;
@@ -30,8 +37,8 @@ const DRAG_THRESHOLD = 5;
 /**
  * The chain structure editor (phase 7d), shown in the configuration editor's
  * section in place of the configuration's list. It edits one chain of the
- * draft: its tree of series and parallel blocks and effects, a parallel
- * block's settings, its name, key, schema version and LED nodes. Every edit
+ * draft: its tree of series, parallel and split blocks and effects,
+ * a parallel or split block's settings, its name, key, schema version and LED nodes. Every edit
  * goes through the draft's history, so undo and redo cover it, and sounds'
  * values follow their nodes (editChain). Text from the pedal or a file is set
  * with textContent.
@@ -81,6 +88,8 @@ export class ChainEditor {
     for (const line of [
       'In the tree, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. The buttons above the tree do the same, and more.',
       'Drag a node by its handle (⠿), with a mouse, pen or touch, to move it, or an effect type from the list to add it. Esc cancels a drag.',
+      'A split runs its left side on the left channel and its right side on the right, each in mono. An empty side passes its channel through dry. With one output plugged in, the pedal mixes both sides; on the amp build it always does.',
+      'A split block always has two sides: Move up and Move down swap them with their levels, and Move into the block above, from the first place on the right side, goes to the left.',
       'In On the pedal, drag a control onto a knob or into the display’s rows, or a selected effect’s parameter onto a knob to make a control for it. Each knob’s menu, and the rows’ buttons, do the same from the keyboard.',
       'A change in a form is applied when you leave the field. A control with a problem is held in its form, with the problem shown, until it is put right.',
       'Sounds keep their values as nodes move; values on a node or control you delete are dropped, and the status line and the upload confirmation say how many.',
@@ -111,7 +120,8 @@ export class ChainEditor {
       wrapSeries: button('Wrap in series', () => this.wrap('series')),
       wrapParallel: button('Wrap in parallel', () => this.wrap('parallel')),
       unwrap: button('Unwrap', () => this.unwrap()),
-      toggle: button('Change to parallel', () => this.toggleKind()),
+      toggle: button('Change to parallel', () => this.changeKind(this.otherKind())),
+      split: button('Change to a split', () => this.changeKind('split')),
       rename: button('Rename…', () => void this.rename()),
       remove: button('Delete', () => this.remove()),
     };
@@ -124,15 +134,15 @@ export class ChainEditor {
     this.marker = make('div', undefined, 'drop-marker');
     this.marker.hidden = true;
     this.treeBox.append(this.tree, this.marker);
-    const dragHint = make('p', 'Drag a node by its handle (⠿), or an effect type from the list below, to move or add it. Esc cancels a drag.', 'hint');
+    const dragHint = make('p', 'Drag a node by its handle (⠿), or an effect type or split from the list below, to move or add it. Esc cancels a drag.', 'hint');
 
-    const paletteHead = make('h4', 'Add an effect');
+    const paletteHead = make('h4', 'Add an effect or a split');
     this.palette = make('div', undefined, 'palette');
-    const paletteHint = make('p', 'Adds it after the selected node, or at the end of the selected block.', 'hint');
+    const paletteHint = make('p', 'Adds it after the selected node, or at the end of the selected block. With a split selected, it goes on the first empty side, or else the right.', 'hint');
 
     this.settingsHead = make('h4', 'Parallel block settings');
     this.settingsBox = make('div');
-    this.settingsHint = make('p', 'Ranges as DaisyFX’s chain design gives them (docs/design/chains.md); the protocol gives only their IDs.', 'hint');
+    this.settingsHint = make('p', '', 'hint');
 
     const checksHead = make('h4', 'Checks for this chain');
     this.checks = make('ul');
@@ -232,7 +242,7 @@ export class ChainEditor {
   /** @param {Record<string, any>} node */
   label(node) {
     const kind = nodeKind(node);
-    if (kind !== 'effect') return kind === 'series' ? 'Series block' : 'Parallel block';
+    if (kind !== 'effect') return BLOCK_LABELS[kind];
     return this.host.catalogue.types.get(node.effect)?.name ?? node.effect;
   }
 
@@ -249,17 +259,37 @@ export class ChainEditor {
     /** @type {string[]} */
     let dropped = [];
     this.edit((c) => { const r = moveNode(c, path, parent, by < 0 ? i - 1 : i + 2); dropped = r.dropped; return r.chain; },
-      `Moved ${name} ${by < 0 ? 'up' : 'down'}, to place ${i + by + 1} of ${count} in its block.`, { select: name, dropped: () => dropped });
+      isSplitSide(/** @type {any} */ (this.chain), path) ? `Swapped the split’s sides, with their levels: ${name} is now on the ${SIDE_NAMES[i + by].toLowerCase()}.`
+        : `Moved ${name} ${by < 0 ? 'up' : 'down'}, to place ${i + by + 1} of ${count} in its block.`, { select: name, dropped: () => dropped });
+  }
+
+  /**
+   * The block a node leaves when it moves out: its own, or the whole split
+   * when that is a side of one, as a split holds nothing but its sides. Null
+   * if there is nowhere for it to go.
+   * @param {NodePath} path
+   */
+  blockToLeave(path) {
+    const chain = /** @type {Record<string, any>} */ (this.chain);
+    let block = path.slice(0, -1);
+    if (path.length && isSplitSide(chain, block)) block = block.slice(0, -1);
+    return block.length && !this.isDrySide(path) ? block : null;
+  }
+
+  /** Whether a path is a split's empty side, which can be filled but not moved or deleted. @param {NodePath} path */
+  isDrySide(path) {
+    const chain = /** @type {Record<string, any>} */ (this.chain);
+    return isSplitSide(chain, path) && isEmptyBlock(nodeAt(chain, path));
   }
 
   moveOut() {
     const { path, name } = this.selection();
-    if (path.length < 2) return;
-    const parentPath = path.slice(0, -1);
+    const parentPath = this.blockToLeave(path);
+    if (!parentPath) return;
     /** @type {string[]} */
     let dropped = [];
     this.edit((c) => { const r = moveNode(c, path, parentPath.slice(0, -1), parentPath[parentPath.length - 1] + 1); dropped = r.dropped; return r.chain; },
-      `Moved ${name} out of its block, to just after it.`, { select: name, dropped: () => dropped });
+      `Moved ${name} out of ${nodeKind(nodeAt(/** @type {any} */ (this.chain), parentPath)) === 'split' ? 'the split' : 'its block'}, to just after it.`, { select: name, dropped: () => dropped });
   }
 
   moveInto() {
@@ -268,17 +298,29 @@ export class ChainEditor {
     if (!prev) return;
     const chain = /** @type {Record<string, any>} */ (this.chain);
     const target = nodeAt(chain, prev);
+    const place = isSplitSide(chain, prev) ? `the ${SIDE_NAMES[prev[prev.length - 1]].toLowerCase()} side of the split` : target.as;
     /** @type {string[]} */
     let dropped = [];
-    this.edit((c) => { const r = moveNode(c, path, prev, /** @type {any[]} */ (childrenOf(target)).length); dropped = r.dropped; return r.chain; },
-      `Moved ${name} into ${target.as}, at its end.`, { select: name, dropped: () => dropped });
+    this.edit((c) => { const r = moveNode(c, path, prev, childrenOf(target)?.length ?? 1); dropped = r.dropped; return r.chain; },
+      `Moved ${name} into ${place}, at its end.`, { select: name, dropped: () => dropped });
   }
 
-  /** The sibling block just above a node, if there is one. @param {NodePath} path */
+  /**
+   * Where Move into the block above puts a node: the sibling block just above
+   * it, or a side of a split: the right one for a split above, and the left
+   * one from the right side or its first place. Null if there is none.
+   * @param {NodePath} path
+   */
   previousBlock(path) {
-    if (!path.length || path[path.length - 1] === 0) return null;
-    const prev = [...path.slice(0, -1), path[path.length - 1] - 1];
-    return nodeKind(nodeAt(/** @type {any} */ (this.chain), prev)) === 'effect' ? null : prev;
+    const chain = /** @type {any} */ (this.chain);
+    if (!path.length || this.isDrySide(path)) return null;
+    const parent = path.slice(0, -1);
+    const i = path[path.length - 1];
+    if (i === 0) return isSplitSide(chain, parent) && parent[parent.length - 1] === 1 ? [...parent.slice(0, -1), 0] : null;
+    const prev = [...parent, i - 1];
+    if (nodeKind(nodeAt(chain, parent)) === 'split') return prev;
+    const kind = nodeKind(nodeAt(chain, prev));
+    return kind === 'effect' ? null : kind === 'split' ? [...prev, 1] : prev;
   }
 
   /** @param {'series' | 'parallel'} kind */
@@ -297,13 +339,18 @@ export class ChainEditor {
       { select: path.length ? first : 'root', dropped: () => dropped });
   }
 
-  toggleKind() {
-    const { path, name, node } = this.selection();
-    const kind = nodeKind(node) === 'series' ? 'parallel' : 'series';
+  /** The kind the first change button gives: series and parallel in turn, and series for a split. */
+  otherKind() {
+    return nodeKind(this.selection().node) === 'series' ? 'parallel' : 'series';
+  }
+
+  /** @param {BlockKind} kind */
+  changeKind(kind) {
+    const { path, name } = this.selection();
     /** @type {string[]} */
     let dropped = [];
     this.edit((c) => { const r = setBlockKind(c, path, kind); dropped = r.dropped; return r.chain; },
-      `${name} is now a ${kind} block.`, { renumber: false, select: name, dropped: () => dropped });
+      `${name} is now a ${kind} block.${kind === 'split' ? ' Its first node runs on the left channel and its second on the right, each in mono.' : ''}`, { select: name, dropped: () => dropped });
   }
 
   async rename() {
@@ -328,33 +375,45 @@ export class ChainEditor {
 
   remove() {
     const { path, name } = this.selection();
-    if (!path.length) return;
+    if (!path.length || this.isDrySide(path)) return;
     const chain = /** @type {Record<string, any>} */ (this.chain);
+    const side = isSplitSide(chain, path);
     const siblings = /** @type {any[]} */ (childrenOf(nodeAt(chain, path.slice(0, -1))));
     const i = path[path.length - 1];
     const next = siblings[i + 1]?.as ?? siblings[i - 1]?.as ?? (path.length > 1 ? nodeAt(chain, path.slice(0, -1)).as : 'root');
     /** @type {string[]} */
     let dropped = [];
     this.edit((c) => { const r = removeNode(c, path); dropped = r.dropped; return r.chain; },
-      `Deleted ${name}.`, { select: next, dropped: () => dropped });
+      `Deleted ${name}.${side ? ` The split’s ${SIDE_NAMES[i].toLowerCase()} side is now dry.` : ''}`, { select: next, dropped: () => dropped });
   }
 
   /**
-   * Adds an effect of a type at a place, or next to the selection.
+   * Adds an effect of a type, or a split, at a place, or next to the selection.
+   * With a split selected it goes to the first empty side, or else the right.
    * @param {string} key @param {{ parent: NodePath, index: number } | null} [place]
    */
   addType(key, place) {
     const { path, node } = this.selection();
-    const at = place ?? (nodeKind(node) !== 'effect'
-      ? { parent: path, index: /** @type {any[]} */ (childrenOf(node)).length }
-      : { parent: path.slice(0, -1), index: path[path.length - 1] + 1 });
+    const chain = /** @type {Record<string, any>} */ (this.chain);
+    /** The end of a block, or after an effect that is a split's side on its own. @param {NodePath} p */
+    const endOf = (p) => ({ parent: p, index: childrenOf(nodeAt(chain, p))?.length ?? 1 });
+    let at = place;
+    if (!at) {
+      if (nodeKind(node) === 'split') {
+        const dry = node.split.findIndex(isEmptyBlock);
+        at = endOf([...path, dry < 0 ? 1 : dry]);
+      } else if (nodeKind(node) !== 'effect' || isSplitSide(chain, path)) at = endOf(path);
+      else at = { parent: path.slice(0, -1), index: path[path.length - 1] + 1 };
+    }
+    const to = at;
     /** @type {string | undefined} */
     let added;
     this.edit((c) => {
-      const out = insertNode(c, at.parent, at.index, effectNode(key));
-      added = /** @type {any[]} */ (childrenOf(nodeAt(out, at.parent)))[at.index].as;
+      const out = insertNode(c, to.parent, to.index, key === SPLIT_ITEM ? splitNode() : effectNode(key));
+      added = /** @type {any[]} */ (childrenOf(nodeAt(out, to.parent)))[to.index].as;
       return out;
-    }, `Added ${this.host.catalogue.types.get(key)?.name ?? key}.`, {});
+    }, key === SPLIT_ITEM ? 'Added a split. Both sides are empty, so it passes the signal through dry: select a side to add effects to it.'
+      : `Added ${this.host.catalogue.types.get(key)?.name ?? key}.`, {});
     if (added) { this.selected = added; this.render(); }
   }
 
@@ -410,7 +469,7 @@ export class ChainEditor {
       this.render();
       return;
     }
-    const shown = id >= BlockSetting.WET_ONLY ? (value ? 'on' : 'off') : String(value);
+    const shown = id >= BlockSetting.WET_ONLY || id === BlockSetting.MIX_TO_MONO ? (value ? 'on' : 'off') : String(value);
     this.edit((c) => setBlockSetting(c, path, id, value), `${what} of ${name}: ${shown}.`, { renumber: false, select: name });
   }
 
@@ -466,13 +525,14 @@ export class ChainEditor {
     const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top - 20 && e.clientY <= box.bottom + 20;
     // Where it is released decides, whether or not a move arrived there first.
     const place = inside ? dropPlace(this.layout(), e.clientY, d.from) : null;
-    this.endDrag(place ? null : inside ? 'Not moved: it is already there, or that place is inside it.' : 'Not moved: drop it on the tree.');
+    this.endDrag(place ? null : inside ? 'Not moved: it is already there, that place is inside it, or it is a split, which takes nodes only on its sides.' : 'Not moved: drop it on the tree.');
     if (!place) return;
     if (d.key) { this.addType(d.key, place); return; }
     const from = /** @type {NodePath} */ (d.from);
     const chain = /** @type {any} */ (this.chain);
     const name = nodeAt(chain, from).as;
-    const target = place.parent.length ? nodeAt(chain, place.parent).as : 'the root';
+    const target = !place.parent.length ? 'the root'
+      : isSplitSide(chain, place.parent) ? `the ${SIDE_NAMES[place.parent[place.parent.length - 1]].toLowerCase()} side of the split` : nodeAt(chain, place.parent).as;
     /** @type {string[]} */
     let dropped = [];
     this.focusTree = true;
@@ -499,7 +559,7 @@ export class ChainEditor {
       const row = /** @type {HTMLElement} */ (li.firstElementChild);
       const rect = row.getBoundingClientRect();
       const entry = /** @type {any} */ (byName.get(/** @type {HTMLElement} */ (li).dataset.name));
-      return { path: entry.path, kind: nodeKind(entry.node), childCount: childrenOf(entry.node)?.length ?? 0, top: rect.top, bottom: rect.bottom };
+      return { path: entry.path, kind: nodeKind(entry.node), side: isSplitSide(chain, entry.path), childCount: childrenOf(entry.node)?.length ?? 0, top: rect.top, bottom: rect.bottom };
     });
   }
 
@@ -555,17 +615,26 @@ export class ChainEditor {
     const parent = path.length ? nodeAt(chain, path.slice(0, -1)) : null;
     const count = parent ? /** @type {any[]} */ (childrenOf(parent)).length : 0;
     const i = path[path.length - 1] ?? 0;
-    this.selectedText.textContent = `Selected: ${path.length ? sel.name : 'the root block'}, ${this.label(node)}${parent ? `, place ${i + 1} of ${count} in ${path.length > 1 ? parent.as : 'the root'}` : ''}.`;
+    const side = isSplitSide(chain, path);
+    const dry = this.isDrySide(path);
+    this.selectedText.textContent = `Selected: ${path.length ? sel.name : 'the root block'}, ${this.label(node)}${!parent ? '' : side ? `, the ${SIDE_NAMES[i].toLowerCase()} side of ${path.length > 1 ? parent.as : 'the root'}${dry ? ', empty, so dry' : ''}` : `, place ${i + 1} of ${count} in ${path.length > 1 ? parent.as : 'the root'}`}.${isInsideSplit(chain, path) ? ' It runs in mono.' : ''}`;
     const t = this.tools;
     t.up.disabled = !path.length || i === 0;
     t.down.disabled = !path.length || i === count - 1;
-    t.out.disabled = path.length < 2;
+    t.out.disabled = !this.blockToLeave(path);
     t.into.disabled = !this.previousBlock(path);
-    t.unwrap.disabled = kind === 'effect' || (!path.length && !(node[kind].length === 1 && nodeKind(node[kind][0]) !== 'effect'));
-    t.toggle.disabled = kind === 'effect';
-    t.toggle.textContent = kind === 'parallel' ? 'Change to series' : 'Change to parallel';
+    t.wrapSeries.disabled = dry;
+    t.wrapParallel.disabled = dry;
+    const inner = childrenOf(node) ?? [];
+    t.unwrap.disabled = kind === 'effect' || dry || (side && kind !== 'split' && inner.length !== 1)
+      || (kind === 'split' && inner.every(isEmptyBlock)) || (!path.length && !(inner.length === 1 && nodeKind(inner[0]) !== 'effect'));
+    t.toggle.disabled = kind === 'effect' || dry || (kind === 'split' && inner.every(isEmptyBlock));
+    t.toggle.textContent = kind === 'parallel' || kind === 'split' ? 'Change to series' : 'Change to parallel';
+    const noSplit = kind === 'split' ? 'it is a split already' : whyNotSplit(chain, path);
+    t.split.disabled = noSplit !== null;
+    t.split.title = noSplit ? `Not possible: ${noSplit}` : '';
     t.rename.disabled = !path.length;
-    t.remove.disabled = !path.length;
+    t.remove.disabled = !path.length || dry;
 
     this.renderPalette();
     this.renderSettings(chain, path, node);
@@ -593,7 +662,7 @@ export class ChainEditor {
   /** @param {Record<string, any>} chain @param {string} selected */
   renderTree(chain, selected) {
     this.tree.setAttribute('aria-label', `Blocks and effects of ${chain.name}`);
-    /** @param {Record<string, any>} node @param {NodePath} path @param {number | null} branch */
+    /** @param {Record<string, any>} node @param {NodePath} path @param {string | null} branch Its place in a parallel or split block, in words */
     const item = (node, path, branch) => {
       const name = path.length ? node.as : 'root';
       const li = make('li');
@@ -607,7 +676,8 @@ export class ChainEditor {
       const handle = make('span', '⠿', 'drag-handle');
       handle.setAttribute('aria-hidden', 'true');
       handle.title = 'Drag to move';
-      if (path.length) handle.addEventListener('pointerdown', (e) => this.pointerDown(e, path, null, handle));
+      const dry = this.isDrySide(path);
+      if (path.length && !dry) handle.addEventListener('pointerdown', (e) => this.pointerDown(e, path, null, handle));
       else handle.classList.add('fixed');
       const text = make('span');
       text.append(make('strong', this.label(node)));
@@ -615,7 +685,7 @@ export class ChainEditor {
       if (kind === 'effect') text.append(` (${node.effect})`);
       if (path.length) text.append(`, ${name}`);
       else text.append(', the root');
-      if (branch !== null) text.append(make('span', ` branch ${branch + 1}`, 'hint'));
+      if (branch !== null) text.append(make('span', ` ${branch}${dry ? ', dry: nothing on it yet' : ''}`, 'hint'));
       row.append(handle, text);
       row.addEventListener('click', () => { this.selected = name; this.focusTree = true; this.render(); });
       li.append(row);
@@ -623,7 +693,7 @@ export class ChainEditor {
       if (children) {
         const group = make('ul');
         group.setAttribute('role', 'group');
-        children.forEach((c, k) => group.append(item(c, [...path, k], kind === 'parallel' ? k : null)));
+        children.forEach((c, k) => group.append(item(c, [...path, k], kind === 'parallel' ? `branch ${k + 1}` : kind === 'split' ? `${SIDE_NAMES[k] ?? 'extra'} side` : null)));
         li.append(group);
         li.setAttribute('aria-expanded', 'true');
       }
@@ -635,22 +705,30 @@ export class ChainEditor {
   renderPalette() {
     const keys = this.host.typeKeys();
     const types = this.host.catalogue.types;
-    this.palette.replaceChildren(...(keys.length ? keys.map((key) => {
-      const name = types.get(key)?.name ?? key;
+    /** @param {string} key */
+    const item = (key) => {
+      const name = key === SPLIT_ITEM ? 'Split (left and right)' : types.get(key)?.name ?? key;
       const b = button(`⠿ ${name}`, () => { if (!this.drag) this.addType(key); }, `Add ${name}`);
       b.className = 'palette-item';
       b.addEventListener('pointerdown', (e) => this.pointerDown(e, null, key, b));
       return b;
-    }) : [make('p', 'Connect to a pedal to add its effect types.', 'hint')]));
+    };
+    this.palette.replaceChildren(item(SPLIT_ITEM), ...(keys.length ? keys.map(item) : [make('p', 'Connect to a pedal to add its effect types.', 'hint')]));
   }
 
   /** @param {Record<string, any>} chain @param {NodePath} path @param {Record<string, any>} node */
   renderSettings(chain, path, node) {
     const settings = blockSettings(chain, path);
-    this.settingsHead.hidden = !settings;
-    this.settingsHint.hidden = !settings;
-    this.settingsBox.hidden = !settings;
-    if (!settings) { this.settingsBox.replaceChildren(); return; }
+    const split = splitSettings(chain, path);
+    const any = settings !== null || split !== null;
+    this.settingsHead.textContent = split ? 'Split settings' : 'Parallel block settings';
+    this.settingsHint.textContent = split
+      ? 'Each side runs in mono, and its level is applied before any mix. Mix to mono puts the average of the two sides on both channels, so what follows gets the same signal on each. With one output plugged in, the pedal mixes both sides anyway, and so does the amp build.'
+      : 'The dry level is how much of the block’s input is added to its branches’ outputs.';
+    this.settingsHead.hidden = !any;
+    this.settingsHint.hidden = !any;
+    this.settingsBox.hidden = !any;
+    if (!any) { this.settingsBox.replaceChildren(); return; }
     const focused = /** @type {HTMLElement | null} */ (document.activeElement);
     const focusId = focused && this.settingsBox.contains(focused) ? focused.dataset.setting : null;
     /** @param {string} text @param {number} id @param {number} value @param {{ min: number, max: number }} range */
@@ -668,20 +746,31 @@ export class ChainEditor {
       label.append(input, make('span', ` ${range.min} to ${range.max}`, 'hint'));
       return label;
     };
-    const rows = [number('Dry level', BlockSetting.DRY_LEVEL, settings.dryLevel, BlockSettingRange.dryLevel)];
-    settings.branches.forEach((b, k) => {
+    /** @param {string} text @param {number} id @param {boolean} on */
+    const tick = (text, id, on) => {
+      const label = make('label');
+      const check = /** @type {HTMLInputElement} */ (make('input'));
+      check.type = 'checkbox';
+      check.checked = on;
+      check.dataset.setting = String(id);
+      check.addEventListener('change', () => this.changeSetting(id, check.checked ? 1 : 0, text));
+      label.append(check, ` ${text}`);
+      return label;
+    };
+    const rows = [];
+    if (split) {
+      const box = make('div', undefined, 'entry-fields');
+      box.append(...split.levels.map((v, k) => number(`${SIDE_NAMES[k]} level`, BlockSetting.BRANCH_GAIN + k, v, BlockSettingRange.branchGain)),
+        tick('Mix to mono', BlockSetting.MIX_TO_MONO, split.mixToMono));
+      rows.push(box);
+    }
+    if (settings) rows.push(number('Dry level', BlockSetting.DRY_LEVEL, settings.dryLevel, BlockSettingRange.dryLevel));
+    settings?.branches.forEach((b, k) => {
       const child = node.parallel[k];
       const box = make('div', undefined, 'entry-fields');
       box.append(make('span', `Branch ${k + 1}, ${child.as ?? this.label(child)}:`));
       box.append(number(`Branch ${k + 1} gain`, BlockSetting.BRANCH_GAIN + k, b.gain, BlockSettingRange.branchGain));
-      const label = make('label');
-      const check = /** @type {HTMLInputElement} */ (make('input'));
-      check.type = 'checkbox';
-      check.checked = b.wetOnly;
-      check.dataset.setting = String(BlockSetting.WET_ONLY + k);
-      check.addEventListener('change', () => this.changeSetting(BlockSetting.WET_ONLY + k, check.checked ? 1 : 0, `Branch ${k + 1} wet only`));
-      label.append(check, ` Branch ${k + 1} wet only`);
-      box.append(label);
+      box.append(tick(`Branch ${k + 1} wet only`, BlockSetting.WET_ONLY + k, b.wetOnly));
       rows.push(box);
     });
     this.settingsBox.replaceChildren(...rows);

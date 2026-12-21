@@ -273,14 +273,16 @@ test('LIMITS', () => {
 test('COSTS for effect types and for chains', () => {
   const types = decodePedalMessage(MsgType.COSTS, bytes(
     [0, 17, 0, 2],
-    str('delay'), [32, 3], u32(512), u32(192000), u16(40), u16(55),
-    str('tuner'), [255, 0], u32(100), u32(0), u16(65535), u16(65535),
+    str('delay'), [32, 3], u32(512), u32(192000), u16(40), u16(55), u16(30), u16(41),
+    str('tuner'), [255, 0], u32(100), u32(0), u16(65535), u16(65535), u16(65535), u16(65535),
   ));
   assert.deepEqual([types.table, types.total, types.start, types.count], [0, 17, 0, 2]);
-  assert.deepEqual(types.entries[0], { key: 'delay', limit: 32, used: 3, heap: 512, external: 192000, defaultCost: 40, maxCost: 55 });
+  assert.deepEqual(types.entries[0], { key: 'delay', limit: 32, used: 3, heap: 512, external: 192000, defaultCost: 40, maxCost: 55, monoDefaultCost: 30, monoMaxCost: 41 });
   assert.equal(types.entries[1].limit, 255);
   const chains = decodePedalMessage(MsgType.COSTS, bytes([1, 22, 21, 1], u32(9000), u32(0), u16(600), u16(640)));
   assert.deepEqual(chains.entries, [{ heap: 9000, external: 0, defaultCost: 600, maxCost: 640 }]);
+  const { type, ...fields } = types;
+  assert.deepEqual(decodePedalMessage(MsgType.COSTS, encodePedalMessage({ type: MsgType.COSTS, ...fields })).entries, types.entries, 'encoded and decoded again');
   assert.throws(() => decodePedalMessage(MsgType.COSTS, bytes([2, 0, 0, 0])), /unknown table/);
 });
 

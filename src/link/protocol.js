@@ -11,7 +11,7 @@
  */
 
 /** The protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 19;
+export const APP_PROTOCOL_VERSION = 20;
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -133,7 +133,7 @@ export const Platform = Object.freeze({ UNKNOWN: 0, STEREO: 1, AMP: 2 });
 /** 0 none, 1 Daisy bootloader before v6, 2 v6.0, 3 v6.1 or later. */
 export const Bootloader = Object.freeze({ NONE: 0, BEFORE_V6: 1, V6_0: 2, V6_1_OR_LATER: 3 });
 export const LogLevel = Object.freeze({ ERROR: 0, WARNING: 1, INFO: 2, DEBUG: 3 });
-export const Routing = Object.freeze({ PRIMITIVE: 0, SERIES: 1, PARALLEL: 2 });
+export const Routing = Object.freeze({ PRIMITIVE: 0, SERIES: 1, PARALLEL: 2, SPLIT: 3 });
 export const ParamKind = Object.freeze({ VALUE: 0, ENUM: 1, TIME: 2, INTEGER: 3 });
 /**
  * Bindings. From version 13 an effect's parameters are on a knob, the
@@ -169,8 +169,8 @@ export const ParamFlag = Object.freeze({
   REVERSED: 1 << 3,
 });
 
-/** Chain record node kinds. */
-export const ChainNodeKind = Object.freeze({ EFFECT: 0, SERIES: 1, PARALLEL: 2 });
+/** Chain record node kinds. A split (version 20) runs its two children on the left and right channels. */
+export const ChainNodeKind = Object.freeze({ EFFECT: 0, SERIES: 1, PARALLEL: 2, SPLIT: 3 });
 
 /** Chain record control flags bits. */
 export const ControlFlag = Object.freeze({

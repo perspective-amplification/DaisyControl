@@ -45,8 +45,31 @@ export const isFallback = (source) => source === ConfigSource.BUILT_IN_FALLBACK 
  * @param {import('../link/records.js').ConfigEntry} e
  */
 export function entryTypes(e) {
-  if (e.kind === 'effect') return [e.key];
-  return e.chain.nodes.filter((n) => n.kind === ChainNodeKind.EFFECT).map((n) => n.key ?? '');
+  return entryEffects(e).map((x) => x.key);
+}
+
+/** @typedef {{ key: string, mono: boolean }} EntryEffect An effect, and whether it runs one channel, inside a split */
+
+/** @param {import('../link/records.js').ConfigEntry} e @returns {EntryEffect[]} */
+function entryEffects(e) {
+  return e.kind === 'effect' ? [{ key: e.key, mono: false }] : chainEffects(e.chain);
+}
+
+/**
+ * A chain record's effects in pre-order.
+ * @param {import('../link/records.js').ChainRecord} chain @returns {EntryEffect[]}
+ */
+export function chainEffects(chain) {
+  /** Whether each node is inside a split. @type {boolean[]} */
+  const inside = [];
+  /** @type {EntryEffect[]} */
+  const out = [];
+  chain.nodes.forEach((n, i) => {
+    const parent = n.parent < i ? chain.nodes[n.parent] : undefined; // from a file or the pedal, so unchecked
+    inside.push(parent !== undefined && (parent.kind === ChainNodeKind.SPLIT || inside[n.parent]));
+    if (n.kind === ChainNodeKind.EFFECT) out.push({ key: n.key ?? '', mono: inside[i] });
+  });
+  return out;
 }
 
 /**
@@ -58,6 +81,8 @@ export function entryTypes(e) {
  * @property {number} external
  * @property {number} defaultCost Per mille
  * @property {number} maxCost Per mille
+ * @property {number} monoDefaultCost Per mille, on one channel, as inside a split
+ * @property {number} monoMaxCost Per mille, on one channel
  */
 
 /**
@@ -128,7 +153,7 @@ export function checkConfigurationFile(bytes, pedal) {
     }
     if (limits && !unknown.size) {
       for (const e of cfg.chains) {
-        const costs = entryTypes(e).map((k) => largerCost(/** @type {TypeCost} */ (byKey.get(k))));
+        const costs = entryEffects(e).map((x) => typeCost(/** @type {TypeCost} */ (byKey.get(x.key)), x.mono));
         if (costs.some((c) => c === NOT_MEASURED)) continue;
         const total = costs.reduce((a, b) => a + b, 0);
         if (total >= limits.refuse) {
@@ -155,6 +180,12 @@ export function largerCost(c) {
   if (c.defaultCost === NOT_MEASURED || c.maxCost === NOT_MEASURED) return NOT_MEASURED;
   return Math.max(c.defaultCost, c.maxCost);
 }
+
+/**
+ * The figure for an effect type in a chain: its mono ones inside a split.
+ * @param {TypeCost} t @param {boolean} mono
+ */
+export const typeCost = (t, mono) => largerCost(mono ? { defaultCost: t.monoDefaultCost, maxCost: t.monoMaxCost } : t);
 
 /** A per mille figure as a percentage. @param {number} v */
 export function perMille(v) {
@@ -562,7 +593,8 @@ export function chainCostRows(costs, effects, limits) {
 
 /**
  * Rows for the effect types: how many the running configuration uses
- * against what their pools hold, and what one costs.
+ * against what their pools hold, and what one costs, in stereo and on one
+ * side of a split.
  * @param {TypeCost[]} types
  */
 export function typeCostRows(types) {
@@ -571,6 +603,7 @@ export function typeCostRows(types) {
     use: t.limit === NONE_U8 ? `${t.used}` : `${t.used} of ${t.limit}`,
     defaultCost: perMille(t.defaultCost),
     maxCost: perMille(t.maxCost),
+    monoCost: perMille(typeCost(t, true)),
     heap: bytesText(t.heap),
     external: bytesText(t.external),
     full: t.limit !== NONE_U8 && t.used >= t.limit,

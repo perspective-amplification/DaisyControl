@@ -3,7 +3,7 @@
 // @ts-check
 
 import { knobLabel } from './panel.js';
-import { ChainJsonLimits, compileChain, uniqueName } from './chain-json.js';
+import { ChainJsonLimits, SPLIT_FILE_FORMAT, compileChain, uniqueName } from './chain-json.js';
 import { valueFits } from './type-catalogue.js';
 
 /**
@@ -29,14 +29,23 @@ import { valueFits } from './type-catalogue.js';
 /** @typedef {Record<string, any>} NodeJson */
 /** @typedef {number[]} NodePath */
 
-/** A parallel block's settings: IDs on its node (protocol, "Chain record"). */
-export const BlockSetting = Object.freeze({ DRY_LEVEL: 128, BRANCH_GAIN: 144, WET_ONLY: 176 });
+/** @typedef {'series' | 'parallel' | 'split'} BlockKind */
+
+/**
+ * Blocks' settings: IDs on their nodes (protocol, "Chain record"). A
+ * parallel block has all but the mix to mono; a split block has that and a
+ * level for each side, on the branch gains' IDs.
+ */
+export const BlockSetting = Object.freeze({ DRY_LEVEL: 128, MIX_TO_MONO: 129, BRANCH_GAIN: 144, WET_ONLY: 176 });
+/** A split block's sides, in the order it holds them. */
+export const SIDE_NAMES = Object.freeze(['Left', 'Right']);
 /** Branches the settings' IDs leave room for (144 + branch up to 175). */
 const MAX_BRANCH_SETTINGS = 32;
 
-/** @param {NodeJson} node @returns {'effect' | 'series' | 'parallel'} */
+/** @param {NodeJson} node @returns {'effect' | BlockKind} */
 export function nodeKind(node) {
   if ('effect' in node) return 'effect';
+  if ('split' in node) return 'split';
   return 'series' in node ? 'series' : 'parallel';
 }
 
@@ -44,9 +53,63 @@ export function nodeKind(node) {
 export function childrenOf(node) {
   if ('series' in node) return node.series;
   if ('parallel' in node) return node.parallel;
+  if ('split' in node) return node.split;
   return null;
 }
 
+/** Whether a node is an empty block, as a split's dry side is. @param {NodeJson} node */
+export const isEmptyBlock = (node) => childrenOf(node)?.length === 0;
+
+/** Whether a node or anything in it is a split. @param {NodeJson} node @returns {boolean} */
+const holdsSplit = (node) => nodeKind(node) === 'split' || (childrenOf(node) ?? []).some(holdsSplit);
+
+/**
+ * Whether the place at a path is inside a split, and so runs in mono; the
+ * split itself is not.
+ * @param {ChainJson} chain @param {NodePath} path
+ */
+export function isInsideSplit(chain, path) {
+  return path.some((_, n) => nodeKind(nodeAt(chain, path.slice(0, n))) === 'split');
+}
+
+/** Whether a path is a direct side of a split. @param {ChainJson} chain @param {NodePath} path */
+export function isSplitSide(chain, path) {
+  return path.length > 0 && nodeKind(nodeAt(chain, path.slice(0, -1))) === 'split';
+}
+
+/**
+ * The chain with the file format its blocks need: one with a split says
+ * format 2, and one without goes back to format 1.
+ * @param {ChainJson} chain @returns {ChainJson}
+ */
+export function withFileFormat(chain) {
+  if (holdsSplit(chain.tree)) return chain.format === SPLIT_FILE_FORMAT ? chain : { ...chain, format: SPLIT_FILE_FORMAT };
+  return (chain.format ?? 1) === 1 ? chain : { ...chain, format: 1 };
+}
+
+const TWO_SIDES = 'a split has exactly two sides: put it inside one of them';
+const NO_NESTED_SPLIT = 'a split cannot stand inside another split';
+
+/**
+ * The block at a path, for a node to go into. A split's side that is one
+ * effect on its own is first put in a series block, so it can take another.
+ * @param {ChainJson} chain @param {NodePath} path @param {NodeJson} node What goes in
+ */
+function blockToFill(chain, path, node) {
+  let block = nodeAt(chain, path);
+  if (nodeKind(block) === 'split') throw new RangeError(TWO_SIDES);
+  if (nodeKind(block) === 'effect') {
+    if (!isSplitSide(chain, path)) throw new RangeError('an effect holds no other nodes');
+    const used = usedNames(chain).add('root');
+    block = { series: [block], as: uniqueName('series', true, used) };
+    /** @type {NodeJson[]} */ (childrenOf(nodeAt(chain, path.slice(0, -1))))[path[path.length - 1]] = block;
+  }
+  if (holdsSplit(node) && isInsideSplit(chain, path)) throw new RangeError(NO_NESTED_SPLIT);
+  return block;
+}
+
+/** An empty series block with a new name, as a split's dry side. @param {ChainJson} chain @returns {NodeJson} */
+const emptySide = (chain) => ({ series: [], as: uniqueName('series', true, usedNames(chain).add('root')) });
 /** @param {NodeJson} node @param {boolean} root */
 const nameOfNode = (node, root) => (root ? 'root' : node.as);
 
@@ -100,7 +163,7 @@ function usedNames(chain) {
 
 /**
  * The chain with every node but the root named, keeping names it has. New
- * names follow the type key, or series_1 and parallel_1 for blocks.
+ * names follow the type key, or series_1, parallel_1 and split_1 for blocks.
  * @param {ChainJson} chain
  * @returns {ChainJson}
  */
@@ -135,19 +198,21 @@ function nameSubtree(sub, used) {
 
 /** A new effect node. @param {string} key @returns {NodeJson} */
 export const effectNode = (key) => ({ effect: key });
-/** A new block holding the given nodes. @param {'series' | 'parallel'} kind @param {NodeJson[]} children */
+/** A new block holding the given nodes. @param {BlockKind} kind @param {NodeJson[]} children */
 export const blockNode = (kind, children) => ({ [kind]: children });
+/** A new split with two empty sides, which pass their channels through dry. */
+export const splitNode = () => blockNode('split', [{ series: [] }, { series: [] }]);
 
 /**
  * Puts a node (and anything in it) into a block. The new nodes are named.
+ * A split takes nodes only inside its sides, never as a third.
  * @param {ChainJson} chain @param {NodePath} parentPath @param {number} index @param {NodeJson} node
  * @returns {ChainJson}
  */
 export function insertNode(chain, parentPath, index, node) {
   const out = clone(chain);
-  const parent = nodeAt(out, parentPath);
-  const children = childrenOf(parent);
-  if (!children) throw new RangeError('an effect holds no other nodes');
+  const parent = blockToFill(out, parentPath, node);
+  const children = /** @type {NodeJson[]} */ (childrenOf(parent));
   if (index < 0 || index > children.length) throw new RangeError(`no place ${index} in that block`);
   const sub = structuredClone(node);
   nameSubtree(sub, usedNames(out));
@@ -165,7 +230,8 @@ export function insertNode(chain, parentPath, index, node) {
 /**
  * Takes a node (and anything in it) out of the chain, with the fixed values,
  * starting values, mappings and LED choices that name it. A parallel
- * block's settings for later branches move down with them.
+ * block's settings for later branches move down with them. A split always has
+ * two sides, so a side taken away leaves an empty, dry one, at the same level.
  * @param {ChainJson} chain @param {NodePath} path
  * @returns {EditResult}
  */
@@ -176,14 +242,18 @@ export function removeNode(chain, path) {
   const parent = nodeAt(out, parentPath);
   const children = /** @type {NodeJson[]} */ (childrenOf(parent));
   const index = path[path.length - 1];
-  const [gone] = children.splice(index, 1);
+  const sideOfSplit = nodeKind(parent) === 'split';
+  if (sideOfSplit && isEmptyBlock(children[index])) throw new RangeError('a side of a split stays, though it may be empty');
+  const [gone] = children.splice(index, 1, ...(sideOfSplit ? [emptySide(out)] : []));
   const goneNames = new Set(walk({ tree: gone }).map((e) => e.node.as).filter(Boolean));
   const dropped = dropReferences(out, goneNames);
+  if (sideOfSplit) return { chain: out, dropped };
   dropped.push(...dropBranchSettings(out, parent, parentPath, index));
   shiftBranchSettings(out, parent, parentPath, index + 1, -1);
   // A block may not be empty, so a block left with nothing goes too (but
-  // never the root, which shows as a problem instead).
-  if (!children.length && parentPath.length) {
+  // never the root, which shows as a problem instead, nor a series block that
+  // is a split's side, which is then dry).
+  if (!children.length && parentPath.length && !(nodeKind(parent) === 'series' && isSplitSide(out, parentPath))) {
     const up = removeNode(out, parentPath);
     return { chain: up.chain, dropped: [...dropped, `the ${nodeKind(parent)} block ${parent.as}, left empty`, ...up.dropped] };
   }
@@ -197,6 +267,7 @@ export function removeNode(chain, path) {
  * @returns {ChainJson}
  */
 export function wrapNode(chain, path, kind) {
+  if (path.length && isEmptyBlock(nodeAt(chain, path))) throw new RangeError('an empty side holds nothing to wrap');
   const out = withNames(chain);
   const used = usedNames(out);
   used.add('root');
@@ -218,15 +289,19 @@ export function wrapNode(chain, path, kind) {
  * Takes a block away and puts its nodes in its place. The block's own
  * settings go with it, as do a parallel parent's settings for its branch.
  * The root can be unwrapped only when it holds a single block, which becomes
- * the root.
+ * the root. A split's empty sides hold nothing to put in its place.
  * @param {ChainJson} chain @param {NodePath} path
  * @returns {EditResult}
  */
 export function unwrapNode(chain, path) {
   const out = withNames(chain);
   const block = nodeAt(out, path);
-  const inner = childrenOf(block);
+  const isSplit = nodeKind(block) === 'split';
+  const inner = isSplit && path.length ? block.split.filter((/** @type {NodeJson} */ n) => !isEmptyBlock(n)) : childrenOf(block);
   if (!inner) throw new RangeError('an effect is not a block');
+  const side = isSplitSide(out, path);
+  if (side && inner.length !== 1) throw new RangeError('a side of a split must stay one node');
+  if (!inner.length) throw new RangeError('the block is empty: delete it instead');
   const name = blockName(block, path);
   /** @type {string[]} */
   const dropped = [];
@@ -249,7 +324,7 @@ export function unwrapNode(chain, path) {
   const parent = nodeAt(out, parentPath);
   const children = /** @type {NodeJson[]} */ (childrenOf(parent));
   const index = path[path.length - 1];
-  dropped.push(...dropBranchSettings(out, parent, parentPath, index));
+  if (!side) dropped.push(...dropBranchSettings(out, parent, parentPath, index));
   children.splice(index, 1, ...inner);
   shiftBranchSettings(out, parent, parentPath, index + 1, inner.length - 1);
   return { chain: out, dropped };
@@ -258,27 +333,25 @@ export function unwrapNode(chain, path) {
 // ---------------------------------------------------------------- block settings
 
 /**
- * A parallel block's settings, with their ranges and defaults. These are in
- * DaisyFX docs/design/chains.md ("Block parameters"); the protocol document
- * gives only their IDs.
+ * Blocks' settings, with their ranges and defaults (the protocol document,
+ * "Chain record"). A split's side levels are as a branch's gain.
  */
 export const BlockSettingRange = Object.freeze({
   dryLevel: { min: 0, max: 1, default: 1 },
   branchGain: { min: 0, max: 2, default: 1 },
   wetOnly: { min: 0, max: 1, default: 0 },
+  mixToMono: { min: 0, max: 1, default: 0 },
 });
 
 /**
  * A parallel block's settings as the chain sets them, defaults filled in.
  * @param {ChainJson} chain @param {NodePath} path
- * @returns {{ dryLevel: number, branches: { gain: number, wetOnly: boolean }[] } | null} Null for a series block or an effect
+ * @returns {{ dryLevel: number, branches: { gain: number, wetOnly: boolean }[] } | null} Null for any other node
  */
 export function blockSettings(chain, path) {
   const block = nodeAt(chain, path);
   if (nodeKind(block) !== 'parallel') return null;
-  const name = blockName(block, path);
-  /** @param {number} id @param {number} dflt */
-  const get = (id, dflt) => (chain.fixed ?? []).find((/** @type {any} */ f) => f.node === name && f.id === id)?.value ?? dflt;
+  const get = settingReader(chain, block, path);
   return {
     dryLevel: get(BlockSetting.DRY_LEVEL, BlockSettingRange.dryLevel.default),
     branches: block.parallel.map((/** @type {NodeJson} */ _, i) => ({
@@ -289,7 +362,47 @@ export function blockSettings(chain, path) {
 }
 
 /**
- * Sets one of a parallel block's settings, as a fixed value; set back to its
+ * A split block's settings as the chain sets them, defaults filled in.
+ * @param {ChainJson} chain @param {NodePath} path
+ * @returns {{ levels: number[], mixToMono: boolean } | null} Null for any other node
+ */
+export function splitSettings(chain, path) {
+  const block = nodeAt(chain, path);
+  if (nodeKind(block) !== 'split') return null;
+  const get = settingReader(chain, block, path);
+  return {
+    levels: SIDE_NAMES.map((_, i) => get(BlockSetting.BRANCH_GAIN + i, BlockSettingRange.branchGain.default)),
+    mixToMono: get(BlockSetting.MIX_TO_MONO, BlockSettingRange.mixToMono.default) === 1,
+  };
+}
+
+/** @param {ChainJson} chain @param {NodeJson} block @param {NodePath} path */
+function settingReader(chain, block, path) {
+  const name = blockName(block, path);
+  /** @param {number} id @param {number} dflt @returns {number} */
+  return (id, dflt) => (chain.fixed ?? []).find((/** @type {any} */ f) => f.node === name && f.id === id)?.value ?? dflt;
+}
+
+/**
+ * The range of a block's setting, or null if a block of that kind and size
+ * has no such setting.
+ * @param {string} kind @param {number} id @param {number} children
+ */
+export function settingRange(kind, id, children) {
+  const branch = branchOf(id);
+  const isBranch = branch >= 0 && branch < children;
+  if (kind === 'parallel') {
+    if (id === BlockSetting.DRY_LEVEL) return BlockSettingRange.dryLevel;
+    if (isBranch) return id >= BlockSetting.WET_ONLY ? BlockSettingRange.wetOnly : BlockSettingRange.branchGain;
+  } else if (kind === 'split') {
+    if (id === BlockSetting.MIX_TO_MONO) return BlockSettingRange.mixToMono;
+    if (isBranch && id < BlockSetting.WET_ONLY) return BlockSettingRange.branchGain;
+  }
+  return null;
+}
+
+/**
+ * Sets one of a parallel or split block's settings, as a fixed value; set back to its
  * default, the fixed value is removed.
  * @param {ChainJson} chain @param {NodePath} path @param {number} id @param {number} value
  * @returns {ChainJson}
@@ -297,11 +410,10 @@ export function blockSettings(chain, path) {
 export function setBlockSetting(chain, path, id, value) {
   const named = path.length ? withNames(chain) : chain;
   const block = nodeAt(named, path);
-  if (nodeKind(block) !== 'parallel') throw new RangeError('only a parallel block has settings');
-  const range = id === BlockSetting.DRY_LEVEL ? BlockSettingRange.dryLevel
-    : branchOf(id) < 0 || branchOf(id) >= block.parallel.length ? null
-      : id >= BlockSetting.WET_ONLY ? BlockSettingRange.wetOnly : BlockSettingRange.branchGain;
-  if (!range) throw new RangeError(`a parallel block has no setting ${id}`);
+  const kind = nodeKind(block);
+  if (kind !== 'parallel' && kind !== 'split') throw new RangeError('only a parallel or split block has settings');
+  const range = settingRange(kind, id, /** @type {NodeJson[]} */ (childrenOf(block)).length);
+  if (!range) throw new RangeError(`a ${kind} block has no setting ${id}`);
   if (!(value >= range.min && value <= range.max)) throw new RangeError(`${value} is outside ${range.min} to ${range.max}`);
   const name = blockName(block, path);
   return value === range.default ? removeValue(named, 'fixed', name, id) : setValue(named, 'fixed', name, id, value);
@@ -310,7 +422,8 @@ export function setBlockSetting(chain, path, id, value) {
 /**
  * Moves a node (and anything in it) to another place, keeping what names it.
  * A parallel block's settings for the moved branch go with it when it moves
- * within that block, and are dropped when it leaves.
+ * within that block, and are dropped when it leaves. A split's two sides
+ * swap, their levels too; what leaves a split's side leaves it empty.
  * @param {ChainJson} chain @param {NodePath} from @param {NodePath} toParent @param {number} index
  *   The place in the destination block, counted before the node is taken out
  * @returns {EditResult}
@@ -326,18 +439,26 @@ export function moveNode(chain, from, toParent, index) {
   const out = clone(chain);
   const parent = nodeAt(out, fromParent);
   const children = /** @type {NodeJson[]} */ (childrenOf(parent));
-  const [node] = children.splice(fromIndex, 1);
-  const carried = takeBranchSettings(out, parent, fromParent, fromIndex);
+  const fromSplit = nodeKind(parent) === 'split';
+  if (fromSplit && sameParent) {
+    if ((index > fromIndex ? index - 1 : index) !== fromIndex) {
+      children.reverse();
+      swapSideLevels(out, blockName(parent, fromParent));
+    }
+    return { chain: out, dropped: [] };
+  }
+  if (fromSplit && isEmptyBlock(children[fromIndex])) throw new RangeError('an empty side holds nothing to move');
+  const [node] = children.splice(fromIndex, 1, ...(fromSplit ? [emptySide(out)] : []));
+  const carried = fromSplit ? [] : takeBranchSettings(out, parent, fromParent, fromIndex);
   shiftBranchSettings(out, parent, fromParent, fromIndex + 1, -1);
 
   // The destination's path may pass through the old place's later siblings.
   const dest = [...toParent];
-  if (dest.length > fromParent.length && fromParent.every((v, i) => dest[i] === v) && dest[fromParent.length] > fromIndex) {
+  if (!fromSplit && dest.length > fromParent.length && fromParent.every((v, i) => dest[i] === v) && dest[fromParent.length] > fromIndex) {
     dest[fromParent.length] -= 1;
   }
-  const target = nodeAt(out, dest);
-  const targetChildren = childrenOf(target);
-  if (!targetChildren) throw new RangeError('an effect holds no other nodes');
+  const target = blockToFill(out, dest, node);
+  const targetChildren = /** @type {NodeJson[]} */ (childrenOf(target));
   const at = sameParent && index > fromIndex ? index - 1 : index;
   if (at < 0 || at > targetChildren.length) throw new RangeError(`no place ${index} in that block`);
   targetChildren.splice(at, 0, node);
@@ -371,30 +492,73 @@ export function renameNode(chain, path, name) {
 }
 
 /**
- * Turns a series block into a parallel one or back. A parallel block's
- * settings are dropped when it becomes a series block.
- * @param {ChainJson} chain @param {NodePath} path @param {'series' | 'parallel'} kind
+ * Why a block cannot become a split, or null if it can: a split has two
+ * sides, and no split stands inside another.
+ * @param {ChainJson} chain @param {NodePath} path
+ * @returns {string | null}
+ */
+export function whyNotSplit(chain, path) {
+  const children = childrenOf(nodeAt(chain, path));
+  if (!children) return 'an effect is not a block';
+  if (children.length !== 2) return `a split has exactly two sides, and this block holds ${children.length} node${children.length === 1 ? '' : 's'}`;
+  return children.some(holdsSplit) || isInsideSplit(chain, path) ? NO_NESTED_SPLIT : null;
+}
+
+/**
+ * Turns a block into one of another kind. The settings the new kind does not
+ * have are dropped; a branch's gain and a split side's level are the same
+ * setting, so they stay between those two. A block with two nodes can become
+ * a split, and an empty side goes when a split becomes something else.
+ * @param {ChainJson} chain @param {NodePath} path @param {BlockKind} kind
  * @returns {EditResult}
  */
 export function setBlockKind(chain, path, kind) {
-  const out = clone(chain);
-  const node = nodeAt(out, path);
-  const was = nodeKind(node);
+  const was = nodeKind(nodeAt(chain, path));
   if (was === 'effect') throw new RangeError('an effect is not a block');
   if (was === kind) return { chain, dropped: [] };
-  const children = node[was];
+  /** @type {string[]} */
+  const dropped = [];
+  const out = clone(chain);
+  const node = nodeAt(out, path);
+  if (kind === 'split') {
+    const why = whyNotSplit(chain, path);
+    if (why) throw new RangeError(why);
+  }
+  /** @type {NodeJson[]} */
+  let children = node[was];
+  if (was === 'split') {
+    if (children.every(isEmptyBlock)) throw new RangeError('both sides are empty: delete the split instead');
+    for (const i of [1, 0]) {
+      if (!isEmptyBlock(children[i])) continue;
+      const gone = children[i].as;
+      dropped.push(`the empty ${SIDE_NAMES[i].toLowerCase()} side`);
+      if (typeof gone === 'string') dropped.push(...dropReferences(out, new Set([gone])));
+      dropped.push(...dropBranchSettings(out, node, path, i));
+      children = children.filter((_, k) => k !== i);
+      delete node[was];
+      node.parallel = children; // so the level left moves to its new branch
+      shiftBranchSettings(out, node, path, i + 1, -1);
+      delete node.parallel;
+    }
+  }
   delete node[was];
   node[kind] = children;
-  /** @type {string[]} */
-  let dropped = [];
-  if (kind === 'series') {
-    const name = path.length ? node.as : 'root';
-    const keep = [];
-    for (const f of out.fixed ?? []) {
-      if (f.node === name && f.id >= BlockSetting.DRY_LEVEL) dropped.push(`${describeFixed(f)}, a parallel block's setting`);
-      else keep.push(f);
-    }
-    setList(out, 'fixed', keep);
+  const name = path.length ? node.as : 'root';
+  /** @param {{ id: number }} e */
+  const lost = (e) => e.id >= BlockSetting.DRY_LEVEL && !settingRange(kind, e.id, children.length);
+  const keep = [];
+  for (const f of out.fixed ?? []) {
+    if (f.node === name && lost(f)) dropped.push(`${describeFixed(f)}, a ${was} block's setting`);
+    else keep.push(f);
+  }
+  setList(out, 'fixed', keep);
+  for (const c of out.controls ?? []) {
+    if (!c.map) continue;
+    const gone = c.map.filter((/** @type {any} */ m) => m.to === name && lost(m));
+    if (!gone.length) continue;
+    dropped.push(...gone.map((/** @type {any} */ m) => `control “${c.name}”'s mapping to ${m.to} #${m.id}`));
+    c.map = c.map.filter((/** @type {any} */ m) => !gone.includes(m));
+    if (!c.map.length) delete c.map;
   }
   return { chain: out, dropped };
 }
@@ -480,12 +644,21 @@ function shiftBranchSettings(chain, block, path, from, by) {
   }
 }
 
+/** Swaps a split's side levels, and the mappings to them. @param {ChainJson} chain @param {string} name The split's */
+function swapSideLevels(chain, name) {
+  const left = BlockSetting.BRANCH_GAIN;
+  /** @param {{ id: number }} e */
+  const swap = (e) => { if (e.id === left || e.id === left + 1) e.id = 2 * left + 1 - e.id; };
+  for (const f of chain.fixed ?? []) if (f.node === name) swap(f);
+  for (const c of chain.controls ?? []) for (const m of c.map ?? []) if (m.to === name) swap(m);
+}
+
 /**
- * Takes out a parallel block's settings for one branch, returning them.
+ * Takes out a parallel or split block's settings for one branch, returning them.
  * @param {ChainJson} chain @param {NodeJson} block @param {NodePath} path @param {number} branch
  */
 function takeBranchSettings(chain, block, path, branch) {
-  if (nodeKind(block) !== 'parallel') return [];
+  if (nodeKind(block) !== 'parallel' && nodeKind(block) !== 'split') return [];
   const name = blockName(block, path);
   const taken = [];
   const keep = [];
@@ -897,11 +1070,9 @@ export function chainProblems(chain, ctx = {}) {
   const target = (node, id, what) => {
     const at = { node: nameOf(node) };
     if (rec.nodes[node].kind !== 0) {
-      const children = rec.nodes.filter((x) => x.parent === node).length;
-      const isParallel = rec.nodes[node].kind === 2;
-      const branch = branchOf(id);
-      const ok = isParallel && (id === BlockSetting.DRY_LEVEL || (branch >= 0 && branch < children));
-      if (!ok) fail(`${what}: a ${isParallel ? 'parallel' : 'series'} block has no setting ${id}`, at);
+      const block = entries[node].node;
+      const kind = nodeKind(block);
+      if (!settingRange(kind, id, /** @type {NodeJson[]} */ (childrenOf(block)).length)) fail(`${what}: a ${kind} block has no setting ${id}`, at);
       return undefined;
     }
     const type = typeOf(node);
@@ -916,6 +1087,9 @@ export function chainProblems(chain, ctx = {}) {
     target(f.node, f.id, what);
     if (branchOf(f.id) >= 0 && f.id >= BlockSetting.WET_ONLY && rec.nodes[f.node].kind === 2 && f.value !== 0 && f.value !== 1) {
       fail(`${what}: wet only is 0 or 1`, { node: nameOf(f.node) });
+    }
+    if (f.id === BlockSetting.MIX_TO_MONO && nodeKind(entries[f.node].node) === 'split' && f.value !== 0 && f.value !== 1) {
+      fail(`${what}: mix to mono is 0 or 1`, { node: nameOf(f.node) });
     }
   }
   const setByChain = new Set([...rec.fixed, ...rec.mappings].map((e) => `${e.node}/${e.id}`));
@@ -951,8 +1125,9 @@ export const limits = ChainJsonLimits;
  * A row of the chain editor's tree, as laid out on the page.
  * @typedef {object} TreeRow
  * @property {NodePath} path
- * @property {'effect' | 'series' | 'parallel'} kind
+ * @property {'effect' | BlockKind} kind
  * @property {number} childCount For a block
+ * @property {boolean} [side] Whether it is a direct side of a split
  * @property {number} top
  * @property {number} bottom
  */
@@ -960,8 +1135,12 @@ export const limits = ChainJsonLimits;
 /**
  * Where a node dropped at height `y` lands: before or after the row under
  * the pointer, or at the end of a block when over the middle of its row. The
- * root can only be dropped into. Null where it may not land: on itself or
- * anywhere inside it.
+ * root can only be dropped into. A split takes nodes only inside its sides:
+ * a node dropped anywhere on a side that is a block goes to its end, and one
+ * dropped on a side that is an effect goes before or after it (the parent
+ * given is then the effect, which insertNode() and moveNode() put in a series
+ * block). Null where it may not land: on itself, anywhere inside it, or on a
+ * split that is the root.
  * @param {TreeRow[]} rows In page order
  * @param {number} y
  * @param {NodePath | null} from The node being moved, or null for a new one
@@ -975,10 +1154,12 @@ export function dropPlace(rows, y, from) {
   const third = (r.bottom - r.top) / 3;
   /** @type {'before' | 'after' | 'into'} */
   let where;
-  if (r.kind !== 'effect' && (r.path.length === 0 || (y >= r.top + third && y <= r.bottom - third))) where = 'into';
+  if (r.kind === 'split' && !r.path.length) return null;
+  if (r.side) where = r.kind === 'effect' ? (y < (r.top + r.bottom) / 2 ? 'before' : 'after') : 'into';
+  else if (r.kind !== 'effect' && r.kind !== 'split' && (r.path.length === 0 || (y >= r.top + third && y <= r.bottom - third))) where = 'into';
   else where = y < (r.top + r.bottom) / 2 ? 'before' : 'after';
-  const parent = where === 'into' ? r.path : r.path.slice(0, -1);
-  const index = where === 'into' ? r.childCount : r.path[r.path.length - 1] + (where === 'after' ? 1 : 0);
+  const parent = where === 'into' || r.side ? r.path : r.path.slice(0, -1);
+  const index = where === 'into' ? r.childCount : r.side ? (where === 'after' ? 1 : 0) : r.path[r.path.length - 1] + (where === 'after' ? 1 : 0);
   if (from) {
     const inside = parent.length >= from.length && from.every((v, k) => parent[k] === v);
     if (inside) return null;

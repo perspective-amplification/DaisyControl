@@ -86,6 +86,8 @@ import {
  * @property {number} external Bytes of external RAM one instance claims
  * @property {number} defaultCost Per mille of a block at its defaults; 65535 if not measured
  * @property {number} maxCost The same with every parameter at its maximum
+ * @property {number} monoDefaultCost As defaultCost, processing one channel, as inside a split block (version 20)
+ * @property {number} monoMaxCost As maxCost, processing one channel
  */
 
 /**
@@ -638,6 +640,7 @@ const pedalCodecs = {
       for (const e of m.entries) {
         if (m.table === CostTable.EFFECT_TYPES) w.str8(e.key, 'key').u8(e.limit, 'limit').u8(e.used, 'used');
         w.u32(e.heap, 'heap').u32(e.external, 'external').u16(e.defaultCost, 'default').u16(e.maxCost, 'max');
+        if (m.table === CostTable.EFFECT_TYPES) w.u16(e.monoDefaultCost, 'mono default').u16(e.monoMaxCost, 'mono max');
       }
     },
     decode: (r) => {
@@ -660,6 +663,7 @@ const pedalCodecs = {
           external: r.u32('external'),
           defaultCost: r.u16('default'),
           maxCost: r.u16('max'),
+          ...(table === CostTable.EFFECT_TYPES ? { monoDefaultCost: r.u16('mono default'), monoMaxCost: r.u16('mono max') } : {}),
         });
       }
       return { table, total, start, count, entries };

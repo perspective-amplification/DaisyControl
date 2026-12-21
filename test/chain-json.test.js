@@ -87,7 +87,7 @@ test('every problem chainc.py finds is reported, in plain words', () => {
     [(c) => { c.key = 'Bad-Key'; }, /key “Bad-Key” is not a type key/],
     [(c) => { c.name = 'x'.repeat(24); }, /longer than 23 characters/],
     [(c) => { c.schema = 0; }, /schema version must be a whole number from 1 to 65535/],
-    [(c) => { c.tree = { effect: 'ab' }; }, /node 0 must be a series or parallel block/],
+    [(c) => { c.tree = { effect: 'ab' }; }, /node 0 must be a series, parallel or split block/],
     [(c) => { c.tree = { series: [] }; }, /needs at least one node in it/],
     [(c) => { c.tree.series.push({ effect: 'cd', as: 'a' }); }, /the node name “a” is used twice/],
     [(c) => { c.tree.as = 'top'; }, /the root block is always called “root”/],
@@ -117,7 +117,13 @@ test('every problem chainc.py finds is reported, in plain words', () => {
     [(c) => { c.tempo = 9; }, /the tempo control must be a value control of this chain/],
     [(c) => { c.envelope = 'nowhere'; }, /envelope: no node named “nowhere”/],
     [(c) => { c.controls[0].map[0].id = 300; }, /id must be 0-255/],
-    [(c) => { c.format = 2; }, /chain file format 2, newer than this app reads \(1\): update DaisyControl/],
+    [(c) => { c.format = 3; }, /chain file format 3, newer than this app reads \(2\): update DaisyControl/],
+    [(c) => { c.tree = { split: [{ effect: 'ab' }, { series: [] }] }; }, /a chain with a split block needs "format": 2/],
+    [(c) => { c.format = 2; c.tree = { split: [{ effect: 'ab' }] }; }, /exactly two sides, left then right/],
+    [(c) => { c.format = 2; c.tree = { split: [{ effect: 'ab' }, { effect: 'ab' }, { effect: 'ab' }] }; }, /exactly two sides, left then right/],
+    [(c) => { c.format = 2; c.tree = { split: [{ effect: 'ab' }, { series: [{ split: [{ series: [] }, { series: [] }] }] }] }; }, /cannot stand inside another split/],
+    [(c) => { c.format = 2; c.tree = { split: [{ effect: 'ab' }, { parallel: [] }] }; }, /a parallel block, needs at least one node/],
+    [(c) => { c.format = 2; c.tree = { split: [{ effect: 'ab' }, { series: [{ series: [] }] }] }; }, /a series block, needs at least one node/],
     [(c) => { c.format = true; }, /format must be a whole number from 1/],
     [(c) => { c.author = ''; }, /author must be text of 1 to 100 characters/],
     [(c) => { c.author = 'a\u0007b'; }, /author has control characters/],
@@ -139,6 +145,29 @@ test('a chain’s credits and versions are checked, and never reach the record',
   const credited = compileChain({ ...small(), format: 1, author: 'Zoë Example', licence: 'CC-BY-4.0', requires: '1.1.0' });
   assert.deepEqual(texts(credited), []);
   assert.equal(hex(encodeChainRecord(credited.record)), hex(encodeChainRecord(plain.record)));
+});
+
+test('a split: the bytes chainc.py writes for chain-json.md’s example, and back as format 2', () => {
+  const c = {
+    key: 'two_amps', name: 'Two Amps', format: 2,
+    tree: { series: [{ effect: 'drive' }, { split: [{ effect: 'delay' }, { series: [{ effect: 'chorus' }, { effect: 'reverb' }] }], as: 'sides' }] },
+    fixed: [{ node: 'sides', id: 145, value: 0.8 }],
+  };
+  const r = compileChain(c);
+  assert.deepEqual(texts(r), []);
+  assert.equal(hex(encodeChainRecord(r.record)), '010874776f5f616d70730854776f20416d7073010000ffffff'
+    + '0701ff000005647269766503000002' + '0564656c617901020004' + '0663686f727573' + '0004' + '06726576657262' + '010291cdcc4c3f0000');
+  const back = chainToJson(decodeChainRecord(encodeChainRecord(r.record)));
+  assert.deepEqual(texts(back), []);
+  assert.equal(back.json.format, 2);
+  assert.equal(back.json.tree.series[1].as, 'split_1');
+  assert.equal(hex(encodeChainRecord(compileChain(back.json).record)), hex(encodeChainRecord(r.record)));
+  assert.equal('format' in chainToJson(compileChain(small()).record).json, false, 'a chain without a split says no format');
+  assert.deepEqual(texts(compileChain({ ...small(), format: 2 })), [], 'format 2 without a split is accepted');
+  const dry = compileChain({ key: 'd', name: 'D', format: 2, tree: { split: [{ series: [] }, { effect: 'delay' }] } });
+  assert.deepEqual(texts(dry), []);
+  assert.deepEqual(dry.record.nodes.map((n) => [n.kind, n.parent]), [[3, 255], [1, 0], [0, 0]]);
+  assert.deepEqual(chainToJson(dry.record).json.tree.split[0], { series: [], as: 'series_1' });
 });
 
 test('several problems are reported at once, each pointing at its control', () => {
@@ -215,7 +244,7 @@ test('a record the JSON form cannot express is refused, with the reason', () => 
     [(r) => { r.controls[0].displayScale = 2; }, /display scale but is not marked scaled/],
     [(r) => { r.controls[0].modeToggle = 3; }, /is not a time control/],
     [(r) => { r.mappings[0].conditionOption = 1; }, /always applies has a condition option/],
-    [(r) => { r.nodes[0] = { kind: 0, parent: 255, key: 'ab' }; }, /node 0 is not a series or parallel block/],
+    [(r) => { r.nodes[0] = { kind: 0, parent: 255, key: 'ab' }; }, /node 0 is not a series, parallel or split block/],
     [(r) => { r.controls.push({ ...r.controls[0], id: 1 }); r.mappings.unshift({ ...r.mappings[0], control: 1 }); },
       /not in the order of their controls/],
     [(r) => { r.name = 'Ünïcode'; }, /outside printable ASCII \(as JSON\)/],
@@ -338,6 +367,11 @@ test('a chain built with the editor’s edits compiles to the bytes chainc.py wr
   const block = m.nodeAt(c, [1]).as;
   c = m.setBlockSetting(c, [1], 128, 0.6);
   c = m.setBlockSetting(c, [1], 177, 1);
+  c = m.insertNode(c, [], 0, m.splitNode());
+  c = m.insertNode(c, [0, 0], 0, m.effectNode('drive'));
+  c = m.setBlockSetting(c, [0], 129, 1);
+  c = m.setBlockSetting(c, [0], 145, 0.7);
+  c = m.withFileFormat(c);
   const mode = { ...m.newControl(c, 'enum'), name: 'Mode', options: ['Free', { display: 'Sync', label: 'Tempo sync' }] };
   c = m.addControl(c, mode);
   let time = m.newControl(c, 'time');

@@ -46,7 +46,7 @@ import {
  * @property {number} schemaVersion
  * @property {FakeParam[]} params
  * @property {number} poolLimit Instances its buffer pool holds; 255 for no pool
- * @property {{ heap: number, external: number, defaultCost: number, maxCost: number }} cost Made-up figures
+ * @property {{ heap: number, external: number, defaultCost: number, maxCost: number, monoDefaultCost: number, monoMaxCost: number }} cost Made-up figures; the mono ones are for one side of a split
  */
 
 /** @type {FakeEffectType} */
@@ -69,7 +69,7 @@ const delay = {
     { id: 6, name: 'Repeat limit', displayName: 'Repeat limit', kind: ParamKind.INTEGER, min: 0, max: 16, defaultValue: 0, step: 1 },
   ],
   poolLimit: 4,
-  cost: { heap: 640, external: 288000, defaultCost: 45, maxCost: 60 },
+  cost: { heap: 640, external: 288000, defaultCost: 45, maxCost: 60, monoDefaultCost: 30, monoMaxCost: 40 },
 };
 
 /** @type {FakeEffectType} */
@@ -87,7 +87,7 @@ const tremolo = {
       options: ['Sine', 'Triangle', 'Square'] },
   ],
   poolLimit: NONE_U8,
-  cost: { heap: 220, external: 0, defaultCost: 18, maxCost: 22 },
+  cost: { heap: 220, external: 0, defaultCost: 18, maxCost: 22, monoDefaultCost: 10, monoMaxCost: 12 },
 };
 
 /** Every primitive fake effect type, by key, in key order. @type {Readonly<Record<string, FakeEffectType>>} */

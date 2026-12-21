@@ -115,7 +115,7 @@ export class ConfigurationPanel {
       : []));
     els.types.replaceChildren(...(store.types
       ? typeCostRows(store.types).map((t) => {
-        const tr = row([t.key, t.use, t.defaultCost, t.maxCost, t.heap, t.external]);
+        const tr = row([t.key, t.use, t.defaultCost, t.maxCost, t.monoCost, t.heap, t.external]);
         if (t.full) tr.children[1].append(' (full)');
         return tr;
       })

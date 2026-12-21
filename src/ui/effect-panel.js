@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Mode, NONE_U8, ParamKind } from '../link/protocol.js';
+import { Mode, NONE_U8, ParamKind, Routing } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
+import { SIDE_NAMES } from '../model/chain-model.js';
 import { modeName } from '../model/session.js';
 import { describeChain, setByNotes } from '../model/chain-text.js';
 import { paramRow } from './param-row.js';
@@ -232,7 +233,14 @@ export class EffectPanel {
     block.className = `node depth-${Math.min(depth, 3)}`;
     const h = document.createElement(/** @type {'h3'} */ (`h${Math.min(3 + depth, 6)}`));
     h.textContent = numberedName(effect, node);
-    const routing = routingName(node.routing);
+    // Which side of a split it is, and a block's kind unless its name says it.
+    const words = [];
+    const parent = node.node === 0 ? undefined : effect.nodes[node.parent];
+    if (parent?.routing === Routing.SPLIT) words.push(`${SIDE_NAMES[parent.children.indexOf(node)] ?? 'Extra'} side`);
+    const kind = routingName(node.routing);
+    if (kind && kind !== node.name) words.push(kind);
+    if (parent?.routing === Routing.SPLIT && kind && !node.children.length) words.push('dry');
+    const routing = words.join(', ');
     if (routing) {
       const r = document.createElement('span');
       r.className = 'routing';

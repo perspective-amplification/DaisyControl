@@ -29,7 +29,7 @@ export class EffectError extends Error {
  * @typedef {object} EffectNode
  * @property {number} node
  * @property {number} parent 255 for node 0
- * @property {number} routing 0 primitive, 1 series, 2 parallel
+ * @property {number} routing 0 primitive, 1 series, 2 parallel, 3 split
  * @property {number} schemaVersion
  * @property {string} key
  * @property {string} name
@@ -156,6 +156,7 @@ const MACRO_NAMES = {
 export function routingName(routing) {
   if (routing === Routing.SERIES) return 'Series';
   if (routing === Routing.PARALLEL) return 'Parallel';
+  if (routing === Routing.SPLIT) return 'Split';
   if (routing === Routing.PRIMITIVE) return '';
   return `Routing ${routing}`;
 }

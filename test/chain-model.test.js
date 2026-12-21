@@ -7,6 +7,7 @@ import {
   addControl, blockNode, blockSettings, chainProblems, dropPlace, effectNode, insertNode, moveControl, moveNode,
   nextControlId, nodeAt, nodeNumberChanges, removeControl, removeNode, renameNode, renumberSound, replaceControl,
   setBlockKind, setBlockSetting, setValue, removeValue, typeKeys, unwrapNode, walk, withNames, wrapNode,
+  isInsideSplit, splitNode, splitSettings, whyNotSplit, withFileFormat,
   changeControlKind, controlProblems, mappingRange, moveMapping, newControl, removeMapping, setMapping, sharedKnobWarnings,
 } from '../src/model/chain-model.js';
 import { TypeCatalogue, TypeUnavailableError, effectTypeFrom, valueFits } from '../src/model/type-catalogue.js';
@@ -362,4 +363,108 @@ test('a display row at or past the pedal’s row limit is a problem; rows past t
   assert.deepEqual(chainProblems(c, { panel }).map((p) => p.text), ['Chain “pd”: Mix: it is on display row 33, but the pedal has 32 rows of parameters']);
   c.controls[0].row = 31;
   assert.deepEqual(chainProblems(c, { panel }), [], 'version 17: reached by scrolling');
+});
+
+/** A tremolo, then a split: a delay on its own on the left, a series of two on the right. */
+const split = () => ({
+  key: 'sp', name: 'Split', format: 2,
+  tree: { series: [{ effect: 'demo_tremolo', as: 'trem' }, { split: [{ effect: 'demo_delay', as: 'l' }, { series: [{ effect: 'demo_delay', as: 'r1' }, { effect: 'demo_tremolo', as: 'r2' }], as: 'right' }], as: 'sides' }] },
+  fixed: [{ node: 'sides', id: 129, value: 1 }, { node: 'sides', id: 144, value: 0.5 }],
+  controls: [{ id: 0, name: 'Balance', min: 0, max: 2, default: 1, map: [{ to: 'sides', id: 145 }] }],
+});
+const shape = (n) => (n.effect ? n.as : Object.fromEntries(['series', 'parallel', 'split'].filter((k) => k in n).map((k) => [k, n[k].map(shape)])));
+
+test('a split takes nodes only inside its sides, and never a split', () => {
+  assert.throws(() => insertNode(split(), [1], 2, effectNode('demo_delay')), /exactly two sides/);
+  assert.throws(() => insertNode(split(), [1, 1], 0, splitNode()), /inside another split/);
+  const c = insertNode(split(), [1, 0], 1, effectNode('demo_tremolo'));
+  assert.deepEqual(shape(c.tree.series[1]), { split: [{ series: ['l', 'demo_tremolo'] }, { series: ['r1', 'r2'] }] }, 'an effect on its own becomes a series');
+  const fresh = insertNode({ key: 'n', name: 'N', tree: { series: [{ effect: 'demo_delay', as: 'd' }] } }, [], 1, splitNode());
+  assert.deepEqual(chainProblems(withFileFormat(fresh)), [], 'two empty sides are a whole split');
+  assert.throws(() => moveNode(insertNode(split(), [], 0, splitNode()), [0], [2, 0], 1), /inside another split/);
+  assert.equal(isInsideSplit(split(), [1]), false);
+  assert.equal(isInsideSplit(split(), [1, 1, 0]), true);
+});
+
+test('what leaves a split’s side leaves it dry, at the same level', () => {
+  const r = removeNode(split(), [1, 0]);
+  assert.deepEqual(shape(r.chain.tree.series[1]), { split: [{ series: [] }, { series: ['r1', 'r2'] }] });
+  assert.deepEqual(fixedOf(r.chain, 'sides'), ['129=1', '144=0.5']);
+  assert.throws(() => removeNode(r.chain, [1, 0]), /stays, though it may be empty/);
+  assert.throws(() => moveNode(r.chain, [1, 0], [], 0), /nothing to move/);
+  assert.throws(() => wrapNode(r.chain, [1, 0], 'parallel'), /nothing to wrap/);
+  const inner = removeNode(removeNode(split(), [1, 1, 0]).chain, [1, 1, 0]);
+  assert.equal(nodeAt(inner.chain, [1, 1]).as, 'right', 'its series block stays');
+  const out = moveNode(split(), [1, 0], [], 0);
+  assert.deepEqual(shape(out.chain.tree), { series: ['l', 'trem', { split: [{ series: [] }, { series: ['r1', 'r2'] }] }] });
+  const across = moveNode(split(), [1, 1, 0], [1, 0], 1);
+  assert.deepEqual(shape(across.chain.tree.series[1]), { split: [{ series: ['l', 'r1'] }, { series: ['r2'] }] });
+  const whole = moveNode(split(), [1, 1], [1, 0], 1);
+  assert.deepEqual(shape(whole.chain.tree.series[1]), { split: [{ series: ['l', { series: ['r1', 'r2'] }] }, { series: [] }] });
+  for (const c of [r, out, across, whole, inner]) assert.deepEqual(chainProblems(c.chain), []);
+});
+
+test('a split’s sides swap with their levels, and mappings to them follow', () => {
+  for (const [from, to] of [[0, 2], [1, 0]]) {
+    const { chain: c } = moveNode(split(), [1, from], [1], to);
+    assert.deepEqual(shape(c.tree.series[1]), { split: [{ series: ['r1', 'r2'] }, 'l'] });
+    assert.deepEqual(splitSettings(c, [1]), { levels: [1, 0.5], mixToMono: true });
+    assert.equal(c.controls[0].map[0].id, 144);
+  }
+});
+
+test('changing a block into a split and back', () => {
+  const s = setBlockKind(chain(), [], 'split');
+  assert.deepEqual(fixedOf(s.chain, 'root'), ['144=0.8', '145=0.6'], 'the gains are the levels');
+  assert.equal(s.dropped.length, 1);
+  assert.deepEqual(fixedOf(setBlockKind(s.chain, [], 'parallel').chain, 'root'), ['144=0.8', '145=0.6']);
+  assert.match(whyNotSplit(insertNode(chain(), [], 0, effectNode('demo_delay')), []), /holds 3 nodes/);
+  assert.match(whyNotSplit(split(), []), /inside another split/);
+  assert.match(whyNotSplit(split(), [1, 1]), /inside another split/);
+  const series = setBlockKind(split(), [1], 'series');
+  assert.equal(series.chain.controls[0].map, undefined, 'a mapping to a level goes too');
+  assert.equal(series.dropped.length, 3);
+  const half = setBlockKind(setBlockSetting(removeNode(split(), [1, 0]).chain, [1], 145, 0.7), [1], 'parallel');
+  assert.deepEqual(shape(half.chain.tree.series[1]), { parallel: [{ series: ['r1', 'r2'] }] });
+  assert.deepEqual(fixedOf(half.chain, 'sides'), ['144=0.7'], 'the right side’s level moves to the only branch');
+  assert.throws(() => setBlockKind(insertNode(chain(), [], 0, splitNode()), [0], 'series'), /both sides are empty/);
+});
+
+test('unwrapping a split leaves its effects; a side stays one node', () => {
+  const u = unwrapNode(removeNode(split(), [1, 0]).chain, [1]);
+  assert.deepEqual(shape(u.chain.tree), { series: ['trem', { series: ['r1', 'r2'] }] });
+  assert.throws(() => unwrapNode(split(), [1, 1]), /must stay one node/);
+  const one = unwrapNode(removeNode(split(), [1, 1, 0]).chain, [1, 1]);
+  assert.deepEqual(shape(one.chain.tree.series[1]), { split: ['l', 'r2'] });
+});
+
+test('a split’s settings and their checks', () => {
+  assert.equal(splitSettings(split(), []), null);
+  assert.equal(blockSettings(split(), [1]), null);
+  assert.throws(() => setBlockSetting(split(), [1], 128, 1), /a split block has no setting 128/);
+  assert.throws(() => setBlockSetting(split(), [1], 176, 1), /a split block has no setting 176/);
+  assert.deepEqual(fixedOf(setBlockSetting(split(), [1], 129, 0), 'sides'), ['144=0.5']);
+  const bad = split();
+  bad.fixed.push({ node: 'sides', id: 146, value: 1 }, { node: 'right', id: 144, value: 1 });
+  bad.fixed[0].value = 0.5;
+  const found = chainProblems(bad).map((p) => p.text).join(' | ');
+  assert.match(found, /a split block has no setting 146/);
+  assert.match(found, /a series block has no setting 144/);
+  assert.match(found, /mix to mono is 0 or 1/);
+});
+
+test('where a node dragged to a split lands', () => {
+  const rows = [
+    { path: [], kind: 'series', childCount: 2, top: 0, bottom: 30 },
+    { path: [0], kind: 'split', childCount: 2, top: 30, bottom: 60 },
+    { path: [0, 0], kind: 'effect', childCount: 0, side: true, top: 60, bottom: 90 },
+    { path: [0, 1], kind: 'series', childCount: 0, side: true, top: 90, bottom: 120 },
+    { path: [1], kind: 'effect', childCount: 0, top: 120, bottom: 150 },
+  ];
+  assert.deepEqual(dropPlace(rows, 44, null), { parent: [], index: 0, row: 1, where: 'before' }, 'never into the split itself');
+  assert.deepEqual(dropPlace(rows, 62, null), { parent: [0, 0], index: 0, row: 2, where: 'before' });
+  assert.deepEqual(dropPlace(rows, 88, [1]), { parent: [0, 0], index: 1, row: 2, where: 'after' });
+  assert.deepEqual(dropPlace(rows, 92, [1]), { parent: [0, 1], index: 0, row: 3, where: 'into' }, 'anywhere on a side that is a block');
+  assert.equal(dropPlace(rows, 88, [0, 0]), null);
+  assert.equal(dropPlace([{ path: [], kind: 'split', childCount: 2, top: 0, bottom: 30 }], 15, null), null);
 });

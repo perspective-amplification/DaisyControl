@@ -10,7 +10,7 @@ import { encodeChainRecord } from '../link/records.js';
 
 /**
  * Chains and configurations as JSON, following DaisyFX
- * docs/design/chain-json.md (protocol version 13, read at ff367de). That document says another tool
+ * docs/design/chain-json.md (protocol version 20, read at a00f920). That document says another tool
  * must produce the same record bytes as DaisyFX's tools/chains/chainc.py for
  * the same file, so this follows chainc.py's rules and checks, including
  * its quirks: fields marked "truncated" are cut toward zero, a control's step
@@ -51,7 +51,9 @@ export const ChainJsonLimits = Object.freeze({
  * credits (DaisyFX docs/design/chain-json.md, Credits and versions). None of
  * format, author, licence and requires reaches the record.
  */
-export const CHAIN_FILE_FORMAT = 1;
+export const CHAIN_FILE_FORMAT = 2;
+/** The first chain file format with split blocks; a chain with one must say it (protocol version 20). */
+export const SPLIT_FILE_FORMAT = 2;
 const MAX_AUTHOR_LENGTH = 100;
 const MAX_LICENCE_LENGTH = 64;
 
@@ -61,6 +63,8 @@ const ROW_HIDDEN = 255;
 /** chainc.py's step for a control that does not give one. */
 const DEFAULT_STEP = 0.01;
 
+/** @type {Record<string, number>} */
+const BLOCK_KINDS = { series: ChainNodeKind.SERIES, parallel: ChainNodeKind.PARALLEL, split: ChainNodeKind.SPLIT };
 /** @type {Record<string, number>} */
 const KINDS = { value: ParamKind.VALUE, enum: ParamKind.ENUM, time: ParamKind.TIME, integer: ParamKind.INTEGER };
 /** @type {Record<string, number>} */
@@ -198,6 +202,9 @@ export function compileChain(json) {
   if (!Number.isInteger(schema) || schema < 1 || schema > 0xffff) ck.fail('schema version must be a whole number from 1 to 65535');
 
   const nodes = buildTree(ck, json.tree, names);
+  if ((json.format ?? 1) < SPLIT_FILE_FORMAT && nodes.some((n) => n.kind === ChainNodeKind.SPLIT)) {
+    ck.fail(`a chain with a split block needs "format": ${SPLIT_FILE_FORMAT}`);
+  }
 
   /** @param {unknown} ref @param {string} where */
   const nodeRef = (ref, where) => {
@@ -310,7 +317,9 @@ function listOf(ck, v, field) {
 }
 
 /**
- * Flattens the tree in pre-order, as chainc.py's build_tree() does.
+ * Flattens the tree in pre-order, as chainc.py's build_tree() does. A split
+ * has two sides, left then right, with no split inside either; a side may be
+ * an empty series block, which passes its channel through dry.
  * @param {Checker} ck @param {unknown} tree @param {Map<string, number>} names
  * @returns {ChainNode[]}
  */
@@ -318,13 +327,13 @@ function buildTree(ck, tree, names) {
   /** @type {ChainNode[]} */
   const nodes = [];
   let tooMany = false;
-  /** @param {unknown} entry @param {number} parent @param {number} depth */
-  const visit = (entry, parent, depth) => {
+  /** @param {unknown} entry @param {number} parent @param {number} depth @param {boolean} inSplit @param {boolean} side A direct side of a split */
+  const visit = (entry, parent, depth, inSplit, side) => {
     const where = `node ${nodes.length}`;
     if (!isObject(entry)) { ck.fail(`the tree: ${where} is not an object`); return; }
-    ck.fields(entry, ['effect', 'series', 'parallel', 'as'], `the tree, ${where}`);
-    const kinds = ['effect', 'series', 'parallel'].filter((k) => k in entry);
-    if (kinds.length !== 1) { ck.fail(`the tree: ${where} must have exactly one of effect, series and parallel`); return; }
+    ck.fields(entry, ['effect', 'series', 'parallel', 'split', 'as'], `the tree, ${where}`);
+    const kinds = ['effect', 'series', 'parallel', 'split'].filter((k) => k in entry);
+    if (kinds.length !== 1) { ck.fail(`the tree: ${where} must have exactly one of effect, series, parallel and split`); return; }
     if (depth > ChainJsonLimits.depth) { ck.fail(`the tree is more than ${ChainJsonLimits.depth} levels deep below the root`); return; }
     const index = nodes.length;
     if (index >= ChainJsonLimits.nodes) {
@@ -341,21 +350,28 @@ function buildTree(ck, tree, names) {
     }
     const kind = kinds[0];
     if (kind === 'effect') {
-      if (parent === NONE) { ck.fail('the tree: node 0 must be a series or parallel block'); return; }
+      if (parent === NONE) { ck.fail('the tree: node 0 must be a series, parallel or split block'); return; }
       const key = ck.text(entry.effect, MAX_KEY_LENGTH, `the tree, ${where}'s effect`, { key: true });
       nodes.push({ kind: ChainNodeKind.EFFECT, parent, key: key ?? '' });
       return;
     }
-    nodes.push({ kind: kind === 'series' ? ChainNodeKind.SERIES : ChainNodeKind.PARALLEL, parent });
+    nodes.push({ kind: BLOCK_KINDS[kind], parent });
+    const split = kind === 'split';
+    if (split && inSplit) { ck.fail(`the tree: ${where}: a split block cannot stand inside another split`); return; }
     const children = entry[kind];
+    if (split && (!Array.isArray(children) || children.length !== 2)) {
+      ck.fail(`the tree: ${where}, a split block, has exactly two sides, left then right`);
+      return;
+    }
+    if (Array.isArray(children) && !children.length && side && kind === 'series') return; // a dry side
     if (!Array.isArray(children) || !children.length) {
       ck.fail(`the tree: ${where}, a ${kind} block, needs at least one node in it`);
       return;
     }
-    for (const child of children) visit(child, index, depth + 1);
+    for (const child of children) visit(child, index, depth + 1, inSplit || split, split);
   };
   if (tree === undefined) ck.fail('the tree is missing');
-  else visit(tree, NONE, 0);
+  else visit(tree, NONE, 0, false, false);
   return nodes;
 }
 
@@ -653,8 +669,8 @@ export function shortestFloat(v) {
 
 /**
  * Names for a chain's nodes, numbered as in the record: "root" for node 0,
- * an effect's type key (with _2, _3 for repeats) and series_1, parallel_1 for
- * blocks. Every name is unique and none but node 0 is "root".
+ * an effect's type key (with _2, _3 for repeats) and series_1, parallel_1,
+ * split_1 for blocks. Every name is unique and none but node 0 is "root".
  * @param {ChainNode[]} nodes
  * @param {Iterable<string>} [taken] Names already in use
  * @returns {string[]}
@@ -670,7 +686,7 @@ export function defaultNodeNames(nodes, taken = []) {
 }
 
 /** @param {number} kind */
-const blockWord = (kind) => (kind === ChainNodeKind.SERIES ? 'series' : 'parallel');
+const blockWord = (kind) => nameOf(BLOCK_KINDS, kind) ?? 'parallel';
 
 /**
  * A name from `base` not in `used`, which it is added to.
@@ -702,7 +718,7 @@ export function chainToJson(rec) {
   const ck = new Checker(`Chain ${quote(rec.key)}: `);
   const nodes = rec.nodes;
   if (!nodes.length || nodes[0].kind === ChainNodeKind.EFFECT || nodes[0].parent !== NONE) {
-    ck.fail('node 0 is not a series or parallel block');
+    ck.fail('node 0 is not a series, parallel or split block');
     return { json: null, problems: ck.problems };
   }
   const names = defaultNodeNames(nodes);
@@ -730,6 +746,7 @@ export function chainToJson(rec) {
 
   /** @type {Record<string, any>} */
   const json = { key: rec.key, name: rec.name };
+  if (nodes.some((n) => n.kind === ChainNodeKind.SPLIT)) json.format = SPLIT_FILE_FORMAT;
   if (rec.schemaVersion !== 1) json.schema = rec.schemaVersion;
   if (rec.envelopeNode !== NONE) json.envelope = nodeName(rec.envelopeNode);
   if (rec.pulseNode !== NONE) json.pulse = nodeName(rec.pulseNode);

@@ -104,7 +104,7 @@ test('a chain is offered if the pedal has its effect types and firmware, and say
   // What could not be checked is said
   assert.match(offerChain(fly, { types: null, firmwareVersion: 'v1.1.0' }).note, /effect types have not been read/);
   assert.match(offerChain(fly, { types: ['delay', 'autowah_v2'], firmwareVersion: 'abc123' }).note, /could not be compared/);
-  assert.match(offerChain(entry({ format: 2 }), null).reasons[0], /chain file format 2, newer than this app reads: update DaisyControl/);
+  assert.match(offerChain(entry({ format: 3 }), null).reasons[0], /chain file format 3, newer than this app reads: update DaisyControl/);
 });
 
 // ---------------------------------------------------------------- the app's copy
