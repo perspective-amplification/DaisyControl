@@ -2,6 +2,15 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.8.0
+
+Needs DaisyFX v1.2.0, and works only with it (protocol version 19). With older firmware the app shows the firmware details and the log and offers the firmware update; everything else waits until the pedal is updated. Back up the sounds before updating, with the version of the app you have.
+
+- Settings can be changed while the pedal's settings menu is open. Changes go both ways at once, and the setting selected on the pedal is marked, as is one being changed there. In the tuner settings still cannot be changed.
+- The demo pedal has the new settings menu: E1 selects a setting, its push starts and ends editing, and a new Turn E2 button changes it.
+- The code for protocol versions 17 and 18 is gone.
+- Tried with a pedal on a computer; not yet on a tablet.
+
 ## v1.7.1
 
 - Browser support, on the Log tab, has a Connect with choice: Automatic, Web Serial or WebUSB, kept on this device. Changing it reloads the page; it cannot be changed while connected to a pedal.

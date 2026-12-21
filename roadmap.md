@@ -496,7 +496,7 @@ Asked by the owner 2026-12-21: nothing could be changed in the app while the ped
 
 - [x] The protocol document and firmware, in DaisyFX (its roadmap).
 - [x] The app: settings can be changed with the menu open, changes on the pedal follow live, and the setting selected there is marked. Only version 19 is supported; the code for 17 and 18 is gone. Checked: `npm test`, and the page in demo mode in the browser pane.
-- [ ] On a pedal: hardware-check section 4 step 3. The firmware is released first, then the app.
+- [x] On a pedal: changes both ways with the menu open and the selection followed (DaisyFX's smoke checklist step 11, the owner, 2026-12-21, DaisyFX v1.1.0-19-gde846bf). For release as v1.8.0, straight after DaisyFX v1.2.0.
 
 ## Proposal: split blocks (dual mono)
 
@@ -542,7 +542,7 @@ None open. Settled: the amp build's specifics (mono FX loop, cab simulator) stay
 
 ## Next task
 
-Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above): DaisyFX v1.0.0 and DaisyControl v1.0.0 were released on 2026-12-14 after hardware-check section 16 passed on both builds. Since then, under "After v1.0.0" and the chain library proposal: the tabs (v1.1.0), the full sound list (v1.1.1), the processor warnings (v1.1.2), chains as files (v1.2.0), protocol version 18 with DaisyFX v1.1.0 (v1.3.0), chain credits and the built-in library (v1.4.0), fetching libraries (v1.5.0, published within v1.5.1, which was tagged without a v1.5.0 tag) the page fitting a phone-width screen (v1.5.1) switching a pedal between the stereo and amp builds (v1.6.0; hardware-check section 17 not yet run) and, after the first tablet trial, connecting over WebUSB on Android (v1.7.0, phase 9b; v1.7.1 after the first try, which connects on the tablet). There is no backwards compatibility while the only pedals are the owner's ("Decisions so far"): the code for protocol versions 17 and 18 went with protocol version 19 ("Settings menu open to the app"), which is written in both repositories and not yet released or tried on a pedal.
+Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above): DaisyFX v1.0.0 and DaisyControl v1.0.0 were released on 2026-12-14 after hardware-check section 16 passed on both builds. Since then, under "After v1.0.0" and the chain library proposal: the tabs (v1.1.0), the full sound list (v1.1.1), the processor warnings (v1.1.2), chains as files (v1.2.0), protocol version 18 with DaisyFX v1.1.0 (v1.3.0), chain credits and the built-in library (v1.4.0), fetching libraries (v1.5.0, published within v1.5.1, which was tagged without a v1.5.0 tag) the page fitting a phone-width screen (v1.5.1) switching a pedal between the stereo and amp builds (v1.6.0; hardware-check section 17 not yet run) and, after the first tablet trial, connecting over WebUSB on Android (v1.7.0, phase 9b; v1.7.1 after the first try, which connects on the tablet). There is no backwards compatibility while the only pedals are the owner's ("Decisions so far"): the code for protocol versions 17 and 18 went with protocol version 19 ("Settings menu open to the app"), tried on a pedal and prepared for release as DaisyFX v1.2.0 and DaisyControl v1.8.0.
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
