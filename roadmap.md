@@ -498,18 +498,16 @@ Asked by the owner 2026-12-21: nothing could be changed in the app while the ped
 - [x] The app: settings can be changed with the menu open, changes on the pedal follow live, and the setting selected there is marked. Only version 19 is supported; the code for 17 and 18 is gone. Checked: `npm test`, and the page in demo mode in the browser pane.
 - [x] On a pedal: changes both ways with the menu open and the selection followed (DaisyFX's smoke checklist step 11, the owner, 2026-12-21, DaisyFX v1.1.0-19-gde846bf). Released 2026-12-21 as v1.8.0, with DaisyFX v1.2.0; the owner updated and found both working.
 
-## Proposal: split blocks (dual mono)
+## Split blocks (dual mono)
 
-Proposed by the owner 2026-12-15, not yet planned in detail or started: a chain whose left and right outputs come from completely independent effects, fed from one input, as one chain definition. The firmware's part, the questions to decide and the order are in [DaisyFX's roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md) ("Proposal: split blocks (dual mono)"): a third block kind, split, with exactly two children, child 0 on the left channel and child 1 on the right, each in mono, anywhere in the tree; protocol version 20 (19 went to the settings menu) and chain file format 2. It is planned after DaisyFX's measurement check hardware items, and this app's part follows the firmware's.
-
-For this app, after DaisyFX has written version 20 into its protocol document:
+Proposed by the owner 2026-12-15; planned and agreed 2026-12-21. A split block runs different effects on the left and right channels of a chain, in mono. DaisyFX has the design ("Split blocks" in its [effect chains](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/design/chains.md)), the rules (its protocol document, version 20) and the order of work ("Split blocks (dual mono)" in its [roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md)). This app's part follows the firmware's and is released after it. Not started:
 
 - **Protocol version 20 only** (no backwards compatibility while the only pedals are the owner's; see "Decisions so far"): `APP_PROTOCOL_VERSION` 20.
-- **The chain model**: node kind 3 in the chain record codec, `split` in the JSON form and `compileChain()`, with the document's checks (exactly two children, no split inside a split's children); the fake pedal builds and describes split chains.
-- **The chain editor**: a split block in the tree, its two children labelled Left and Right; adding one (with two empty series blocks, say), changing a series block into a split and back where it has two children, and the same keyboard and drag operations as the other blocks. Text says that inside a split each side runs mono, and that with one output plugged in both sides are mixed.
-- **Checks and estimate**: on the amp build DaisyFX is proposed to sum a split to mono (both sides run on the mono input and are averaged; its question 1), so a split chain plays on both builds and the estimate counts both sides there too. The estimate keeps using each type's stereo cost, which should overstate a split slightly; the pedal's measurement decides.
-- **Chain files and libraries**: chain file format 2 read and written as DaisyFX's `chain-json.md` settles it; a library chain with a split `requires` the DaisyFX release with version 20, so `offerChain()` already says when a pedal's firmware is too old.
-- **Tests**: codec round trips with a split, compile checks, the editor's model operations, and a fixture of chain file format 2 (replacing format 1's only if format 1 is retired).
+- **The chain model**: node kind 3 in the chain record codec, routing 3 in descriptions, `split` in the JSON form and `compileChain()`, with the document's checks (exactly two sides, no split inside a split, an empty series block only as a side); the fake pedal builds and describes split chains.
+- **The chain editor**: a split block in the tree, its two sides labelled Left and Right; adding one with two empty sides, changing a block with two children into a split and back, and the same keyboard and drag operations as the other blocks. An empty side is shown as dry. The split's settings (a level for each side, mix to mono) are edited and mapped to controls as a parallel block's are. Text says that inside a split each side runs mono, and that with one output plugged in both sides are mixed.
+- **The estimate**: effects inside a split count at the mono figures `COSTS` gives from version 20. On the amp build both sides run too, averaged to mono, and count the same way.
+- **Chain files and libraries**: chain file format 2, written only for a chain with a split; both formats are read. A library chain with a split `requires` the DaisyFX release with version 20, so `offerChain()` already says when a pedal's firmware is too old.
+- **Tests**: codec round trips with a split, compile checks and the same record bytes as `chainc.py`, the editor's model operations, and a fixture of chain file format 2 beside format 1's.
 
 ## Proposal: cab impulse responses
 
@@ -547,6 +545,6 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
 1. Hardware-check section 17 (switching builds), on the owner's original pedal; not yet reported.
-2. Split blocks (dual mono), before cab impulse responses, since the stereo build is the one the owner plays: planned with the owner, the protocol document and firmware first ("Proposal: split blocks (dual mono)" here and in DaisyFX's roadmap).
+2. Split blocks (dual mono): agreed 2026-12-21. The protocol document (version 20) and chain file format are written; DaisyFX's firmware is next, then this app ("Split blocks (dual mono)" above).
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.
