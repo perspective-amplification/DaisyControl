@@ -2,6 +2,18 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.9.0
+
+Needs DaisyFX v1.4.0, and works only with it (protocol version 20). With older firmware the app shows the firmware details and the log and offers the firmware update; everything else waits until the pedal is updated. Back up the sounds and the configuration before updating, with the version of the app you have.
+
+- Split blocks: a chain can run different effects on its left and right channels, for example one to each of two amplifiers. In the chain editor, Add Split makes a block with a left and a right side. Fill each with effects, or leave one empty to keep it dry. Inside a split each side runs in mono, and a split cannot hold another.
+- A split has a level for each side and can mix both sides to mono. Each can be fixed or put on a control.
+- With only the left output plugged in, the pedal mixes both sides onto it. The amp build always mixes them.
+- The editor's processor estimate counts effects inside a split at their mono cost, as the pedal measures it.
+- A chain with a split is saved as chain file format 2, which older versions of the app cannot read. Other chains are saved as before.
+- Messages about a browser that cannot connect now say where Browser support is: on the Log tab.
+- Tried with a pedal on a computer, on both builds; not on a tablet.
+
 ## v1.8.0
 
 Needs DaisyFX v1.2.0, and works only with it (protocol version 19). With older firmware the app shows the firmware details and the log and offers the firmware update; everything else waits until the pedal is updated. Back up the sounds before updating, with the version of the app you have.

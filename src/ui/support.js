@@ -134,11 +134,11 @@ export function linkText(link, choice = 'auto') {
  * @returns {string | null}
  */
 export function connectNote(secure, link, os = 'unknown') {
-  if (!secure) return 'This page cannot connect to a pedal: it is not a secure page (HTTPS or localhost). The demo works. See Browser support at the end of the page.';
+  if (!secure) return 'This page cannot connect to a pedal: it is not a secure page (HTTPS or localhost). The demo works. See Browser support on the Log tab.';
   if (link === null) {
     return os === 'android'
-      ? 'This browser cannot connect to a pedal: it has no WebUSB. The demo works. See Browser support at the end of the page.'
-      : 'This browser cannot connect to a pedal: it has no Web Serial. The demo works. See Browser support at the end of the page.';
+      ? 'This browser cannot connect to a pedal: it has no WebUSB. The demo works. See Browser support on the Log tab.'
+      : 'This browser cannot connect to a pedal: it has no Web Serial. The demo works. See Browser support on the Log tab.';
   }
   return null;
 }
