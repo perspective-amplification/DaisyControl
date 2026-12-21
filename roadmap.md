@@ -509,6 +509,15 @@ Proposed by the owner 2026-12-15; planned and agreed 2026-12-21. A split block r
 - **Chain files and libraries**: chain file format 2, written only for a chain with a split; both formats are read. A library chain with a split `requires` the DaisyFX release with version 20, so `offerChain()` already says when a pedal's firmware is too old.
 - **Tests**: codec round trips with a split, compile checks and the same record bytes as `chainc.py`, the editor's model operations, and a fixture of chain file format 2 beside format 1's.
 
+## Graphical chain editor
+
+Agreed with the owner, 2026-12-21: the chain editor becomes a drawing of the signal path that is edited by dragging, in the style of SchematicWeb. The app alone changes: no firmware, protocol or chain file change. The layout is automatic and there is no free wiring, as the pedal runs only series, parallel and split blocks. The list stays, for screen readers and small screens.
+
+1. **The drawing** (done, not released): any chain as a schematic, in the chain editor and for the current sound (architecture document, "The chain as a schematic"). Checked in a browser with the demo pedal and with Mysterious, Streets and DaisyFX's split example, in both themes, at desktop, tablet and phone widths; not on the tablet itself.
+2. **Editing**: drop an effect on a wire to put it in series there, or above or below a block to put it in parallel; drop a split and fill its lanes; move blocks by dragging. Mouse, pen and touch, with the same moves from the keyboard. DaisyChains' first split chain could be the first real thing built with it.
+3. **Annotation and knobs**: main values, processor cost and knob badges on the blocks; mono and stereo wires told apart; dragging a knob onto a block to pick a parameter for it.
+4. **Export**: the drawing as SVG. A `.schematic` file for SchematicWeb could follow.
+
 ## Proposal: cab impulse responses
 
 Asked by the owner 2026-12-15, parked until DaisyFX's measurement check step 7 and split blocks are done; not planned in detail or started. The amp build's cab simulator is a set of filters; an IR matters only for its DI output, not for a rig playing through a real speaker. The pedal has no SD card, so a recorded cab impulse response (IR) would be uploaded from this app. The firmware's part, the storage, the processor cost (the deciding question) and the questions to settle are in [DaisyFX's roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md#proposal-cab-impulse-responses-over-the-control-link). For this app, once DaisyFX has written the message into its protocol document:
@@ -544,6 +553,7 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
-1. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses.
+1. The graphical chain editor (above): step 1 is done, step 2 (editing) is next.
+2. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses, once the graphical editor can build it.
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

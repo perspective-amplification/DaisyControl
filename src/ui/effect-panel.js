@@ -6,7 +6,9 @@ import { Mode, NONE_U8, ParamKind, Routing } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
 import { SIDE_NAMES } from '../model/chain-model.js';
 import { modeName } from '../model/session.js';
+import { drawingOfRecord } from '../model/chain-drawing.js';
 import { describeChain, setByNotes } from '../model/chain-text.js';
+import { ChainDrawingView } from './chain-drawing-view.js';
 import { paramRow } from './param-row.js';
 
 /** @typedef {import('../model/session.js').PedalSession} PedalSession */
@@ -85,6 +87,8 @@ export class EffectPanel {
     this.dependents = new Map();
     /** Notes saying what sets each derived parameter, filled in when the chain record arrives. @type {Map<string, HTMLElement>} */
     this.setBy = new Map();
+    /** The current chain's schematic, kept while its section is drawn again. */
+    this.drawing = new ChainDrawingView();
 
     els.bypass.addEventListener('click', () => {
       void session.setBypass(!session.state?.bypassed);
@@ -186,7 +190,7 @@ export class EffectPanel {
     };
     const h = document.createElement('h4');
     h.textContent = 'Blocks and effects';
-    details.append(h, structureList(text.structure));
+    details.append(this.drawing.root, h, structureList(text.structure));
     section('Fixed settings', text.fixed);
     section('Starting values', text.starts, 'Free inner parameters start here, and Reset goes back here.');
     section('Controls', text.controls);
@@ -195,6 +199,7 @@ export class EffectPanel {
     const open = box.querySelector('details')?.open ?? false;
     details.open = open;
     box.replaceChildren(details);
+    this.drawing.show(drawingOfRecord(entry.record, effect));
   }
 
   buildTree() {

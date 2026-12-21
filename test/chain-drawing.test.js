@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { drawingOfChain, drawingOfRecord, labelLines, layOut, pathText } from '../src/model/chain-drawing.js';
+import { compileChain } from '../src/model/chain-json.js';
+import { effectFromTypes } from '../src/model/chain-text.js';
+import { withNames } from '../src/model/chain-model.js';
+
+const fx = (key, as) => ({ effect: key, as: as ?? key });
+const chainOf = (tree, rest = {}) => withNames({ key: 'x', name: 'X', tree, ...rest });
+const draw = (chain, width = 1000) => layOut(drawingOfChain(chain, (k) => k), width);
+const library = readdirSync('library/chains').map((f) => JSON.parse(readFileSync(`library/chains/${f}`, 'utf8')));
+const splitFile = JSON.parse(readFileSync('test/fixtures/chain-format-2.json', 'utf8'));
+
+/** Every problem a drawing could have, whatever the chain. */
+function faults(d) {
+  const out = [];
+  const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  d.shapes.forEach((a, i) => {
+    if (a.x < 0 || a.y < 0 || a.x + a.w > d.width || a.y + a.h > d.height) out.push(`${a.label} is outside`);
+    for (const b of d.shapes.slice(i + 1)) if (hits(a, b)) out.push(`${a.label} overlaps ${b.label}`);
+  });
+  for (const w of d.wires) {
+    w.forEach(([x, y], i) => {
+      if (x < 0 || y < 0 || x > d.width || y > d.height) out.push('a wire is outside');
+      if (!i) return;
+      const [px, py] = w[i - 1];
+      if (px !== x && py !== y) out.push(`a wire slants, ${px},${py} to ${x},${y}`);
+      const line = { x: Math.min(px, x), y: Math.min(py, y), w: Math.abs(px - x), h: Math.abs(py - y) };
+      for (const s of d.shapes) {
+        const inside = { x: s.x + 0.5, y: s.y + 0.5, w: s.w - 1, h: s.h - 1 };
+        if (line.x < inside.x + inside.w && inside.x < line.x + line.w + 0.001 && line.y < inside.y + inside.h && inside.y < line.y + line.h + 0.001) out.push(`a wire crosses ${s.label}`);
+      }
+    });
+  }
+  return out;
+}
+
+/** Whether the wires, dots and shapes join In to Out. */
+function joined(d) {
+  const on = ([x, y], w) => w.some(([bx, by], i) => i && x >= Math.min(bx, w[i - 1][0]) && x <= Math.max(bx, w[i - 1][0]) && y >= Math.min(by, w[i - 1][1]) && y <= Math.max(by, w[i - 1][1]));
+  const edge = ([x, y], s) => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h;
+  const seen = new Set([d.shapes.find((s) => s.label === 'In')]);
+  for (const item of seen) {
+    for (const w of d.wires) {
+      if (seen.has(w)) continue;
+      const touches = Array.isArray(item) ? on(w[0], item) || on(w.at(-1), item) || on(item[0], w) || on(item.at(-1), w) : edge(w[0], item) || edge(w.at(-1), item);
+      if (touches) seen.add(w);
+    }
+    if (Array.isArray(item)) for (const s of d.shapes) if (edge(item[0], s) || edge(item.at(-1), s)) seen.add(s);
+  }
+  return d.shapes.every((s) => seen.has(s));
+}
+
+test('a series runs left to right on one line, between the ports', () => {
+  const d = draw(chainOf({ series: [fx('a'), fx('b'), fx('c')] }));
+  const s = [...d.shapes].sort((p, q) => p.x - q.x);
+  assert.deepEqual(s.map((x) => x.label), ['In', 'a', 'b', 'c', 'Out']);
+  assert.equal(new Set(s.map((x) => x.y + x.h / 2)).size, 1);
+});
+
+test('a long series wraps to the width, in reading order', () => {
+  const d = draw(chainOf({ series: [...'abcdef'].map((k) => fx(k)) }), 480);
+  assert.ok(d.width <= 480, `${d.width} wide`);
+  const effects = d.shapes.filter((s) => s.type === 'effect');
+  assert.deepEqual([...effects].sort((a, b) => a.y - b.y || a.x - b.x).map((s) => s.label), [...'abcdef']);
+  assert.ok(new Set(effects.map((s) => s.y)).size > 1);
+});
+
+test('a parallel block: a lane each, the dry path unless its level is fixed at 0, and a sum', () => {
+  const tree = { parallel: [fx('a'), fx('b')] };
+  const d = draw(chainOf(tree));
+  assert.deepEqual(d.notes.map((n) => n.text), ['dry']);
+  assert.equal(d.shapes.filter((s) => s.type === 'sum').length, 1);
+  const off = [{ node: 'root', id: 128, value: 0 }];
+  assert.deepEqual(draw(chainOf(tree, { fixed: off })).notes, []);
+  const control = { id: 0, name: 'Dry', min: 0, max: 1, default: 1, map: [{ to: 'root', id: 128 }] };
+  assert.equal(draw(chainOf(tree, { fixed: off, controls: [control] })).notes.length, 1, 'a control can bring it up');
+});
+
+test('a split: both sides, an empty one dry, summed only when always mixed to mono', () => {
+  const tree = { split: [{ series: [fx('a')] }, { series: [] }] };
+  const d = draw(chainOf(tree));
+  assert.deepEqual(d.notes.map((n) => n.text), ['dry']);
+  assert.equal(d.shapes.filter((s) => s.type === 'sides').length, 2);
+  const mono = draw(chainOf(tree, { fixed: [{ node: 'root', id: 129, value: 1 }] }));
+  assert.deepEqual(mono.shapes.filter((s) => s.id === 'root').map((s) => s.type).sort(), ['sides', 'sum']);
+});
+
+test('nothing overlaps or comes apart: the library’s chains, a split and nested blocks, at any width', () => {
+  const nested = chainOf({ series: [fx('a'), { parallel: [{ series: [...'bcdef'].map((k) => fx(k)) }, { parallel: [fx('g'), { series: [fx('h'), fx('i')] }] }, fx('j')] }, { split: [{ series: [fx('k'), fx('l'), { parallel: [fx('m'), fx('n')] }] }, { series: [] }] }, fx('o')] });
+  for (const chain of [...library.map(withNames), withNames(splitFile), nested]) {
+    for (let width = 200; width <= 1400; width += 40) {
+      const d = draw(chain, width);
+      assert.deepEqual(faults(d), [], `${chain.name} at ${width}`);
+      assert.ok(joined(d), `${chain.name} at ${width}: something is not joined up`);
+    }
+  }
+});
+
+test('the pedal’s record of a chain draws as its JSON does', () => {
+  for (const chain of [...library, splitFile]) {
+    const { record } = compileChain(chain);
+    const a = layOut(drawingOfRecord(record, effectFromTypes(record, chain.name, new Map())), 700);
+    const b = draw(withNames(chain), 700);
+    const shape = (s) => ({ ...s, id: null, label: '' });
+    assert.deepEqual({ ...a, shapes: a.shapes.map(shape) }, { ...b, shapes: b.shapes.map(shape) }, chain.name);
+  }
+});
+
+test('labels fit two lines, and the path reads in words', () => {
+  assert.deepEqual(labelLines('Chorus'), ['Chorus']);
+  assert.deepEqual(labelLines('Demo Delay Number 2'), ['Demo Delay', 'Number 2']);
+  assert.deepEqual(labelLines('Extraordinarily long names indeed'), ['Extraordina…', 'long names …']);
+  const n = drawingOfChain(chainOf({ series: [fx('a'), { split: [{ series: [fx('b'), fx('c')] }, { series: [] }] }] }), (k) => k);
+  assert.equal(pathText(n), 'a, then split: left (b, then c), right dry');
+});

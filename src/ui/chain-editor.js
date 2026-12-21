@@ -7,11 +7,13 @@ import {
   isInsideSplit, isSplitSide, moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings,
   splitNode, splitSettings, unwrapNode, walk, whyNotSplit, wrapNode,
 } from '../model/chain-model.js';
+import { drawingOfChain } from '../model/chain-drawing.js';
 import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
 import { button, make } from './dom.js';
+import { ChainDrawingView } from './chain-drawing-view.js';
 import { EdgeScroll } from './edge-scroll.js';
 import { ControlsPart } from './chain-controls.js';
 import { PanelPart } from './chain-panel-part.js';
@@ -126,6 +128,8 @@ export class ChainEditor {
       remove: button('Delete', () => this.remove()),
     };
     this.toolbar.append(...Object.values(this.tools));
+    this.drawing = new ChainDrawingView((id) => { this.selected = id; this.render(); });
+    const drawingHint = make('p', 'The signal path, drawn from the list below. Click a block to select it.', 'hint');
     this.selectedText = make('p', '', 'hint');
     this.treeBox = make('div', undefined, 'chain-tree');
     this.tree = make('ul');
@@ -150,7 +154,7 @@ export class ChainEditor {
     this.controls = new ControlsPart(this);
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
-    c.append(this.heading, top, help, this.fields, schemaHint, treeHead, this.selectedText, this.toolbar, this.treeBox, dragHint,
+    c.append(this.heading, top, help, this.fields, schemaHint, treeHead, drawingHint, this.drawing.root, this.selectedText, this.toolbar, this.treeBox, dragHint,
       paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
@@ -610,6 +614,7 @@ export class ChainEditor {
     // Redrawing the tree (after undo, say) keeps the focus in it.
     if (this.tree.contains(document.activeElement)) this.focusTree = true;
     this.renderTree(chain, sel.name ?? 'root');
+    this.drawing.show(drawingOfChain(chain, (key) => types.get(key)?.name ?? key), sel.name ?? 'root');
     const { path, node } = sel;
     const kind = nodeKind(node);
     const parent = path.length ? nodeAt(chain, path.slice(0, -1)) : null;

@@ -708,6 +708,48 @@ details > summary {
   margin-block: 0.25rem;
 }
 
+/* A chain drawn as a schematic. The canvas is white in every theme (the
+   style standard), so its ink does not follow the theme either. */
+
+.chain-drawing {
+  margin-block: 0.5rem;
+  overflow-x: auto;
+  color: var(--pa-ink);
+}
+
+.chain-drawing svg {
+  display: block;
+}
+
+.chain-drawing .wire,
+.chain-drawing .shape polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.chain-drawing .shape rect,
+.chain-drawing .shape polygon {
+  fill: none;
+  pointer-events: all;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.chain-drawing .shape.selected rect {
+  stroke: var(--pa-amber);
+  stroke-width: 4;
+}
+
+.chain-drawing.selectable .node {
+  cursor: pointer;
+}
+
+.chain-drawing text {
+  fill: currentColor;
+  font-size: 13px;
+}
+
 /* The configuration editor replaces the Configuration section, on its tab,
    while it is open; the other tabs stay as they are. */
 body.editing #configuration-section {
