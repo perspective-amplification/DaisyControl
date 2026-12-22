@@ -114,8 +114,8 @@ test('the shelf reads the app’s copy without fetching, and fetches only on ref
   assert.deepEqual(shelf.sources().map((s) => s.id), [BUILT_IN_ID]);
   const own = await shelf.load(BUILT_IN_ID);
   assert.equal(own.address, null);
-  assert.equal(own.library.chains.length, 6);
-  const fly = own.library.chains[0];
+  assert.equal(own.library.chains.length, 7);
+  const fly = own.library.chains.find((c) => c.key === 'fly');
   assert.deepEqual(await shelf.chainBytes(BUILT_IN_ID, fly), builtIn('chains/fly.json'));
   assert.equal(site.calls.length, 0, 'nothing fetched for the app’s copy');
 
@@ -132,7 +132,7 @@ test('a refreshed chain is used only if it matches the index, and a failed refre
   const changed = new Uint8Array([...builtIn('chains/fly.json'), 0x20]);
   const shelf = new LibraryShelf({ fetch: fakeSite(daisyChainsSite({ [flyUrl]: changed })).fetchFn, storage: null, readBuiltIn: async (p) => builtIn(p) });
   const { library } = await shelf.load(BUILT_IN_ID, true);
-  await assert.rejects(shelf.chainBytes(BUILT_IN_ID, library.chains[0]), /Fly is not added: .*not the file the library lists/);
+  await assert.rejects(shelf.chainBytes(BUILT_IN_ID, library.chains.find((c) => c.key === 'fly')), /Fly is not added: .*not the file the library lists/);
 
   const offline = new LibraryShelf({ fetch: async () => { throw new TypeError('Failed to fetch'); }, storage: null, readBuiltIn: async (p) => builtIn(p) });
   const own = await offline.load(BUILT_IN_ID);

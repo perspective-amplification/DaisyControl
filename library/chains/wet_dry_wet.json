@@ -1,32 +1,29 @@
 {
   "key": "wet_dry_wet",
   "name": "Wet/Dry/Wet",
+  "schema": 2,
   "author": "Perspective Amplification",
   "licence": "CC-BY-4.0",
   "format": 2,
-  "requires": "1.4.0",
-  "note": "A dry centre with a detuned copy on each side, for two amplifiers or headphones. A compressor and a light drive feed everything. The dry signal goes to both outputs; beside it the left output has a copy about 12 ms late and the right one about 18 ms late, each with its bass cut and its pitch drifting up and down by K2's cents, and a stereo reverb sits behind. K1 sets how loud the sides are, K6 the centre. Use both outputs: with one, the copies mix with the centre and it sounds like a chorus.",
+  "requires": "1.5.0",
+  "note": "A dry centre with a detuned copy on each side, for two amplifiers or headphones. A compressor and a light drive feed everything. The dry signal goes to both outputs; beside it the left output has a copy a little flat and about 12 ms late, and the right one a little sharp and about 18 ms late, by K2's cents, each with its bass cut, and a stereo reverb sits behind. K1 sets how loud the sides are, K6 the centre. Use both outputs: with one, the copies mix with the centre and it sounds like a chorus.",
   "tree": {"series": [
     {"effect": "compressor", "as": "comp"},
     {"effect": "drive", "as": "drive"},
     {"parallel": [
       {"split": [
-        {"series": [{"effect": "tone_stack", "as": "tone_l"}, {"effect": "chorus", "as": "detune_l"}], "as": "left"},
-        {"series": [{"effect": "tone_stack", "as": "tone_r"}, {"effect": "chorus", "as": "detune_r"}], "as": "right"}
+        {"series": [{"effect": "filter", "as": "filter_l"}, {"effect": "detune", "as": "detune_l"}], "as": "left"},
+        {"series": [{"effect": "filter", "as": "filter_r"}, {"effect": "detune", "as": "detune_r"}], "as": "right"}
       ], "as": "sides"},
       {"effect": "reverb", "as": "reverb"}
     ], "as": "blend"}
   ]},
   "fixed": [
     {"node": "drive", "id": 1, "value": 0, "note": "Stages: 2, the mildest"},
+    {"node": "filter_l", "id": 0, "value": 0, "note": "Type: high-pass"},
+    {"node": "filter_r", "id": 0, "value": 0, "note": "Type: high-pass"},
     {"node": "detune_l", "id": 0, "value": 1, "note": "Mix: wet only"},
-    {"node": "detune_l", "id": 2, "value": 0.4, "note": "Rate, Hz: K2's cents depend on it"},
-    {"node": "detune_l", "id": 3, "value": 0, "note": "Feedback"},
-    {"node": "detune_l", "id": 5, "value": 1, "note": "Wave: triangle, so the pitch is a steady amount up, then down"},
     {"node": "detune_r", "id": 0, "value": 1, "note": "Mix: wet only"},
-    {"node": "detune_r", "id": 2, "value": 0.34, "note": "Rate, Hz: not the left's, so the sides drift apart"},
-    {"node": "detune_r", "id": 3, "value": 0, "note": "Feedback"},
-    {"node": "detune_r", "id": 5, "value": 1, "note": "Wave: triangle"},
     {"node": "reverb", "id": 0, "value": 1, "note": "Mix: wet only"}
   ],
   "start": [
@@ -36,21 +33,21 @@
     {"node": "comp", "id": 3, "value": 150, "note": "Release, ms"},
     {"node": "comp", "id": 4, "value": 4, "note": "Makeup, dB"},
     {"node": "drive", "id": 3, "value": 3, "note": "Scoop, dB"},
-    {"node": "tone_l", "id": 0, "value": -15, "note": "Bass, dB: keeps the lows in the centre"},
-    {"node": "tone_r", "id": 0, "value": -15, "note": "Bass, dB"},
-    {"node": "detune_l", "id": 4, "value": 8.75, "note": "Delay, ms: the least; the sweep makes it 12 on average"},
-    {"node": "detune_r", "id": 4, "value": 14.2, "note": "Delay, ms: the least; 18 on average"},
+    {"node": "filter_l", "id": 1, "value": 150, "note": "Freq, Hz: keeps the lows in the centre"},
+    {"node": "filter_r", "id": 1, "value": 150, "note": "Freq, Hz"},
+    {"node": "detune_l", "id": 2, "value": 12, "note": "Delay, ms"},
+    {"node": "detune_r", "id": 2, "value": 18, "note": "Delay, ms: not the left's, so the two copies stay apart"},
     {"node": "reverb", "id": 2, "value": 5000, "note": "Cutoff, Hz"}
   ],
   "controls": [
     {"id": 0, "name": "K1 Width", "min": 0, "max": 1, "default": 0.3, "row": 0, "scale": 100,
      "knob": {"index": 0}, "macro": "mix",
      "map": [{"to": "blend", "id": 144, "note": "Level of the two sides"}]},
-    {"id": 1, "name": "K2 Detune", "min": 0, "max": 14, "default": 9, "row": 1, "step": 0.5,
+    {"id": 1, "name": "K2 Detune", "min": 0, "max": 25, "default": 9, "row": 1, "step": 0.5,
      "knob": {"index": 1}, "macro": "depth",
-     "note": "Cents: the chorus sweeps 12 ms x depth, up and down once a cycle, so cents = 41.5 x depth x rate",
-     "map": [{"to": "detune_l", "id": 1, "scale": 0.0602, "note": "Depth"},
-             {"to": "detune_r", "id": 1, "scale": 0.0709, "note": "Depth"}]},
+     "note": "Cents: the left this much flat, the right this much sharp",
+     "map": [{"to": "detune_l", "id": 1, "scale": -1, "note": "Cents"},
+             {"to": "detune_r", "id": 1, "note": "Cents"}]},
     {"id": 2, "name": "K3 Drive", "min": 0, "max": 24, "default": 9, "row": 2, "step": 0.5,
      "knob": {"index": 2},
      "note": "Gain, dB; the level comes down with it to keep the loudness about even",

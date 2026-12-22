@@ -4,6 +4,21 @@
   "description": "The base set of chains for DaisyFX, from Perspective Amplification.",
   "chains": [
     {
+      "file": "chains/exciter.json",
+      "key": "exciter",
+      "name": "Exciter",
+      "note": "Adds sparkle that turning up the treble cannot: new harmonics above the notes played, in the manner of a studio exciter. The guitar passes through untouched; beside it a quiet copy keeps only its highs, drives them into new harmonics, and cuts again whatever the drive made lower down. K3 sets how high the effect starts, K2 how hard the copy is driven, K1 how much of it is heard. Start with K1 at 0 and raise it until you just miss it when it goes. It brings up hiss with the highs, so turn K1 or K2 down for a noisy guitar.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "drive",
+        "filter"
+      ],
+      "format": 1,
+      "requires": "1.5.0",
+      "sha256": "027eafefaea59e9558e324aba4953689a21ddfb5998193577b4276c0ca301ede"
+    },
+    {
       "file": "chains/fly.json",
       "key": "fly",
       "name": "Fly",
@@ -86,19 +101,19 @@
       "file": "chains/wet_dry_wet.json",
       "key": "wet_dry_wet",
       "name": "Wet/Dry/Wet",
-      "note": "A dry centre with a detuned copy on each side, for two amplifiers or headphones. A compressor and a light drive feed everything. The dry signal goes to both outputs; beside it the left output has a copy about 12 ms late and the right one about 18 ms late, each with its bass cut and its pitch drifting up and down by K2's cents, and a stereo reverb sits behind. K1 sets how loud the sides are, K6 the centre. Use both outputs: with one, the copies mix with the centre and it sounds like a chorus.",
+      "note": "A dry centre with a detuned copy on each side, for two amplifiers or headphones. A compressor and a light drive feed everything. The dry signal goes to both outputs; beside it the left output has a copy a little flat and about 12 ms late, and the right one a little sharp and about 18 ms late, by K2's cents, each with its bass cut, and a stereo reverb sits behind. K1 sets how loud the sides are, K6 the centre. Use both outputs: with one, the copies mix with the centre and it sounds like a chorus.",
       "author": "Perspective Amplification",
       "licence": "CC-BY-4.0",
       "effects": [
-        "chorus",
         "compressor",
+        "detune",
         "drive",
-        "reverb",
-        "tone_stack"
+        "filter",
+        "reverb"
       ],
       "format": 2,
-      "requires": "1.4.0",
-      "sha256": "6b4e79ced03a8c8db10c0a63d906107234a840ffbfe0650258907793d17d8a99"
+      "requires": "1.5.0",
+      "sha256": "ad08073fa0df4745e269b2b19275a6347f68567ddd724d0da9b08d24d122b9e3"
     }
   ]
 }

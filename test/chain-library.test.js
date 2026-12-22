@@ -113,7 +113,7 @@ test('the app’s library is read whole, and every chain file matches its hash a
   const { library, problems } = readIndex(new Uint8Array(fs.readFileSync(path.join(libraryDir, 'index.json'))));
   assert.deepEqual(problems, []);
   assert.equal(library.name, 'Perspective Amplification chains');
-  assert.deepEqual(library.chains.map((c) => c.key), ['fly', 'mysterious', 'parallel_delay', 'sandman', 'streets', 'wet_dry_wet']);
+  assert.deepEqual(library.chains.map((c) => c.key), ['exciter', 'fly', 'mysterious', 'parallel_delay', 'sandman', 'streets', 'wet_dry_wet']);
   assert.deepEqual(fs.readdirSync(path.join(libraryDir, 'chains')).sort(), library.chains.map((c) => `${c.key}.json`));
   let d = newDraft();
   for (const c of library.chains) {
@@ -147,7 +147,7 @@ test('the copy script copies a checked site and refuses a file that is not the i
     const out = path.join(tmp, 'out');
     fs.mkdirSync(path.join(out, 'chains'), { recursive: true });
     fs.writeFileSync(path.join(out, 'chains', 'old.json'), '{}');
-    assert.equal(copyLibrary(site, out).length, 6);
+    assert.equal(copyLibrary(site, out).length, 7);
     assert.deepEqual(fs.readdirSync(path.join(out, 'chains')).sort(), fs.readdirSync(path.join(libraryDir, 'chains')).sort(), 'and nothing else');
     fs.appendFileSync(path.join(site, 'chains', 'fly.json'), ' ');
     assert.throws(() => copyLibrary(site, out), /chains\/fly\.json: its SHA-256 is not the index.s/);
