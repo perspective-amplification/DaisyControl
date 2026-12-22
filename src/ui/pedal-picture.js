@@ -31,7 +31,7 @@ export class PedalPicture {
     this.els = els;
     this.session = session;
     session.on('change', ({ what }) => {
-      if (what === 'effect' || what === 'state' || what === 'live' || what === 'loading') this.render();
+      if (what === 'effect' || what === 'state' || what === 'live' || what === 'loading' || what === 'chain') this.render();
     });
     session.on('values', () => this.render(false));
     session.on('tuner', () => this.showTuner());
@@ -44,7 +44,7 @@ export class PedalPicture {
     const panel = s.panel;
     if (!panel || !s.live) return null;
     const effect = s.loadingIndex === null ? s.effect : null;
-    return pedalView({ panel, effect, state: s.state, tuner: s.tuner });
+    return pedalView({ panel, effect, state: s.state, tuner: s.tuner, chain: s.chain?.record ?? null });
   }
 
   /**

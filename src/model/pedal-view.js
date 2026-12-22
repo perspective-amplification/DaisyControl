@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Binding, Mode, NONE_U8 } from '../link/protocol.js';
+import { Binding, Mode, NONE_U8, ParamKind } from '../link/protocol.js';
 import { displayOrder, formatValue } from './effect.js';
 import { tunerView } from './functions.js';
 import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
@@ -118,8 +118,34 @@ const ENCODER_JOBS = [
   { turn: 'Edits the selected row while editing', press: 'Switches a selected time between time and tempo' },
 ];
 
-/** @param {EffectParam} p @returns {ViewParam} */
-function viewParam(p) {
+/**
+ * A time in tempo mode as the pedal shows it: its tempo-mode name and BPM.
+ * The tempo is a parameter of its own (a delay's hidden Tempo BPM, a chain's
+ * tempo link) or the time as a beat (the protocol document, "Tempo mode").
+ * Null if it is not in tempo mode.
+ * @param {EffectParam} p
+ * @param {Effect} effect
+ * @param {import('../link/records.js').ChainRecord | null} chain The chain's record, once read
+ */
+function tempoText(p, effect, chain) {
+  const siblings = effect.root.params;
+  if (p.kind !== ParamKind.TIME || siblings.find((x) => x.id === p.modeToggle)?.value !== 1) return null;
+  const isChain = effect.nodes.length > 1;
+  const control = chain?.controls.find((c) => c.id === p.id);
+  const tempo = isChain ? siblings.find((x) => control && control.tempoLink !== NONE_U8 && x.id === control.tempoLink)
+    : siblings.find((x) => x.name === 'Tempo BPM');
+  const bpm = tempo ? tempo.value : 60000 / p.value;
+  return { name: isChain ? control?.tempoModeName || p.name : 'Tempo', value: Number.isFinite(bpm) ? bpm.toFixed(1) : '--' };
+}
+
+/**
+ * @param {EffectParam} p @param {Effect} effect
+ * @param {import('../link/records.js').ChainRecord | null} chain
+ * @returns {ViewParam}
+ */
+function viewParam(p, effect, chain) {
+  const tempo = tempoText(p, effect, chain);
+  if (tempo) return { key: p.key, name: tempo.name, displayName: tempo.name, value: tempo.value };
   return { key: p.key, name: p.name, displayName: p.displayName || p.name, value: formatValue(p, p.value) };
 }
 
@@ -131,9 +157,11 @@ function viewParam(p) {
  * @param {Effect | null} from.effect The current effect, or null for none
  * @param {PedalState | null} from.state STATE, or null before one arrives
  * @param {import('../link/messages.js').Message | null} [from.tuner] The last TUNER reading
+ * @param {import('../link/records.js').ChainRecord | null} [from.chain] The effect's chain record, once read
  * @returns {PedalView}
  */
-export function pedalView({ panel, effect, state, tuner = null }) {
+export function pedalView({ panel, effect, state, tuner = null, chain = null }) {
+  const shown = (/** @type {EffectParam} */ p) => viewParam(p, /** @type {Effect} */ (effect), chain);
   const playing = !!effect && !!state && state.mode === Mode.PLAYING && !state.invalidSound;
   const root = effect?.root.params ?? [];
   const pickup = state?.pickup ?? 0;
@@ -144,7 +172,7 @@ export function pedalView({ panel, effect, state, tuner = null }) {
   const knobs = Array.from({ length: panel.knobs }, (_, index) => ({
     index,
     label: knobLabel(index),
-    params: playing ? root.filter((p) => p.binding === Binding.KNOB && p.control === index).map(viewParam) : [],
+    params: playing ? root.filter((p) => p.binding === Binding.KNOB && p.control === index).map(shown) : [],
     waiting: playing && (pickup & (1 << index)) !== 0,
   }));
 
@@ -157,7 +185,7 @@ export function pedalView({ panel, effect, state, tuner = null }) {
   const rowParams = playing ? displayOrder(root).shown.filter(onRow) : [];
   const rows = rowParams.filter((p) => inView(p.displayRow)).map((p) => ({
     row: p.displayRow,
-    param: viewParam(p),
+    param: shown(p),
     selected: p.displayRow === selectedRow,
     editing: p.displayRow === selectedRow && !!state?.editing,
   }));
@@ -180,15 +208,15 @@ export function pedalView({ panel, effect, state, tuner = null }) {
     displayRows: panel.displayRows,
     firstRow,
     scroll,
-    offView: rowParams.filter((p) => !inView(p.displayRow)).map(viewParam),
+    offView: rowParams.filter((p) => !inView(p.displayRow)).map(shown),
     encoders: Array.from({ length: panel.encoders }, (_, i) => ({ label: encoderLabel(i), ...(ENCODER_JOBS[i] ?? { press: 'Not known' }) })),
     footswitches: Array.from({ length: panel.footswitches }, (_, i) => {
       const pressOn = i === 2 && !!state?.bypassed;
       const holdOn = [false, state?.mode === Mode.TUNER, !!state?.expressionVolume, !!state?.metronome][i] ?? false;
       return { label: footswitchLabel(i), ...(FOOTSWITCH_JOBS[i] ?? { press: 'Not known' }), pressOn, holdOn, lit: pressOn || holdOn };
     }),
-    expression: playing ? root.filter(onExpression).map(viewParam) : [],
-    offPanel: playing ? root.filter((p) => !p.derived && !onKnob(p) && !onRow(p) && !onExpression(p)).map(viewParam) : [],
+    expression: playing ? root.filter(onExpression).map(shown) : [],
+    offPanel: playing ? root.filter((p) => !p.derived && !onKnob(p) && !onRow(p) && !onExpression(p)).map(shown) : [],
     innerCount: playing && effect ? effect.nodes.slice(1).reduce((n, node) => n + node.params.filter((p) => p.editable).length, 0) : 0,
   };
 }

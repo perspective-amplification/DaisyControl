@@ -132,3 +132,23 @@ test('version 17: the display scrolls with E1, and the view shows where it is', 
   v = pedalView({ panel, effect: (await read()).v && buildEffect(0, await describeEffect(client, 0)), state: { ...state, firstRow: 200 } });
   assert.equal(v.firstRow, 0);
 });
+
+test('a time in tempo mode shows BPM, as on the pedal', async () => {
+  const { state, effect } = await current(0);
+  const p = (id) => effect.params.get(`0:${id}`);
+  const row = (more) => {
+    const { param } = pedalView({ panel: DEMO_PANEL, effect, state, ...more }).rows[2];
+    return [param.displayName, param.value];
+  };
+  assert.deepEqual(row(), ['Time', '400 ms']);
+  p(5).value = 1; // its mode toggle
+  assert.deepEqual(row(), ['Tempo', '150.0'], 'the time is a beat');
+  Object.assign(p(6), { name: 'Tempo BPM', value: 96 });
+  assert.deepEqual(row(), ['Tempo', '96.0'], 'a delay follows its own tempo');
+
+  effect.nodes.push(effect.root); // as a chain
+  const control = { id: 3, tempoModeName: 'BPM', tempoLink: 255 };
+  assert.deepEqual(row(), ['Time', '150.0'], 'its record not read yet');
+  assert.deepEqual(row({ chain: { controls: [control] } }), ['BPM', '150.0']);
+  assert.deepEqual(row({ chain: { controls: [{ ...control, tempoLink: 6 }] } }), ['BPM', '96.0']);
+});
