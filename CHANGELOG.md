@@ -2,6 +2,15 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.18.1
+
+Works with DaisyFX v1.8.0 and v1.8.1 (protocol version 23), as v1.18.0 does.
+
+- Streets, in Add chain from library, is reworked for playing U2's Where the Streets Have No Name live. The dotted eighth is louder and slightly modulated, the second echo comes once, a little after the beat, both die away sooner, and the slapback is much quieter. Tap tempo still moves both echoes.
+- New in Streets: Mod, and Spread, which moves one echo to each output for two amplifiers or headphones. Leave Spread at 0 with one amplifier.
+- Sounds saved on the old Streets do not work on the new one. A chain already in your configuration is not changed: add the new one from the library, or update the pedal to DaisyFX v1.8.1, which has it built in, and press Restore defaults (this deletes the sounds and configuration stored on the pedal).
+- Tried by the owner on a pedal. Spread has been checked only by the tests.
+
 ## v1.18.0
 
 Needs DaisyFX v1.8.0 (protocol version 23). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.
