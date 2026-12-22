@@ -171,7 +171,7 @@ Phase 7b, for the chain editor; the configuration editor (below) uses them.
 
 - A series runs left to right and wraps onto further rows to fit the width it is given. Each part stands level with the wire into it.
 - A parallel block's branches are lanes, one above another, joined at a summing node. The dry signal is a lane of its own, left out only when the dry level is fixed at 0 and no control sets it.
-- A split's sides are lanes between two bars marked L and R; an empty side is a wire marked dry. The second bar is a summing node when mix to mono is fixed on and no control sets it.
+- A split's sides are lanes between two bars marked L and R; an empty side is a wire marked dry, or silent when its level is fixed at 0 and no control sets it. The second bar is a summing node when mix to mono is fixed on and no control sets it.
 - A block that cannot wrap far enough makes the drawing wider than asked, and gives the rows around it the same width; the page scrolls it inside its own box.
 
 `src/ui/chain-drawing-view.js` draws it as SVG, on white in both themes as the style standard asks, and again when its width changes. The block, port and summing node follow the forms of SchematicWeb's symbols, drawn here in code; no file is copied from it. To a screen reader the drawing is one image whose name is the signal path in words (`pathText()`), and the list beside it holds the detail. It stands in "How this chain is built" for the current sound, and in the chain editor, where a click on a block selects it as a click in the list does.

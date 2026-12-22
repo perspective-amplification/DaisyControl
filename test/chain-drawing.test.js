@@ -39,6 +39,10 @@ function faults(d0) {
       for (const s of d.shapes) {
         const inside = { x: s.x + 0.5, y: s.y + 0.5, w: s.w - 1, h: s.h - 1 };
         if (line.x < inside.x + inside.w && inside.x < line.x + line.w + 0.001 && line.y < inside.y + inside.h && inside.y < line.y + line.h + 0.001) out.push(`a wire crosses ${s.label}`);
+        // The knobs' badges, where knobMarks() puts them; a double wire is 5 wide.
+        if (!s.note?.knobs.length) continue;
+        const badge = s.type === 'effect' ? { x: s.x, w: s.w } : { x: s.x + s.w / 2 - 12, w: 24 };
+        if (line.x - 2.5 < badge.x + badge.w && badge.x < line.x + line.w + 2.5 && line.y - 2.5 < s.y + s.h + 18 && s.y + s.h + 4 < line.y + line.h + 2.5) out.push(`a wire crosses the knobs of ${s.label}`);
       }
     });
   }
@@ -99,6 +103,12 @@ test('a split: both sides, an empty one dry, summed only when always mixed to mo
   const d = draw(chainOf(tree));
   assert.deepEqual(d.notes.map((n) => n.text), ['dry']);
   assert.equal(d.shapes.filter((s) => s.type === 'sides').length, 2);
+  const off = { fixed: [{ node: 'root', id: 145, value: 0 }] };
+  const control = { id: 0, name: 'Right', min: 0, max: 1, default: 0, map: [{ to: 'root', id: 145 }] };
+  assert.deepEqual(draw(chainOf(tree, off)).notes.map((n) => n.text), ['silent'], 'turned down to nothing');
+  assert.equal(pathText(drawingOfChain(chainOf(tree, off), (k) => k)), 'split: left a, right silent');
+  assert.deepEqual(draw(chainOf(tree, { controls: [control] })).notes.map((n) => n.text), ['dry'], 'a control can bring it up');
+  assert.deepEqual(draw(chainOf(tree, { fixed: [{ node: 'root', id: 144, value: 0 }] })).notes.map((n) => n.text), ['dry'], 'the other side’s level');
   const mono = draw(chainOf(tree, { fixed: [{ node: 'root', id: 129, value: 1 }] }));
   assert.deepEqual(mono.shapes.filter((s) => s.id === 'root').map((s) => s.type).sort(), ['sides', 'sum']);
 });

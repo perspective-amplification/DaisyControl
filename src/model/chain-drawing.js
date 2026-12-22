@@ -24,6 +24,7 @@ import { nodeNames } from './chain-text.js';
  * @property {DrawNode[]} children
  * @property {boolean} dry For a parallel block: whether the dry signal is, or can be, mixed in
  * @property {boolean} mono For a split: whether its sides are always mixed to mono
+ * @property {boolean} [silent] For a split's empty side: whether its level is always 0
  * @property {import('./chain-notes.js').Note} [note] What to say about it, which makes an effect's block taller
  */
 
@@ -33,7 +34,7 @@ import { nodeNames } from './chain-text.js';
  * @property {string | null} id The node it stands for; null for the ports
  * @property {number} x @property {number} y @property {number} w @property {number} h
  * @property {string} label Its full name
- * @property {number} [foot] Room under a block for its knobs and cost
+ * @property {number} [foot] Room under a block for its knobs and cost, or under an end bar for its knobs
  * @property {import('./chain-notes.js').Note} [note]
  * @property {number[]} [at] For 'sides', where L and R stand, down from y
  */
@@ -91,12 +92,12 @@ function wireBetween(to, points, after, before) {
   to.stretches.push({ points, after: after && endOf(after, true), before: before && endOf(before, false) });
 }
 
-/** A plain wire with a word above it, for a path with no effects. @param {Pick<Stretch, 'before' | 'first'>} drop */
-const dryWire = (drop) => part({
+/** A plain wire with a word above it, for a path with no effects. @param {Pick<Stretch, 'before' | 'first'>} drop @param {boolean} [silent] */
+const dryWire = (drop, silent = false) => part({
   stretches: [{ points: [[0, Size.DRY_H - 8], [Size.DRY_W, Size.DRY_H - 8]], after: null, ...drop }],
   width: Size.DRY_W, height: Size.DRY_H, in: Size.DRY_H - 8, out: Size.DRY_H - 8,
   wires: [[[0, Size.DRY_H - 8], [Size.DRY_W, Size.DRY_H - 8]]],
-  notes: [{ x: Size.DRY_W / 2, y: Size.DRY_H - 14, text: 'dry' }],
+  notes: [{ x: Size.DRY_W / 2, y: Size.DRY_H - 14, text: silent ? 'silent' : 'dry' }],
 });
 
 /** @param {DrawNode} node @param {number} max The width to keep within, where wrapping can @returns {Part} */
@@ -134,7 +135,7 @@ function layRow(parts, nodes) {
 /** @param {DrawNode} node @param {number} max @returns {Part} */
 function laySeries(node, max) {
   const { children } = node;
-  if (!children.length) return dryWire({ before: node.id });
+  if (!children.length) return dryWire({ before: node.id }, node.silent);
   const all = layRow(children.map((c) => layNode(c, max)), children);
   if (all.width <= max || children.length === 1) return all;
 
@@ -220,11 +221,14 @@ function layLanes(node, max) {
   // The middle lane, or midway between the two in the middle.
   const middle = (/** @type {number[]} */ ys) => (ys[Math.floor((ys.length - 1) / 2)] + ys[Math.ceil((ys.length - 1) / 2)]) / 2;
   const node_ = (/** @type {number[]} */ ys) => ({ y: ys[0] - Size.NODE_PAD, w: Size.NODE_W, h: ys[ys.length - 1] - ys[0] + 2 * Size.NODE_PAD, id: node.id, label: node.label });
+  // An end bar that shows its knobs keeps the room under it, as an effect's block does.
+  const foot = node.note?.knobs.length ? Size.FOOT : 0;
+  const noted = node.note && { foot, note: node.note };
   out.in = middle(ins);
   out.out = middle(outs);
-  out.height = Math.max(y - Size.LANE_GAP, ins[ins.length - 1] + Size.NODE_PAD, outs[outs.length - 1] + Size.NODE_PAD);
+  out.height = Math.max(y - Size.LANE_GAP, ins[ins.length - 1] + Size.NODE_PAD + (split ? foot : 0), outs[outs.length - 1] + Size.NODE_PAD + foot);
   if (split) {
-    out.shapes.push({ type: 'sides', x: 0, at: ins.map((v) => v - ins[0] + Size.NODE_PAD), ...node_(ins), ...(node.note && { note: node.note }) });
+    out.shapes.push({ type: 'sides', x: 0, at: ins.map((v) => v - ins[0] + Size.NODE_PAD), ...node_(ins), ...noted });
     for (const v of ins) out.wires.push([[Size.NODE_W, v], [head, v]]);
   } else if (ins.length > 1) {
     out.wires.push([[head, ins[0]], [0, ins[0]], [0, ins[ins.length - 1]], [head, ins[ins.length - 1]]]);
@@ -232,7 +236,7 @@ function layLanes(node, max) {
     out.dots.push([0, out.in], ...ins.slice(1, -1).filter((v) => v !== out.in).map((v) => /** @type {Point} */ ([0, v])));
   } else out.wires.push([[0, ins[0]], [head, ins[0]]]);
   if (split && !node.mono) out.shapes.push({ type: 'sides', x: end, at: outs.map((v) => v - outs[0] + Size.NODE_PAD), ...node_(outs) });
-  else out.shapes.push({ type: 'sum', x: end, ...node_(outs), ...(node.note && { note: node.note }) });
+  else out.shapes.push({ type: 'sum', x: end, ...node_(outs), ...noted });
   if (split) {
     out.mono.push(...out.wires);
     out.wires = [];
@@ -346,7 +350,7 @@ export function pathText(node) {
   const inner = (/** @type {DrawNode} */ n) => (n.kind === 'series' && n.children.length > 1 ? `(${pathText(n)})` : pathText(n));
   switch (node.kind) {
     case 'effect': return node.label;
-    case 'series': return node.children.length ? node.children.map(inner).join(', then ') : 'dry';
+    case 'series': return node.children.length ? node.children.map(inner).join(', then ') : node.silent ? 'silent' : 'dry';
     case 'parallel': return `in parallel: ${[...(node.dry ? ['dry'] : []), ...node.children.map(inner)].join(' and ')}`;
     default: return `split: ${node.children.map((c, i) => `${SIDE_NAMES[i]?.toLowerCase()} ${inner(c)}`).join(', ')}${node.mono ? ', mixed to mono' : ''}`;
   }
@@ -402,12 +406,19 @@ export function drawingOfRecord(record, effect) {
 
 /**
  * Fills in what a block's own settings mean for its drawing. One a control
- * sets is drawn as able to do either: the dry path there, the sides apart.
+ * sets is drawn as able to do either: the dry path there, the sides apart, an
+ * empty side dry.
  * @param {Omit<DrawNode, 'dry' | 'mono'>} n
  * @param {(id: number) => number | undefined} fixed @param {(id: number) => boolean} mapped
  * @returns {DrawNode}
  */
 function settle(n, fixed, mapped) {
+  if (n.kind === 'split') {
+    n.children.forEach((c, i) => {
+      const level = BlockSetting.BRANCH_GAIN + i;
+      if (c.kind === 'series' && !c.children.length) c.silent = !mapped(level) && fixed(level) === 0;
+    });
+  }
   return Object.assign(n, {
     dry: n.kind === 'parallel' && (mapped(BlockSetting.DRY_LEVEL) || (fixed(BlockSetting.DRY_LEVEL) ?? 1) > 0),
     mono: n.kind === 'split' && !mapped(BlockSetting.MIX_TO_MONO) && (fixed(BlockSetting.MIX_TO_MONO) ?? 0) >= 0.5,
