@@ -90,16 +90,17 @@
       "file": "chains/streets.json",
       "key": "streets",
       "name": "Streets",
-      "note": "Two delays in parallel, then a 50 ms slapback. Delay 1 is the main echo: in tempo mode the beat x K5's note (a dotted eighth by default), in time mode Time alone. Delay 2 is always a quarter note x Perc, slightly off the beat for the percussive flam, so it stays in step when the tempo changes. Tap tempo sets the Tempo control, which both delays follow.",
+      "note": "For U2's Where the Streets Have No Name: two echoes side by side, after a fan's measurements of the record and the film (amnesta.net/edge_delay). Echo 1 is a dotted eighth, slightly modulated, with a repeat or two. Echo 2 comes once, at 1.125 beats, half as late again. Both follow tap tempo. Spread moves echo 1 to the right and echo 2 to the left, for two amplifiers or headphones: leave it at 0 with one amplifier, or an echo goes missing. K6 is a faint 50 ms slapback, for the room. Use a clean sound on the edge of breaking up. In time mode echo 1 plays Time and echo 2 still follows the tempo.",
       "author": "Perspective Amplification",
       "licence": "CC-BY-4.0",
       "effects": [
         "delay",
+        "mod_delay",
         "slapback"
       ],
-      "format": 1,
-      "requires": "1.0.0",
-      "sha256": "a65c208cc7ee43cda7adb21ef727f14bff3f6759575d228f4a17f8509430efda"
+      "format": 2,
+      "requires": "1.4.0",
+      "sha256": "b34e47010ea037e7be74aeecbbab60a35fb17eaa90f263b5c6226fd0b009d990"
     },
     {
       "file": "chains/wet_dry_wet.json",
