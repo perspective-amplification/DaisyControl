@@ -54,6 +54,9 @@ test('request payloads match the document', () => {
     [{ type: MsgType.SAVE_SOUND }, []],
     [{ type: MsgType.PUT_CONFIGURATION, listVersion: 0xbeef, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0xef, 0xbe, 0, 0, 1, 0, 1]],
     [{ type: MsgType.RESTORE_DEFAULTS }, []],
+    [{ type: MsgType.GET_CAB_IRS }, []],
+    [{ type: MsgType.PUT_CAB_IR, slot: 7, start: 503, total: 600, bytes: Uint8Array.of(1, 2) }, [7, 0xf7, 0x01, 0x58, 0x02, 1, 2]],
+    [{ type: MsgType.DELETE_CAB_IR, slot: 7 }, [7]],
   ];
   for (const [msg, expected] of cases) {
     assert.deepEqual([...encodeRequest(msg)], expected, `encode ${msg.type}`);

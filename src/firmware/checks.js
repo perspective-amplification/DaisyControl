@@ -201,7 +201,7 @@ export function checkFile(bytes, identity, pedal, expectedPlatform = null) {
  */
 export function switchNote(from, to) {
   return `This switches the pedal from the ${platformLabel(from)} build to the ${platformLabel(to)} build. `
-    + 'Its sounds, configuration and settings are kept; each chain is measured again on the new build, and one now at or over the pedal’s limit is left out. '
+    + 'Its sounds, configuration, settings and cab impulse responses are kept; each chain is measured again on the new build, and one now at or over the pedal’s limit is left out. '
     + (to === Platform.STEREO
       ? 'The stereo build ignores the amp build’s cab settings, and drops them when it next stores its settings.'
       : 'The cab settings start from their defaults unless the pedal ran the amp build before and has not stored settings since.');

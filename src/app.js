@@ -6,6 +6,7 @@ import { Connection } from './model/connection.js';
 import { PedalSession } from './model/session.js';
 import { SoundStore } from './model/sounds.js';
 import { SettingsStore } from './model/settings.js';
+import { CabIrStore } from './model/cab-irs.js';
 import { ConfigurationStore } from './model/configuration.js';
 import { WebSerialTransport, knownPorts, requestPort, webSerial } from './transport/web-serial.js';
 import { PEDAL_USB, WebUsbTransport, knownPedalDevices, requestPedalDevice, webUsb } from './transport/web-usb.js';
@@ -16,6 +17,7 @@ import { rememberPanel } from './model/chain-panel.js';
 import { SoundPicker } from './ui/sound-picker.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
 import { SettingsPanel } from './ui/settings-panel.js';
+import { CabPanel } from './ui/cab-panel.js';
 import { ConfigurationPanel } from './ui/configuration-panel.js';
 import { ConfigEditor } from './ui/config-editor.js';
 import { TypeCatalogue } from './model/type-catalogue.js';
@@ -157,12 +159,24 @@ function main() {
     write: /** @type {HTMLButtonElement} */ (el('sounds-write')),
     discard: /** @type {HTMLButtonElement} */ (el('sounds-discard')),
   }, sounds, session, conn);
+  const settings = new SettingsStore(conn, session);
   new SettingsPanel({
     section: el('settings-section'),
     note: el('settings-note'),
     message: el('settings-message'),
     list: el('settings-list'),
-  }, new SettingsStore(conn, session));
+  }, settings);
+
+  new CabPanel({
+    section: el('cab-section'),
+    build: el('cab-build'),
+    playing: el('cab-playing'),
+    filters: /** @type {HTMLButtonElement} */ (el('cab-filters')),
+    note: el('cab-note'),
+    message: el('cab-message'),
+    rows: /** @type {HTMLTableSectionElement} */ (el('cab-rows')),
+    file: /** @type {HTMLInputElement} */ (el('cab-file')),
+  }, new CabIrStore(conn, session, settings));
   const configurationStore = new ConfigurationStore(conn, session, { simulated: (c) => c.kind === 'demo' });
   new ConfigurationPanel({
     section: el('configuration-section'),

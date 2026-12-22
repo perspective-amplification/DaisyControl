@@ -523,12 +523,12 @@ Agreed with the owner, 2026-12-21: the chain editor becomes a drawing of the sig
 
 ## Proposal: cab impulse responses
 
-Asked by the owner 2026-12-15, parked until DaisyFX's measurement check step 7 and split blocks are done; not planned in detail or started. The amp build's cab simulator is a set of filters; an IR matters only for its DI output, not for a rig playing through a real speaker. The pedal has no SD card, so a recorded cab impulse response (IR) would be uploaded from this app. The firmware's part, the storage, the processor cost (the deciding question) and the questions to settle are in [DaisyFX's roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md#proposal-cab-impulse-responses-over-the-control-link). For this app, once DaisyFX has written the message into its protocol document:
+Asked by the owner 2026-12-15, planned 2026-12-22. The amp build's cab simulator is a set of filters; a recorded cabinet impulse response (IR) can now take their place on its DI output. The plan, the measurements and the firmware's part are in [DaisyFX's roadmap](https://github.com/perspective-amplification/DaisyFX/blob/main/roadmap.md#proposal-cab-impulse-responses-over-the-control-link); this app's part is its step 3.
 
-- **Reading an IR**: a `.wav` file chosen by the user, read in the browser (no fetching), checked (length, channels, sample rate) and converted to the pedal's format, saying what it changed (for example a stereo file taken as its left channel, or a long one cut).
-- **Uploading**: paged as `PUT_CONFIGURATION` is, only from an explicit action, with a confirmation that says what will change on the pedal; shown only on the amp build. The fake pedal keeps it in step with the document.
-- **Choosing**: as DaisyFX settles it, a setting or per sound.
-- **Tests**: the WAV reader and conversion, with small fixtures, and the upload's paging.
+- [x] Protocol version 23: listing, loading and deleting IRs, and the Cab setting; the fake pedal with them (2026-12-22).
+- [x] Reading a `.wav` file and preparing it for the pedal, and the Cab impulse responses section on the Settings and firmware tab ([how it works](docs/design/architecture.md#cab-impulse-responses)). No IRs come with the app, as most are licensed. Tests cover the reader, the conversion, the record and the store; checked in a browser with the demo pedal, desktop and phone width.
+- [ ] On a pedal: hardware-check section 22, which is also DaisyFX's step 4 (listening). Whether an IR's level sits well against the filters is to be judged there.
+- [ ] Release with DaisyFX's protocol version 23 firmware, the firmware first.
 
 ## Protocol document issues
 
@@ -563,4 +563,6 @@ Finished most recently; the owner has not chosen what comes next (do not connect
 
 4. **Restore defaults** (asked for by the owner 2026-12-22, who wants the built-in configuration always to be a good baseline; DaisyFX's roadmap, "Restore the defaults"): a button on the Configuration tab, with protocol version 22. The pedal deletes its stored sounds and configuration and restarts on its firmware's own; from then until a sound is saved, updates bring new default sounds too. Built 2026-12-22; it works on both builds (the owner, the same day, with the app run locally). Released 2026-12-22 as v1.17.0, with DaisyFX v1.7.0. Not yet checked on the tablet.
 
-Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied to each repository that uses it; no hurry, as each page already works round it); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.
+5. **Cab impulse responses** (above): built 2026-12-22 with protocol version 23, not yet tried on a pedal or released. Next: hardware-check section 22.
+
+Parked: the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied to each repository that uses it; no hurry, as each page already works round it); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

@@ -393,6 +393,12 @@ const requestCodecs = {
   [MsgType.SAVE_SOUND]: empty,
   [MsgType.PUT_CONFIGURATION]: versionedPage,
   [MsgType.RESTORE_DEFAULTS]: empty,
+  [MsgType.GET_CAB_IRS]: empty,
+  [MsgType.PUT_CAB_IR]: {
+    encode: (w, m) => { w.u8(m.slot, 'slot'); uploadPage.encode(w, m); },
+    decode: (r) => ({ slot: r.u8('slot'), ...uploadPage.decode(r) }),
+  },
+  [MsgType.DELETE_CAB_IR]: oneU8('slot'),
 };
 
 /**
@@ -517,6 +523,22 @@ const pedalCodecs = {
       frequency: r.f32('frequency'),
       reference: r.f32('reference'),
     }),
+  },
+  // Version 23: what each cab impulse response slot holds; samples 0 for an empty one
+  [MsgType.CAB_IRS]: {
+    encode: (w, m) => {
+      w.u8(m.slots.length, 'slots').u16(m.maxSamples, 'max samples').u8(m.playing, 'playing');
+      for (const s of m.slots) w.u16(s.samples, 'samples').str8(s.name, 'name');
+    },
+    decode: (r) => {
+      const count = r.u8('slots');
+      const maxSamples = r.u16('max samples');
+      const playing = r.u8('playing');
+      /** @type {{ samples: number, name: string }[]} */
+      const slots = [];
+      for (let i = 0; i < count; i++) slots.push({ samples: r.u16('samples'), name: r.str8('name') });
+      return { maxSamples, playing, slots };
+    },
   },
   [MsgType.EFFECT_LIST]: {
     encode: (w, m) => {

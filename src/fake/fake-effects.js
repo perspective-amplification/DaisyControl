@@ -228,12 +228,14 @@ export function demoSettings(amp) {
     { id: 4, name: 'Cab rolloff', displayName: 'K3 Cab Roll', displayRow: 4, binding: Binding.KNOB, control: 2, kind: ParamKind.VALUE, min: 2500, max: 7000, defaultValue: 5000, step: 100 },
     { id: 5, name: 'Cab presence', displayName: 'K4 Cab Pres', displayRow: 5, binding: Binding.KNOB, control: 3, kind: ParamKind.VALUE, min: -6, max: 9, defaultValue: 0, step: 0.5 },
     { id: 6, name: 'Cab level', displayName: 'K5 Cab Vol', displayRow: 6, binding: Binding.KNOB, control: 4, kind: ParamKind.VALUE, min: -12, max: 12, defaultValue: 0, step: 0.5 },
-    { id: 7, name: 'Start On', displayName: 'Start On', displayRow: amp ? 7 : 4, kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
+    { id: 11, name: 'Cab', displayName: 'Cab', displayRow: 7, kind: ParamKind.ENUM, min: 0, max: 8, defaultValue: 0, step: 1,
+      options: ['Filter', 'IR 1', 'IR 2', 'IR 3', 'IR 4', 'IR 5', 'IR 6', 'IR 7', 'IR 8'] },
+    { id: 7, name: 'Start On', displayName: 'Start On', displayRow: amp ? 8 : 4, kind: ParamKind.ENUM, min: 0, max: 1, defaultValue: 0, step: 1,
       options: ['First', 'Last'] },
-    { id: 9, name: 'Expression pedal heel', displayName: 'Exp Heel', displayRow: amp ? 8 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
-    { id: 10, name: 'Expression pedal toe', displayName: 'Exp Toe', displayRow: amp ? 8 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
+    { id: 9, name: 'Expression pedal heel', displayName: 'Exp Heel', displayRow: amp ? 9 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 0, step: 0.01 },
+    { id: 10, name: 'Expression pedal toe', displayName: 'Exp Toe', displayRow: amp ? 9 : 5, kind: ParamKind.VALUE, min: 0, max: 1, defaultValue: 1, step: 0.01 },
   ];
-  return all.filter((s) => amp || s.id < 4 || s.id > 6);
+  return all.filter((s) => amp || ![4, 5, 6, 11].includes(s.id));
 }
 
 /** Made-up figures for LIMITS. */
@@ -251,3 +253,6 @@ export const DEMO_LIMITS = Object.freeze({
   maxConfigurationBytes: 65535,
   keep: 920,
 });
+
+/** The amp build's levels leave room for its cab's impulse response (version 23). */
+export const DEMO_AMP_LEVELS = Object.freeze({ warn: 570, refuse: 720, keep: 790 });

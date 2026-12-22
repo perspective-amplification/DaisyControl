@@ -14,10 +14,11 @@ import {
   ParamFlag, ParamKind, PedalFunction, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
 import {
+  decodeCabIr,
   decodeConfiguration, decodeSoundList, encodeChainRecord, encodeConfiguration, encodeSoundList, soundProblems,
 } from '../link/records.js';
 import {
-  DEMO_CHAIN_OVERHEAD, DEMO_CONFIGURATION, DEMO_LIMITS, DEMO_PANEL, DEMO_TYPES, demoSettings,
+  DEMO_CHAIN_OVERHEAD, DEMO_CONFIGURATION, DEMO_AMP_LEVELS, DEMO_LIMITS, DEMO_PANEL, DEMO_TYPES, demoSettings,
 } from './fake-effects.js';
 
 /** @typedef {import('./fake-effects.js').FakeEffectType} FakeEffectType */
@@ -56,6 +57,9 @@ function refuse(code) {
 /** @param {number} node @param {number} id */
 const keyOf = (node, id) => `${node}:${id}`;
 
+/** Cab impulse response slots, and the longest in samples (version 23). */
+const CAB_IR_SLOTS = 8;
+const CAB_IR_MAX_SAMPLES = 2048;
 /** IDs from this one up are a block's settings: internal, never described. */
 const FIRST_BLOCK_SETTING = 128;
 
@@ -444,6 +448,10 @@ export class FakePedal {
      */
     this.menu = { row: 0, first: 0, editing: false, armed: /** @type {Set<number>} */ (new Set()) };
     this.lastSoundIndex = 0;
+    /** Cab impulse responses by slot (version 23), kept by both builds. @type {(import('../link/records.js').CabIr | null)[]} */
+    this.cabIrs = Array(CAB_IR_SLOTS).fill(null);
+    /** The slot the PUT_CAB_IR in progress is for. */
+    this.cabIrSlot = 0;
 
     this.mode = Mode.PLAYING;
     this.bypassed = false;
@@ -960,7 +968,7 @@ export class FakePedal {
 
       case MsgType.GET_LIMITS:
         // The keep level ends LIMITS from version 18
-        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS });
+        this.reply(seq, MsgType.LIMITS, { ...DEMO_LIMITS, ...(this.platform === Platform.AMP ? DEMO_AMP_LEVELS : {}) });
         return;
 
       case MsgType.GET_COSTS:
@@ -1054,6 +1062,32 @@ export class FakePedal {
         this.requirePlaying();
         if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
         this.restoreDefaults();
+        this.reply(seq, MsgType.ACK, {});
+        return;
+
+      case MsgType.GET_CAB_IRS:
+        this.reply(seq, MsgType.CAB_IRS, {
+          maxSamples: CAB_IR_MAX_SAMPLES, playing: this.cabPlaying(),
+          slots: this.cabIrs.map((ir) => ({ samples: ir?.samples.length ?? 0, name: ir?.name ?? '' })),
+        });
+        return;
+
+      case MsgType.PUT_CAB_IR:
+        // A page for another slot than the record in progress does not continue it
+        if (req.start === 0) this.cabIrSlot = req.slot;
+        if (req.slot >= CAB_IR_SLOTS || req.slot !== this.cabIrSlot) {
+          this.uploads.delete(req.type);
+          throw refuse(ErrorCode.BAD_PAYLOAD);
+        }
+        this.upload(seq, req, (bytes) => this.storeCabIr(req.slot, bytes));
+        return;
+
+      case MsgType.DELETE_CAB_IR:
+        if (req.slot >= CAB_IR_SLOTS) throw refuse(ErrorCode.BAD_PAYLOAD);
+        this.requirePlaying();
+        if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+        if (this.cabIrs[req.slot] && this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
+        this.cabIrs[req.slot] = null;
         this.reply(seq, MsgType.ACK, {});
         return;
 
@@ -1260,7 +1294,7 @@ export class FakePedal {
   }
 
   /**
-   * One page of PUT_SOUNDS or PUT_CONFIGURATION. Pages must continue the
+   * One page of PUT_SOUNDS, PUT_CONFIGURATION or PUT_CAB_IR. Pages must continue the
    * upload in progress; the last one is checked and stored.
    * @param {number} seq @param {Message} req
    * @param {(record: Uint8Array) => void} complete Checks and stores the whole record
@@ -1345,6 +1379,30 @@ export class FakePedal {
     this.restartPending = true;
     this.log(LogLevel.INFO, `Configuration "${cfg.name}" stored; restarting to build it.`);
     setTimeout(() => this.restart(), this.restartDelayMs);
+  }
+
+  /** What the cab plays: 0 the filters (or, on stereo, nothing), else a slot from 1. */
+  cabPlaying() {
+    const chosen = this.settingValues.get(11) ?? 0;
+    return chosen > 0 && this.cabIrs[chosen - 1] ? chosen : 0;
+  }
+
+  /** @param {number} slot @param {Uint8Array} bytes */
+  storeCabIr(slot, bytes) {
+    let ir;
+    try {
+      ir = decodeCabIr(bytes);
+    } catch (err) {
+      if (!(err instanceof DecodeError)) throw err;
+      this.log(LogLevel.WARNING, `Cab IR ${slot + 1}: upload refused, the record is not a usable IR`);
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+    if (ir.samples.length > CAB_IR_MAX_SAMPLES) throw refuse(ErrorCode.BAD_PAYLOAD);
+    this.requirePlaying();
+    if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+    if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
+    this.cabIrs[slot] = ir;
+    this.log(LogLevel.INFO, `Cab IR ${slot + 1}: stored ${ir.name}, ${ir.samples.length} samples`);
   }
 
   /** Deletes the stored sounds and configuration, and restarts (version 22). */

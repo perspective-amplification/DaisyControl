@@ -2,16 +2,17 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { ByteReader, ByteWriter, DecodeError } from './bytes.js';
+import { ByteReader, ByteWriter, DecodeError, utf8Length } from './bytes.js';
 import {
-  CHAIN_FORMATS, CONFIGURATION_FORMAT, ChainNodeKind, ControlFlag, MAX_KEY_LENGTH, MAX_NAME_LENGTH,
+  CAB_IR_FORMAT, CHAIN_FORMATS, CONFIGURATION_FORMAT, ChainNodeKind, ControlFlag, MAX_CAB_IR_GAIN, MAX_KEY_LENGTH, MAX_NAME_LENGTH,
   MAX_SOUNDS, MAX_SOUND_VALUES, SOUND_LIST_FORMAT, SoundFlag,
 } from './protocol.js';
 
 /**
  * The records the protocol carries in byte pages: the chain record (GET_CHAIN,
  * and inside a configuration), the sound list record (GET_SOUNDS, PUT_SOUNDS)
- * and the configuration record (GET_CONFIGURATION, PUT_CONFIGURATION).
+ * the configuration record (GET_CONFIGURATION, PUT_CONFIGURATION) and the cab
+ * impulse response record (PUT_CAB_IR).
  *
  * The chain and sound list records follow DaisyFX docs/protocol.md; the
  * configuration record is laid out only in DaisyFX
@@ -469,3 +470,53 @@ export function encodeConfiguration(cfg) {
   return w.toBytes();
 }
 
+// ------------------------------------------------- cab impulse response record
+
+/**
+ * A cabinet impulse response (protocol version 23), at 48 kHz.
+ * @typedef {object} CabIr
+ * @property {string} name At most 23 bytes, no control characters
+ * @property {number} gain Multiplies the samples: above 0, up to 16
+ * @property {Float32Array} samples From -1 to 1
+ */
+
+const I24_MAX = 0x7fffff;
+
+/** @param {CabIr} ir @returns {Uint8Array} */
+export function encodeCabIr(ir) {
+  const w = new ByteWriter();
+  w.u8(CAB_IR_FORMAT, 'format').str8(ir.name, 'name').f32(ir.gain, 'gain').u16(ir.samples.length, 'sample count');
+  const head = w.toBytes();
+  const out = new Uint8Array(head.length + 3 * ir.samples.length);
+  out.set(head);
+  ir.samples.forEach((v, i) => {
+    const n = Math.max(-I24_MAX - 1, Math.min(I24_MAX, Math.round(v * (I24_MAX + 1))));
+    out.set([n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff], head.length + 3 * i);
+  });
+  return out;
+}
+
+/**
+ * Decodes a cab impulse response record, with the pedal's own checks.
+ * @param {Uint8Array} bytes
+ * @returns {CabIr}
+ * @throws {DecodeError}
+ */
+export function decodeCabIr(bytes) {
+  const r = new ByteReader(bytes);
+  const format = r.u8('format');
+  if (format !== CAB_IR_FORMAT) throw new DecodeError(`cab impulse response format ${format} is not known`);
+  const name = r.str8('name');
+  if (utf8Length(name) > MAX_NAME_LENGTH || /[\u0000-\u001f\u007f]/.test(name)) throw new DecodeError('not a usable name');
+  const gain = r.f32('gain');
+  if (!(gain > 0 && gain <= MAX_CAB_IR_GAIN)) throw new DecodeError(`gain ${gain} is not above 0 and up to ${MAX_CAB_IR_GAIN}`);
+  const count = r.u16('sample count');
+  if (count < 1 || r.remaining !== 3 * count) throw new DecodeError(`${r.remaining} bytes for ${count} samples`);
+  const data = r.rest();
+  if (data.every((b) => b === 0)) throw new DecodeError('every sample is 0');
+  const samples = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    samples[i] = ((data[3 * i] << 8 | data[3 * i + 1] << 16 | data[3 * i + 2] << 24) >> 8) / (I24_MAX + 1);
+  }
+  return { name, gain, samples };
+}

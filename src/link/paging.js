@@ -315,6 +315,23 @@ export function putConfiguration(client, record, listVersion, onProgress) {
   );
 }
 
+/**
+ * Stores a cab impulse response in a slot, replacing what is there
+ * (PUT_CAB_IR). Changes the pedal: call only after the user confirms.
+ * @param {PedalClient} client
+ * @param {number} slot From 0
+ * @param {Uint8Array} record From encodeCabIr()
+ * @param {(sent: number, total: number) => void} [onProgress]
+ */
+export function putCabIr(client, slot, record, onProgress) {
+  return writeBytePages(
+    (start, total, bytes, last) => client.putCabIrPage(slot, start, total, bytes, last),
+    record,
+    Math.max(1, (client.info?.maxPayload ?? 508) - 5), // Slot, start and total
+    onProgress,
+  );
+}
+
 /** @param {Message} page @param {number} effectIndex */
 function checkEffectIndex(page, effectIndex) {
   if (page.effectIndex !== effectIndex) {

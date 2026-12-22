@@ -11,7 +11,7 @@
  * @property {{ label: string, value: string, problem: (value: string) => string | null }} [input]
  *   A text field to fill in; Confirm is disabled while it has a problem
  * @property {{ label: string, options: { value: string, label: string }[] }} [choice]
- *   A list to choose from; its value is returned
+ *   A list to choose from; its value is returned as `choice`, and as `value` without an input
  * @property {boolean} [noConfirm] Show only a Close button (for information)
  */
 
@@ -19,7 +19,7 @@
  * Asks the user to confirm a change, in a modal dialog. Cancel has the focus
  * first, and Escape cancels. All text is set with textContent.
  * @param {ConfirmOptions} options
- * @returns {Promise<{ value: string } | null>} Null if cancelled
+ * @returns {Promise<{ value: string, choice?: string } | null>} Null if cancelled
  */
 export function askConfirm(options) {
   const dialog = document.createElement('dialog');
@@ -107,7 +107,7 @@ export function askConfirm(options) {
   document.body.append(dialog);
   return new Promise((resolve) => {
     let done = false;
-    /** @param {{ value: string } | null} result */
+    /** @param {{ value: string, choice?: string } | null} result */
     const finish = (result) => {
       if (done) return;
       done = true;
@@ -118,12 +118,12 @@ export function askConfirm(options) {
     cancel.addEventListener('click', () => finish(null));
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
     confirm.addEventListener('click', () => {
-      if (check()) finish({ value: select?.value ?? field?.value ?? '' });
+      if (check()) finish({ value: field?.value ?? select?.value ?? '', choice: select?.value });
     });
     field?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && check()) {
         e.preventDefault();
-        finish({ value: field?.value ?? '' });
+        finish({ value: field?.value ?? '', choice: select?.value });
       }
     });
     dialog.showModal();

@@ -265,6 +265,28 @@
         <div id="settings-list" class="params"></div>
       </section>
 
+      <section class="pa-card" aria-labelledby="cab-heading" id="cab-section" hidden>
+        <h2 id="cab-heading">Cab impulse responses</h2>
+        <p class="hint">A recording of a guitar cabinet, for the amp build’s right output in place of the cab simulator’s filters. The app comes with none: load a .wav file of your own. The pedal keeps them until you delete them, through firmware updates and Restore defaults.</p>
+        <p class="hint" id="cab-build"></p>
+        <p id="cab-note" class="message" hidden></p>
+        <p id="cab-message" class="message" role="alert" hidden></p>
+        <p id="cab-playing" role="status"></p>
+        <div class="buttons">
+          <button type="button" id="cab-filters">Use the filters</button>
+          <input type="file" id="cab-file" accept=".wav,audio/wav,audio/x-wav" hidden aria-label="Impulse response .wav file">
+        </div>
+        <div class="table-scroll">
+          <table class="slots">
+            <caption>Slots</caption>
+            <thead>
+              <tr><th scope="col">Slot</th><th scope="col">Name</th><th scope="col">Change</th></tr>
+            </thead>
+            <tbody id="cab-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="pa-card" aria-labelledby="firmware-heading">
         <h2 id="firmware-heading">Firmware</h2>
         <dl id="firmware-info"></dl>
@@ -273,7 +295,7 @@
         <div id="update-area" hidden>
           <h3>Update</h3>
           <p class="hint">Firmware comes from the DaisyFX release site, checked by size and SHA-256, or from a file you choose. Every file’s identity is checked against the pedal before anything is written.</p>
-          <p class="hint" id="update-build-hint">Every pedal can run either build. To switch, choose the other build here; its sounds, configuration and settings are kept.</p>
+          <p class="hint" id="update-build-hint">Every pedal can run either build. To switch, choose the other build here; its sounds, configuration, settings and cab impulse responses are kept.</p>
           <div class="buttons">
             <label for="update-platform">Build</label>
             <select id="update-platform" aria-describedby="update-build-hint">

@@ -241,7 +241,7 @@ test('the restore confirmation says what goes and what stays', () => {
   const text = restoreConfirmLines(26, 1).join(' ');
   assert.match(text, /replaces the pedal’s 26 chains and 1 sound with the ones built into its firmware/);
   assert.match(text, /deleted, and cannot be brought back unless you have it in a file/);
-  assert.match(text, /settings stay as they are/);
+  assert.match(text, /settings and cab impulse responses stay as they are/);
 });
 
 test('version 16: read says which sound list version its sounds come from', async () => {

@@ -75,7 +75,7 @@ export function restoreConfirmLines(chainsNow, soundsNow) {
   return [
     `This replaces the pedal’s ${chains} and ${sounds} with the ones built into its firmware.`,
     'Any sound you have saved and any configuration you have uploaded is deleted, and cannot be brought back unless you have it in a file: Download to file saves both.',
-    'The pedal’s settings stay as they are. It passes audio through dry and restarts. Unsaved edits to the current sound are lost.',
+    'The pedal’s settings and cab impulse responses stay as they are. It passes audio through dry and restarts. Unsaved edits to the current sound are lost.',
     'After this, a firmware update brings its new chains and sounds with it, until you save a sound or upload a configuration.',
   ];
 }

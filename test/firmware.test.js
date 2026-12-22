@@ -64,7 +64,7 @@ test('switching builds: the other build’s file only when the user chose that b
 
   const toAmp = checkFile(amp, parseIdentity(amp), pedal, Platform.AMP);
   assert.deepEqual(toAmp.errors, []);
-  assert.match(toAmp.warnings[0], /^This switches the pedal from the Stereo build to the Amp build. Its sounds, configuration and settings are kept/);
+  assert.match(toAmp.warnings[0], /^This switches the pedal from the Stereo build to the Amp build. Its sounds, configuration, settings and cab impulse responses are kept/);
   assert.match(toAmp.warnings[0], /cab settings start from their defaults/);
   // Chose amp, but the file is stereo
   assert.match(checkFile(stereo, parseIdentity(stereo), pedal, Platform.AMP).errors[0], /Stereo build, not the Amp build you chose/);

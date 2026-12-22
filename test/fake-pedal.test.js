@@ -72,7 +72,7 @@ test('INFO says whether the app supports the pedal version', async () => {
   assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false });
   const same = await connect();
   assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false });
-  const later = await connect({ pedal: { protocolVersion: 23 } });
+  const later = await connect({ pedal: { protocolVersion: 24 } });
   assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true });
 });
 
@@ -596,7 +596,7 @@ test('settings: read, set, checks and notifications', async () => {
   assert.deepEqual(settings.map((s) => s.id), [0, 1, 2, 3, 7, 9, 10], 'no cab settings on the stereo build');
   const amp = await connect({ pedal: { platform: Platform.AMP } });
   await amp.client.hello();
-  assert.equal((await getSettings(amp.client)).length, 10);
+  assert.equal((await getSettings(amp.client)).length, 11);
 
   const reply = await client.setSetting(0, 500); // tuner reference, 420-460
   assert.equal(reply.start, 0);
@@ -629,15 +629,15 @@ test('the settings menu is open to the app: select, edit, sweep, and SET_SETTING
   fake.setMode(Mode.SETTINGS);
   const look = async () => { const s = await client.getState(); return [s.selectedRow, s.firstRow, s.editing, s.pickup]; };
   assert.deepEqual(await look(), [0, 0, false, 0b11111]);
-  fake.turnE1(-1); // wraps to the ninth row, which scrolls
-  assert.deepEqual(await look(), [8, 1, false, 0b11111]);
+  fake.turnE1(-1); // wraps to the tenth row, which scrolls
+  assert.deepEqual(await look(), [9, 2, false, 0b11111]);
   fake.pushE1();
-  assert.deepEqual(await look(), [8, 1, true, 0b11111], 'the expression pedal is being swept');
+  assert.deepEqual(await look(), [9, 2, true, 0b11111], 'the expression pedal is being swept');
   await refusedWith(client.setSetting(9, 0.1), ErrorCode.BAD_STATE);
   await client.setSetting(0, 442);
   assert.equal(fake.settingValues.get(0), 442);
   fake.turnE1(1);
-  assert.equal((await client.getState()).selectedRow, 8, 'locked while editing');
+  assert.equal((await client.getState()).selectedRow, 9, 'locked while editing');
   fake.pushE1();
   assert.equal(fake.settingValues.get(10), Math.fround(0.95));
   for (let i = 0; i < 3; i++) fake.turnE1(1);

@@ -1481,3 +1481,8 @@ body.editing #configuration-section {
     gap: 0.6rem;
   }
 }
+
+/* A list to choose from, just above a dialog's buttons */
+dialog.confirm label + .buttons {
+  margin-top: var(--pa-4);
+}

@@ -80,7 +80,8 @@ export class ProtocolError extends Error {
 export const DEFAULT_TIMEOUT_MS = 1000;
 /**
  * Timeout for requests that write flash before replying (SAVE_SOUND,
- * RESTORE_DEFAULTS and the last page of PUT_SOUNDS and PUT_CONFIGURATION), as
+ * RESTORE_DEFAULTS, DELETE_CAB_IR and the last page of PUT_SOUNDS,
+ * PUT_CONFIGURATION and PUT_CAB_IR), as
  * the protocol document says.
  */
 export const FLASH_WRITE_TIMEOUT_MS = 5000;
@@ -394,6 +395,11 @@ export class PedalClient {
     return this.request({ type: MsgType.GET_SETTINGS, start });
   }
 
+  /** What each cab impulse response slot holds (version 23). */
+  getCabIrs() {
+    return this.request({ type: MsgType.GET_CAB_IRS });
+  }
+
   // The requests below change something stored on the pedal, or erase it.
   // Call them only in response to an explicit user action, with a
   // confirmation that says what will change where AGENTS.md asks for one;
@@ -438,6 +444,21 @@ export class PedalClient {
    */
   restoreDefaults() {
     return this.request({ type: MsgType.RESTORE_DEFAULTS }, { timeoutMs: FLASH_WRITE_TIMEOUT_MS });
+  }
+
+  /**
+   * One page of a cab impulse response for a slot (version 23). The last page
+   * waits longer, as the pedal writes flash before replying. See paging.js.
+   * @param {number} slot From 0
+   * @param {number} start @param {number} total @param {Uint8Array} bytes @param {boolean} last
+   */
+  putCabIrPage(slot, start, total, bytes, last) {
+    return this.request({ type: MsgType.PUT_CAB_IR, slot, start, total, bytes }, last ? { timeoutMs: FLASH_WRITE_TIMEOUT_MS } : {});
+  }
+
+  /** Empties a cab impulse response slot (version 23). @param {number} slot From 0 */
+  deleteCabIr(slot) {
+    return this.request({ type: MsgType.DELETE_CAB_IR, slot }, { timeoutMs: FLASH_WRITE_TIMEOUT_MS });
   }
 
   /** Restarts the pedal into its bootloader's update mode; the port then goes away. */

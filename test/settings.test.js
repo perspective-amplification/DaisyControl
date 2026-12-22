@@ -70,7 +70,7 @@ test('read on connecting: the stereo build lists no cab settings, the amp build 
   await stereo.conn.disconnect();
   assert.equal(stereo.store.settings, null, 'cleared on disconnecting');
   const amp = await setup({ platform: Platform.AMP });
-  assert.deepEqual(amp.store.settings.map((s) => s.id).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 9, 10]);
+  assert.deepEqual(amp.store.settings.map((s) => s.id).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11]);
   await amp.conn.disconnect();
 });
 

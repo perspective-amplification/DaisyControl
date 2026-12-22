@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app in this repository works with protocol version 22 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
+- The app in this repository works with protocol version 23 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
 - From v1.1.0 the sections are on tabs: Pedal (the Pedal and Effect sections), Sounds, Configuration (with the editor), Settings and firmware, and Log (with Browser support). A step that names a section means that section on its tab.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.
@@ -254,6 +254,19 @@ Needs DaisyFX v1.7.0 or later (protocol version 22) and DaisyControl v1.17.0 or 
 2. On the Configuration tab press Restore defaults (**changes the pedal**). Sends `RESTORE_DEFAULTS` after the confirmation; the pedal restarts. Look for: the pedal reconnecting by itself, "with the chains and sounds built into its firmware", and the source saying built in, none stored.
 3. On the Sounds tab. Look for: 27 sounds, Flanger just before Sandman, then Exciter and Wet/Dry/Wet, none invalid, and the saved sound back at its defaults. On the Settings tab: the setting from step 1 as you left it. Put it back.
 4. Turn the pedal off and on. Look for: the same sounds, and the source still built in.
+
+## 22. Cab impulse responses
+
+Needs DaisyFX with protocol version 23, on the amp build, and one or two cabinet .wav files of your own. Patch the left output to the right input and listen to the right output, on headphones, an interface or a full-range speaker: a guitar speaker adds its own cabinet.
+
+1. On the Settings and firmware tab, Load… in slot 1 of Cab impulse responses (**changes the pedal**). Sends `PUT_CAB_IR` after the confirmation. Look for: the file described correctly (rate, channels, length), and the name and length in the slot after.
+2. Press Use (sends `SET_SETTING`), then Use the filters, a few times while playing. Look for: Cab in the settings list, and in the pedal's settings menu, following. Listen for: a gap too short to notice, no click, and a level near the filters'. Write down which is louder and by how much on Cab level.
+3. Load a second into slot 2 and compare the two. Listen for: a similar level.
+4. With one in use, play the heaviest sound (Mysterious) for 20 seconds, with the pedal's log level at Debug, then change sound. Look for: `Timing: … in play:` with `over a block 0 times`.
+5. Turn the pedal off and on. Look for: the same impulse response in use.
+6. Replace the one in use while playing (**changes the pedal**). Listen for: the new one, with no click but the moment of dry audio on the left output.
+7. Delete one (**changes the pedal**). Look for: the slot empty, and the filters playing if it was in use.
+8. Switch to the stereo build if convenient. Look for: the slots still listed, with the note that this build does not play them.
 
 ## Results
 

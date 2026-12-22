@@ -11,7 +11,7 @@
  */
 
 /** The protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 22;
+export const APP_PROTOCOL_VERSION = 23;
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -34,6 +34,7 @@ export const MsgType = Object.freeze({
   GET_COSTS: 0x18,
   GET_SETTINGS: 0x19,
   DESCRIBE_TYPE: 0x1a,
+  GET_CAB_IRS: 0x1b,
   SET_PARAMETER: 0x20,
   SELECT_EFFECT: 0x21,
   SET_BYPASS: 0x22,
@@ -45,6 +46,8 @@ export const MsgType = Object.freeze({
   SAVE_SOUND: 0x34,
   PUT_CONFIGURATION: 0x35,
   RESTORE_DEFAULTS: 0x36,
+  PUT_CAB_IR: 0x37,
+  DELETE_CAB_IR: 0x38,
   ACK: 0x80,
   INFO: 0x81,
   PONG: 0x82,
@@ -62,6 +65,7 @@ export const MsgType = Object.freeze({
   SETTINGS: 0x9a,
   TYPE_DESCRIPTION: 0x9b,
   TUNER: 0x9c,
+  CAB_IRS: 0x9d,
   ERROR: 0xff,
 });
 
@@ -109,6 +113,9 @@ export const REPLY_TYPES = Object.freeze({
   [MsgType.SAVE_SOUND]: [MsgType.ACK],
   [MsgType.PUT_CONFIGURATION]: [MsgType.ACK],
   [MsgType.RESTORE_DEFAULTS]: [MsgType.ACK],
+  [MsgType.GET_CAB_IRS]: [MsgType.CAB_IRS],
+  [MsgType.PUT_CAB_IR]: [MsgType.ACK],
+  [MsgType.DELETE_CAB_IR]: [MsgType.ACK],
 });
 
 /** Error codes carried by ERROR. */
@@ -235,6 +242,12 @@ export const MAX_SOUND_VALUES = 64;
 export const MAX_CHAINS = 48;
 /** Format of the sound list record this app knows. */
 export const SOUND_LIST_FORMAT = 1;
+/** Format of the cab impulse response record this app knows (version 23). */
+export const CAB_IR_FORMAT = 1;
+/** Highest gain in a cab impulse response record. */
+export const MAX_CAB_IR_GAIN = 16;
+/** Sample rate of a cab impulse response on the pedal. */
+export const CAB_IR_RATE = 48000;
 /** Format of the configuration record this app knows. */
 export const CONFIGURATION_FORMAT = 1;
 /** Chain record formats this app knows: 1, and 2 with starting values. */
