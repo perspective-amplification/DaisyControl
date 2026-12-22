@@ -226,6 +226,20 @@ Needs DaisyFX v1.4.0 and DaisyControl v1.9.0 or later. Run it on the stereo buil
 6. On the amp build, upload the same configuration (**changes the pedal**). Listen for: both sides together at the amplifier.
 7. Restore the configuration and the sounds from step 1 (**changes the pedal**).
 
+## 20. The chain editor's drawing, by touch
+
+Needs DaisyControl v1.10.0 or later, on the tablet. Steps 1 to 6 change only the editor's draft and send nothing that changes the pedal; with the pedal connected its own effects are there to add, and without it Try demo will do.
+
+1. On the Configuration tab, Edit running configuration, then Edit chain on one with several effects (Mysterious), with the tablet held either way. Look for: the whole drawing, readable, wrapping onto rows where it needs to.
+2. Put a finger on an empty part of the drawing and swipe up and down. Look for: the page scrolling and nothing moving in the chain.
+3. Put a finger on a block and drag it onto another wire. Look for: the block's name by the finger, the amber mark where it will go, the page still, and the block moved when you let go. Then Undo.
+4. Drag an effect in from the palette to just above or below a block. Look for: the two in parallel with no dry path. Then drag it to the bin under the drawing.
+5. Drag Split in from the palette, then an effect onto each side. Look for: each going to the side marked.
+6. Without dragging, tap a block, tap In parallel with it, and tap an effect. Look for: the new effect in parallel with the block.
+7. If you keep the chain, upload the configuration (**changes the pedal**) and play it. Listen for: it sounding as it is drawn. Back up the configuration and sounds first, as in section 19.
+
+Write down anything you had to try twice, and whether scrolling and dragging got in each other's way.
+
 ## Results
 
 Write the outcome into [roadmap.md](../roadmap.md) under phase 6f ("Switching builds" under "After v1.0.0" for section 17, phase 5 for section 6, phase 7f for section 7, phase 8b for section 8, phase 8c for section 9, phase 8d for section 10, phase 10c for section 13, phase 11c for section 14, phase 12c for section 15, phase 13d for section 16, phase 9e for section 18, "Split blocks (dual mono)" for section 19): what passed, on which build, firmware and browser, and anything that did not.

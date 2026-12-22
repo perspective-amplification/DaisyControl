@@ -2,6 +2,19 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.10.0
+
+Works with DaisyFX v1.4.0 (protocol version 20), as v1.9.0 does; the pedal needs no update.
+
+- The chain editor shows the chain as a drawing of its signal path, laid out for you, and you build the chain in it. Drag an effect onto a wire to put it in series there, or onto the middle of a block, or just above or below it, to put it in parallel. Drop effects on a split's empty side to fill it. While you drag a block, the line under the drawing is a bin. An amber mark shows where a drop will go, and Undo reverses it.
+- Without dragging: select a block, choose after it, before it or in parallel with it, and click an effect. Or use the keyboard: the arrow keys go about the drawing, and with Alt they move the selected block.
+- A parallel block made in the drawing starts with its dry level at 0, so you hear only the effects in it. Turn it up in the block's settings to mix the dry signal in.
+- A block that no longer does anything, such as a parallel block left with one branch and no dry signal, is taken away when you move or delete what was in it.
+- The list of blocks and effects, with everything it did before, is in the List view section below the drawing.
+- The same drawing, for looking at only, is in How this chain is built on the Pedal tab.
+- Fixed: a control set to a parallel branch's gain or wet only setting could end up on another branch when branches were added, moved or removed. It now follows its branch, or goes with it, and the status line says so. If you have edited a chain like that in an earlier version, check what the control sets.
+- Tried in a browser with the demo pedal, with a mouse, the keyboard and simulated touch; not on a touch screen, with a screen reader or with a pedal.
+
 ## v1.9.0
 
 Needs DaisyFX v1.4.0, and works only with it (protocol version 20). With older firmware the app shows the firmware details and the log and offers the firmware update; everything else waits until the pedal is updated. Back up the sounds and the configuration before updating, with the version of the app you have.
