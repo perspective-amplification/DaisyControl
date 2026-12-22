@@ -2,7 +2,7 @@
 
 DaisyControl is a browser app that controls Daisy Seed guitar effects pedals over USB. It follows the [Perspective Amplification software standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md) and the [project families](https://github.com/perspective-amplification/standards/blob/main/project-families.md) conventions. The firmware is [DaisyFX](https://github.com/perspective-amplification/DaisyFX); the hardware is [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform). The rules below are the essential ones and apply even if those documents cannot be read.
 
-Nothing is implemented yet: see [roadmap.md](roadmap.md) for the plan and [docs/design/README.md](docs/design/README.md) for the constraints. Build the app phase by phase, and propose a plan before writing code for a phase.
+The app is released and in use. [docs/design/README.md](docs/design/README.md) says what is built and gives the constraints; [roadmap.md](roadmap.md) has the plan, with what comes next under "Next task". Work in steps, and propose a plan before writing code for a new feature.
 
 ## Where things are
 
