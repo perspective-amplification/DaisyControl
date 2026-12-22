@@ -5,7 +5,7 @@
 import {
   BlockSetting, BlockSettingRange, SIDE_NAMES, blockSettings, chainProblems, childrenOf, dropPlace, effectNode, insertNode, isEmptyBlock,
   isInsideSplit, isSplitSide, moveNode, nodeAt, nodeKind, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings,
-  splitNode, splitSettings, unwrapNode, walk, whyNotSplit, wrapNode,
+  splitNode, splitSettings, unwrapNode, walk, whyNotSplit, withNames, wrapNode,
 } from '../model/chain-model.js';
 import { drawingOfChain } from '../model/chain-drawing.js';
 import { ALREADY_THERE, applyDrop, dropOut } from '../model/chain-drop.js';
@@ -81,6 +81,8 @@ export class ChainEditor {
     this.focusTree = false;
     /** @type {{ from: NodePath | null, key: string | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: Element } | null} */
     this.drag = null;
+    /** The draft's chain with every node named, kept while it is the same. @type {{ json: any, chain: any } | null} */
+    this.named = null;
     /** Whether the drawing had the focus after the list did. */
     this.usedDrawing = true;
     /** Where a clicked effect goes, by the selected node. @type {AddPlace} */
@@ -96,10 +98,16 @@ export class ChainEditor {
 
   get isOpen() { return this.index >= 0; }
 
-  /** The chain being edited, or null if it is no longer in the draft as JSON. */
+  /**
+   * The chain being edited, or null if it is no longer in the draft as JSON.
+   * A chain file may leave nodes unnamed: here they have the names an edit
+   * would give them, as nodes are found by name.
+   */
   get chain() {
     const e = this.host.draft.entries[this.index];
-    return e && e.kind === 'chain' ? e.json : null;
+    if (!e || e.kind !== 'chain') return null;
+    if (this.named?.json !== e.json) this.named = { json: e.json, chain: withNames(e.json) };
+    return this.named.chain;
   }
 
   build() {

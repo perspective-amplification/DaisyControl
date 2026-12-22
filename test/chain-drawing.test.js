@@ -162,6 +162,10 @@ test('the pedal’s record of a chain draws as its JSON does', () => {
   }
 });
 
+test('a node with no name is refused, not taken for the root', () => {
+  assert.throws(() => drawingOfChain({ key: 'x', tree: { series: [{ effect: 'a' }] } }, (k) => k), /no name/);
+});
+
 test('labels fit two lines, and the path reads in words', () => {
   assert.deepEqual(labelLines('Chorus'), ['Chorus']);
   assert.deepEqual(labelLines('Demo Delay Number 2'), ['Demo Delay', 'Number 2']);

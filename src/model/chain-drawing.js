@@ -351,7 +351,10 @@ const BLOCK_WORDS = { series: 'Series block', parallel: 'Parallel block', split:
  * @returns {DrawNode}
  */
 export function drawingOfChain(chain, nameOf) {
-  const names = new Map(walk(chain).map((e) => [e.node, e.name ?? 'root']));
+  const names = new Map(walk(chain).map((e) => {
+    if (e.name === undefined) throw new RangeError('a node to draw has no name');
+    return [e.node, e.name];
+  }));
   const fixed = (/** @type {string} */ node, /** @type {number} */ id) => (chain.fixed ?? []).find((/** @type {any} */ f) => f.node === node && f.id === id)?.value;
   const mapped = (/** @type {string} */ node, /** @type {number} */ id) => (chain.controls ?? []).some((/** @type {any} */ c) => (c.map ?? []).some((/** @type {any} */ m) => m.to === node && m.id === id));
   /** @param {Record<string, any>} n @returns {DrawNode} */
