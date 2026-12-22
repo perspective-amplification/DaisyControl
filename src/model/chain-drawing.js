@@ -130,11 +130,13 @@ function laySeries(node, max) {
   const all = layRow(children.map((c) => layNode(c, max)), children);
   if (all.width <= max || children.length === 1) return all;
 
-  const room = max - 2 * Size.TURN;
+  const parts = children.map((c) => layNode(c, max - 2 * Size.TURN));
+  // A block too wide to wrap gives every row its width.
+  const room = Math.max(max - 2 * Size.TURN, ...parts.map((p) => p.width));
   /** @type {Part[][]} */
   const rows = [];
   let used = 0;
-  for (const p of children.map((c) => layNode(c, room))) {
+  for (const p of parts) {
     if (rows.length && used + Size.GAP + p.width <= room) {
       rows[rows.length - 1].push(p);
       used += Size.GAP + p.width;

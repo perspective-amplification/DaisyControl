@@ -71,6 +71,12 @@ test('a long series wraps to the width, in reading order', () => {
   assert.ok(new Set(effects.map((s) => s.y)).size > 1);
 });
 
+test('a block too wide to wrap gives the other rows its width', () => {
+  const d = draw(chainOf({ series: [...'abcd'].map((k) => fx(k)).concat({ split: [{ parallel: [fx('e'), fx('f')] }, fx('g')] }) }), 280);
+  const rows = new Set(d.shapes.filter((s) => 'abcd'.includes(s.label)).map((s) => s.y));
+  assert.ok(d.width > 280 && rows.size === 2, `${d.width} wide, ${rows.size} rows`);
+});
+
 test('a parallel block: a lane each, the dry path unless its level is fixed at 0, and a sum', () => {
   const tree = { parallel: [fx('a'), fx('b')] };
   const d = draw(chainOf(tree));

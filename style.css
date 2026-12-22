@@ -904,6 +904,24 @@ body.editing #configuration-section {
   pointer-events: none;
 }
 
+.add-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.add-places legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.add-places label[hidden] {
+  display: none;
+}
+
 .palette {
   display: flex;
   flex-wrap: wrap;

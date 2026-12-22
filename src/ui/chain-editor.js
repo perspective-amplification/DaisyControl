@@ -9,11 +9,12 @@ import {
 } from '../model/chain-model.js';
 import { drawingOfChain } from '../model/chain-drawing.js';
 import { ALREADY_THERE, applyDrop, dropOut } from '../model/chain-drop.js';
+import { firstOrLast, moveTarget, neighbour } from '../model/chain-keys.js';
 import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
-import { button, make } from './dom.js';
+import { button, focusedKey, make, refocus } from './dom.js';
 import { ChainDrawingView } from './chain-drawing-view.js';
 import { EdgeScroll } from './edge-scroll.js';
 import { ControlsPart } from './chain-controls.js';
@@ -35,7 +36,15 @@ const BLOCK_LABELS = Object.freeze({ series: 'Series block', parallel: 'Parallel
 const SPLIT_ITEM = ' split';
 
 /** The line under the drawing. */
-const DRAWING_HINT = 'Drag to rearrange: onto a wire for series, just above or below a block for parallel. Click a block to select it.';
+const DRAWING_HINT = 'Drag to rearrange: onto a wire for series, just above or below a block for parallel. Click a block to select it, or use the arrow keys.';
+
+/** @typedef {'after' | 'before' | 'beside'} AddPlace */
+
+/** The palette's choices of where a clicked effect goes. */
+const ADD_PLACES = Object.freeze({ after: 'After it', before: 'Before it', beside: 'In parallel with it', left: 'On its left side', right: 'On its right side' });
+
+/** Arrow keys, by the way they go. @type {Record<string, import('../model/chain-keys.js').Direction>} */
+const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 
 /** How far the pointer moves before a press becomes a drag, in pixels. */
 const DRAG_THRESHOLD = 5;
@@ -72,6 +81,14 @@ export class ChainEditor {
     this.focusTree = false;
     /** @type {{ from: NodePath | null, key: string | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: Element } | null} */
     this.drag = null;
+    /** Whether the drawing had the focus after the list did. */
+    this.usedDrawing = true;
+    /** Where a clicked effect goes, by the selected node. @type {AddPlace} */
+    this.addPlace = 'after';
+    /** The split side it goes on instead, while a split is selected. @type {'left' | 'right' | null} */
+    this.addSide = null;
+    /** The selection the side was offered for. */
+    this.sideFor = '';
     /** Whether the click that ends a drag is still to come, and is not to count as one. */
     this.swallowClick = false;
     this.build();
@@ -96,6 +113,8 @@ export class ChainEditor {
     const helpList = make('ul');
     for (const line of [
       'In the drawing, drag an effect with a mouse, pen or touch to move it, or drag one in from the list above. Drop it on a wire, or on the end of a block, to put it in series there. Drop it just above or below a block to put it in parallel with it. An amber mark shows where it will go. Esc cancels a drag.',
+      'In the drawing, Left and Right follow the signal, Up and Down go between lanes, and Home and End go to its ends. With Alt they move the selected block: Alt+Left and Alt+Right along its lane or out of it, Alt+Up and Alt+Down to the next lane, or into parallel with the block before it. Delete deletes it, and F2 renames it.',
+      'Without dragging: select a block, choose above the drawing where the next effect goes, and click the effect.',
       'The Σ bar of a parallel block and the L and R bars of a split stand for the whole block: drag one to move the block, or click it to see its settings.',
       'A parallel block made by dropping one effect beside another starts with its dry level at 0, so only the two effects are heard. A parallel block left with one branch goes, unless its dry signal or a setting of its own can be heard.',
       'In the list view, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. Nodes can be dragged there too, by the handle (⠿). The buttons under the drawing act on the selected node.',
@@ -141,7 +160,8 @@ export class ChainEditor {
       const { path } = this.entryNamed(id);
       if (path.length) this.pointerDown(e, path, null, source);
     });
-    this.drawing.root.tabIndex = -1;
+    this.drawing.root.addEventListener('keydown', (e) => this.onDrawingKey(e));
+    this.drawing.root.addEventListener('focusin', () => { this.usedDrawing = true; });
     // The line under the drawing: a hint, and while a node is dragged a bin.
     this.bin = make('p', DRAWING_HINT, 'hint drop-bin');
     this.ghost = make('div', '', 'drag-ghost');
@@ -152,6 +172,7 @@ export class ChainEditor {
     this.tree = make('ul');
     this.tree.setAttribute('role', 'tree');
     this.tree.addEventListener('keydown', (e) => this.onTreeKey(e));
+    this.tree.addEventListener('focusin', () => { this.usedDrawing = false; });
     this.marker = make('div', undefined, 'drop-marker');
     this.marker.hidden = true;
     this.treeBox.append(this.tree, this.marker);
@@ -159,7 +180,25 @@ export class ChainEditor {
 
     const paletteHead = make('h4', 'Add an effect or a split');
     this.palette = make('div', undefined, 'palette');
-    const paletteHint = make('p', 'Drag one into the drawing. Clicking one adds it after the selected node, or at the end of the selected block; with a split selected, on the first empty side, or else the right.', 'hint');
+    const paletteHint = make('p', 'Drag one into the drawing, or select a block there, choose where the effect goes, and click it.', 'hint');
+    this.places = make('fieldset', undefined, 'add-places');
+    this.placesFor = make('legend');
+    this.places.append(this.placesFor);
+    /** @type {Map<string, { label: HTMLElement, input: HTMLInputElement }>} */
+    this.placeInputs = new Map(Object.entries(ADD_PLACES).map(([value, text]) => {
+      const label = make('label');
+      const input = /** @type {HTMLInputElement} */ (make('input'));
+      input.type = 'radio';
+      input.name = 'chain-add-place';
+      input.value = value;
+      input.addEventListener('change', () => {
+        if (value === 'left' || value === 'right') this.addSide = value;
+        else { this.addSide = null; this.addPlace = /** @type {AddPlace} */ (value); }
+      });
+      label.append(input, ` ${text}`);
+      this.places.append(label);
+      return [value, { label, input }];
+    }));
     this.list = /** @type {HTMLDetailsElement} */ (make('details', undefined, 'list-view'));
     this.list.append(make('summary', 'List view'), this.treeBox, dragHint);
 
@@ -173,7 +212,7 @@ export class ChainEditor {
     this.controls = new ControlsPart(this);
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
-    c.append(this.heading, top, help, this.fields, schemaHint, paletteHead, paletteHint, this.palette,
+    c.append(this.heading, top, help, this.fields, schemaHint, paletteHead, paletteHint, this.places, this.palette,
       treeHead, this.drawing.root, this.bin, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
@@ -260,11 +299,11 @@ export class ChainEditor {
     return true;
   }
 
-  /** Puts the focus on the selected node in the list, or on the drawing while the list is closed. */
+  /** Puts the focus on the selected node, in the drawing or the list, whichever had it last. */
   focusSelected() {
     const row = /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'));
-    if (this.list.open && row) row.focus();
-    else this.drawing.root.focus();
+    if (this.list.open && row && !this.usedDrawing) row.focus();
+    else this.drawing.focus();
   }
 
   /** The place of a node of the chain, the root if none has the name. @param {string} name */
@@ -431,24 +470,19 @@ export class ChainEditor {
   }
 
   /**
-   * Adds an effect of a type, or a split, at a place, or next to the selection.
-   * With a split selected it goes to the first empty side, or else the right.
+   * Adds an effect of a type, or a split, at a place in the tree, or by the
+   * selected node, where the choices above the palette say.
    * @param {string} key @param {{ parent: NodePath, index: number } | null} [place]
    */
   addType(key, place) {
-    const { path, node } = this.selection();
-    const chain = /** @type {Record<string, any>} */ (this.chain);
-    /** The end of a block, or after an effect that is a split's side on its own. @param {NodePath} p */
-    const endOf = (p) => ({ parent: p, index: childrenOf(nodeAt(chain, p))?.length ?? 1 });
-    let at = place;
-    if (!at) {
-      if (nodeKind(node) === 'split') {
-        const dry = node.split.findIndex(isEmptyBlock);
-        at = endOf([...path, dry < 0 ? 1 : dry]);
-      } else if (nodeKind(node) !== 'effect' || isSplitSide(chain, path)) at = endOf(path);
-      else at = { parent: path.slice(0, -1), index: path[path.length - 1] + 1 };
+    if (!place) {
+      const { node, name } = this.selection();
+      const side = this.addSide && nodeKind(node) === 'split' ? node.split[this.addSide === 'left' ? 0 : 1].as : null;
+      this.drop(side ? { where: 'after', id: side } : { where: this.addPlace === 'beside' ? 'below' : this.addPlace, id: /** @type {string} */ (name) },
+        { add: key === SPLIT_ITEM ? splitNode() : effectNode(key) });
+      return;
     }
-    const to = at;
+    const to = place;
     /** @type {string | undefined} */
     let added;
     this.edit((c) => {
@@ -517,6 +551,43 @@ export class ChainEditor {
   }
 
   // ------------------------------------------------------------ keyboard
+
+  /** The chain as its drawing has it. */
+  drawnChain() {
+    const { types } = this.host.catalogue;
+    return drawingOfChain(/** @type {Record<string, any>} */ (this.chain), (key) => types.get(key)?.name ?? key);
+  }
+
+  /** @param {KeyboardEvent} e */
+  onDrawingKey(e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const direction = ARROWS[e.key];
+    const root = this.drawnChain();
+    const at = /** @type {SVGElement | null} */ (/** @type {Element} */ (e.target).closest('[data-node]'))?.dataset.node ?? this.selected;
+    if (e.altKey) {
+      if (!direction) return;
+      e.preventDefault();
+      const target = moveTarget(root, at, direction);
+      if (!target) { this.host.say(at === 'root' ? 'Not moved: it is the whole chain.' : 'Not moved: there is nowhere further that way.'); return; }
+      try {
+        applyDrop(/** @type {any} */ (this.chain), { move: at }, target);
+      } catch (err) {
+        this.host.say(`Not moved: ${/** @type {Error} */ (err).message}.`);
+        return;
+      }
+      this.drop(target, { move: at });
+      return;
+    }
+    const go = direction ? neighbour(root, at, direction) : e.key === 'Home' || e.key === 'End' ? firstOrLast(root, e.key === 'End') : null;
+    if (direction || e.key === 'Home' || e.key === 'End' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (this.selected !== (go ?? at)) { this.selected = go ?? at; this.render(); }
+    } else if (e.key === 'Delete' || e.key === 'F2') {
+      e.preventDefault();
+      this.selected = at;
+      if (e.key === 'F2') void this.rename(); else this.remove();
+    }
+  }
 
   /** @param {KeyboardEvent} e */
   onTreeKey(e) {
@@ -609,7 +680,7 @@ export class ChainEditor {
     }
   }
 
-  /** Drops a node in the drawing, as one edit. @param {import('../model/chain-drawing.js').Place} place @param {import('../model/chain-drop.js').Dropped} what */
+  /** Puts a node somewhere in the drawing, as one edit. @param {import('../model/chain-drop.js').DropTarget} place @param {import('../model/chain-drop.js').Dropped} what */
   drop(place, what) {
     const { node, path } = this.entryNamed(place.id);
     const target = path.length || nodeKind(node) !== 'series' ? this.label(node) : 'the chain';
@@ -739,7 +810,7 @@ export class ChainEditor {
     // Redrawing the tree (after undo, say) keeps the focus in it.
     if (this.tree.contains(document.activeElement)) this.focusTree = true;
     this.renderTree(chain, sel.name ?? 'root');
-    this.drawing.show(drawingOfChain(chain, (key) => types.get(key)?.name ?? key), sel.name ?? 'root');
+    this.drawing.show(this.drawnChain(), sel.name ?? 'root');
     const { path, node } = sel;
     const kind = nodeKind(node);
     const parent = path.length ? nodeAt(chain, path.slice(0, -1)) : null;
@@ -832,7 +903,26 @@ export class ChainEditor {
     this.tree.replaceChildren(item(chain.tree, [], null));
   }
 
+  /** Offers the places a clicked effect can go: a split's sides too, an empty one first, while one is selected. */
+  renderPlaces() {
+    const { node, name, path } = this.selection();
+    const isSplit = nodeKind(node) === 'split';
+    const dry = isSplit ? node.split.findIndex(isEmptyBlock) : -1;
+    const now = `${this.index} ${name} ${isSplit} ${dry}`;
+    if (now !== this.sideFor) {
+      this.sideFor = now;
+      this.addSide = dry < 0 ? null : dry === 0 ? 'left' : 'right';
+    }
+    this.placesFor.textContent = `Where a clicked effect goes, by ${path.length || nodeKind(node) !== 'series' ? `${this.label(node)}${path.length && this.label(node) !== name ? ` (${name})` : ''}` : 'the whole chain'}:`;
+    for (const [value, { label, input }] of this.placeInputs) {
+      label.hidden = !isSplit && (value === 'left' || value === 'right');
+      input.checked = value === (this.addSide ?? this.addPlace);
+    }
+  }
+
   renderPalette() {
+    this.renderPlaces();
+    const focused = focusedKey(this.palette);
     const keys = this.host.typeKeys();
     const types = this.host.catalogue.types;
     /** @param {string} key */
@@ -840,10 +930,12 @@ export class ChainEditor {
       const name = key === SPLIT_ITEM ? 'Split (left and right)' : types.get(key)?.name ?? key;
       const b = button(`⠿ ${name}`, () => { if (!this.drag) this.addType(key); }, `Add ${name}`);
       b.className = 'palette-item';
+      b.dataset.focus = key;
       b.addEventListener('pointerdown', (e) => this.pointerDown(e, null, key, b));
       return b;
     };
     this.palette.replaceChildren(item(SPLIT_ITEM), ...(keys.length ? keys.map(item) : [make('p', 'Connect to a pedal to add its effect types.', 'hint')]));
+    refocus(this.palette, focused);
   }
 
   /** @param {Record<string, any>} chain @param {NodePath} path @param {Record<string, any>} node */

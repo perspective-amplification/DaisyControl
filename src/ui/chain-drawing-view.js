@@ -3,6 +3,7 @@
 // @ts-check
 
 import { labelLines, layOut, pathText, placeAt } from '../model/chain-drawing.js';
+import { firstOrLast, stopText } from '../model/chain-keys.js';
 import { make } from './dom.js';
 
 /** @typedef {import('../model/chain-drawing.js').DrawNode} DrawNode */
@@ -48,7 +49,9 @@ function drawShape(s, selected) {
 /**
  * A chain's schematic on a white canvas, drawn again to fit when its width
  * changes. The drawing is one image to a screen reader, its description the
- * signal path in words; the list it stands beside holds the detail.
+ * signal path in words; the list it stands beside holds the detail. One
+ * whose nodes can be selected is a list box instead, each node an option
+ * and the selected one the tab stop; its owner handles the keys.
  */
 export class ChainDrawingView {
   /**
@@ -59,6 +62,7 @@ export class ChainDrawingView {
     this.root = make('div', undefined, `pa-canvas chain-drawing${onSelect ? ' selectable' : ''}`);
     /** @type {DrawNode | null} */
     this.node = null;
+    this.selectable = !!onSelect;
     /** @type {import('../model/chain-drawing.js').Drawing | null} */
     this.drawn = null;
     /** @type {SVGElement | null} */
@@ -95,17 +99,40 @@ export class ChainDrawingView {
     // drawn when it gets one.
     if (!this.node || !this.width) return;
     const d = layOut(this.node, this.width);
-    const image = svg('svg', { width: d.width, height: d.height, viewBox: `0 0 ${d.width} ${d.height}`, role: 'img', 'aria-label': `Signal path: ${pathText(this.node)}` });
+    const image = svg('svg', { width: d.width, height: d.height, viewBox: `0 0 ${d.width} ${d.height}`, role: this.selectable ? 'listbox' : 'img', 'aria-label': `Signal path: ${pathText(this.node)}` });
     for (const w of d.wires) image.append(svg('polyline', { class: 'wire', points: w.map((p) => p.join(',')).join(' ') }));
     for (const [cx, cy] of d.dots) image.append(svg('circle', { class: 'dot', cx, cy, r: 3 }));
     for (const n of d.notes) image.append(svg('text', { class: 'note', x: n.x, y: n.y, 'text-anchor': 'middle' }, n.text));
-    for (const s of d.shapes) image.append(drawShape(s, s.id !== null && s.id === this.selected));
+    const shapes = d.shapes.map((s) => drawShape(s, s.id !== null && s.id === this.selected));
+    image.append(...shapes);
+    if (this.selectable) this.addOptions(image, d, shapes);
     this.drawn = d;
     this.marker = svg('rect', { class: 'drop-mark', rx: 2, visibility: 'hidden' });
     image.append(this.marker);
     const { scrollLeft } = this.root;
+    const focused = this.root.contains(document.activeElement);
     this.root.replaceChildren(image);
+    if (focused) this.focus();
     this.root.scrollLeft = scrollLeft;
+  }
+
+  /** Makes each node an option, once. @param {SVGElement} image @param {import('../model/chain-drawing.js').Drawing} d @param {SVGElement[]} shapes */
+  addOptions(image, d, shapes) {
+    const root = /** @type {DrawNode} */ (this.node);
+    // A series block is not drawn: what is in it stands for it.
+    const stop = d.shapes.some((s) => s.id === this.selected) ? this.selected : firstOrLast(root, false);
+    for (const e of image.children) if (!e.matches('.node')) e.setAttribute('aria-hidden', 'true');
+    d.shapes.forEach((s, i) => {
+      if (s.id === null) return;
+      if (d.shapes.findIndex((o) => o.id === s.id) !== i) { shapes[i].setAttribute('aria-hidden', 'true'); return; }
+      const text = stopText(root, s.id);
+      for (const [k, v] of Object.entries({ role: 'option', 'aria-selected': s.id === this.selected, 'aria-label': text, tabindex: s.id === stop ? 0 : -1 })) shapes[i].setAttribute(k, String(v));
+    });
+  }
+
+  /** Puts the focus on the selected node, or the first. */
+  focus() {
+    /** @type {SVGElement | null} */ (this.root.querySelector('[tabindex="0"]'))?.focus();
   }
 
   /** Whether a point of the window is on the canvas. @param {number} x @param {number} y */
