@@ -37,20 +37,22 @@
       "file": "chains/mysterious.json",
       "key": "mysterious",
       "name": "Mysterious",
-      "note": "Compressor, twelve string, autowah V2, flanger, delay and reverb in series. Echo sets the delay's mix and the reverb's mix; Space sets the delay's feedback and the reverb's size and darkness.",
+      "note": "For U2's Mysterious Ways, after the order players report for the Korg A3 patch: distortion, auto-wah with some dry beside it, delay, flanger, reverb. A 12-string stands in front for the octave; turn Octave down to 0 for a real one. The wah closes on each pick and opens again by the next sixteenth. Set K3 Sens for your guitar first: if the wah stays shut turn it down, if it hardly moves turn it up. K2 is the drive, K4 how far the wah closes. With no signal the wah sits open and picks out hiss, so a gate that listens to the clean guitar closes after it, before the delay, so echoes ring on: turn Gate up if touching the strings opens it, down if soft or held notes are cut short. The front runs in mono and feeds both outputs from the left input, so use that input.",
       "author": "Perspective Amplification",
       "licence": "CC-BY-4.0",
       "effects": [
         "autowah_v2",
         "compressor",
         "delay",
+        "drive",
         "flanger",
+        "noise_gate",
         "reverb",
         "twelve_string"
       ],
-      "format": 1,
-      "requires": "1.0.0",
-      "sha256": "cea177d62edfd8284bc8f5f7c1648831bd2016273d9b2dc34d88b787c1276bf0"
+      "format": 2,
+      "requires": "1.4.0",
+      "sha256": "8f7daa101e47b4aa42465c6f7744d5453c3d3afaa046dc83cbd9fb212be9a05d"
     },
     {
       "file": "chains/parallel_delay.json",
