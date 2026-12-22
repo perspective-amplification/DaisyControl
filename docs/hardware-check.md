@@ -238,7 +238,7 @@ Needs DaisyControl v1.10.0 or later, on the tablet. Steps 1 to 6 change only the
 6. Without dragging, tap a block, tap In parallel with it, and tap an effect. Look for: the new effect in parallel with the block.
 7. If you keep the chain, upload the configuration (**changes the pedal**) and play it. Listen for: it sounding as it is drawn. Back up the configuration and sounds first, as in section 19.
 
-With the version after v1.10.0, and the pedal connected (these too change only the draft):
+With v1.11.0 or later, and the pedal connected (these too change only the draft):
 
 8. Edit chain on a chain with a split. Look for: a value in each effect and a percentage under it, knob badges that match the knobs that work it, and double wires outside the split and single ones inside. On an amp build every wire is single.
 9. Drag a knob from the strip under the drawing onto an effect, choose a parameter, then Undo. Look for: the page still while you drag, the effect marked, and the badge and the strip changing together.

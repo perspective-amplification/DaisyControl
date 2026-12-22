@@ -2,6 +2,16 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.11.0
+
+Works with DaisyFX v1.4.0 (protocol version 20), as v1.10.0 does; the pedal needs no update.
+
+- The chain editor's drawing says more about each effect: the knobs that work it, the first parameter on its display with its value when the chain starts, and what it costs the processor. Anything the pedal has not described or measured is left out. The cost of the whole chain is under the drawing.
+- Wires that carry stereo are double lines, and those that carry one channel, inside a split or on the amp build, are single.
+- The pedal's knobs are in a strip under the drawing. Drag one onto a block, or select the block and click the knob, and choose what it works there: a parameter of the effect, a level of a parallel block or split, or a control that sets the block already. If the chain fixed the parameter, the new control starts at that value. A control already on the knob stays in the chain, on no knob.
+- The drawing on the Pedal tab shows the knobs and the two kinds of wire too.
+- Tried in a browser with the demo pedal, with a mouse and the keyboard; not by touch, with a screen reader or with a pedal.
+
 ## v1.10.0
 
 Works with DaisyFX v1.4.0 (protocol version 20), as v1.9.0 does; the pedal needs no update.
