@@ -742,7 +742,57 @@ details > summary {
 }
 
 .chain-drawing.selectable .node {
-  cursor: pointer;
+  cursor: grab;
+}
+
+/* A drag that starts on a node moves it; one that starts anywhere else
+   scrolls. The root cannot be moved. */
+.chain-drawing.selectable .node:not([data-node="root"]),
+.chain-drawing.selectable .node:not([data-node="root"]) * {
+  touch-action: none;
+}
+
+.chain-drawing {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.chain-drawing .moving {
+  opacity: 0.35;
+}
+
+.chain-drawing .drop-mark {
+  fill: var(--pa-amber);
+  pointer-events: none;
+}
+
+body.chain-dragging,
+body.chain-dragging .node {
+  cursor: grabbing;
+}
+
+.drag-ghost.refused {
+  border-color: var(--pa-error);
+  opacity: 0.6;
+}
+
+/* The bin takes the hint's place, at its size, so nothing moves under a drag. */
+.drop-bin {
+  padding: 0.5rem 0.75rem;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  border: 2px dashed transparent;
+  border-radius: var(--pa-radius-control);
+}
+
+.drop-bin.ready {
+  border-color: var(--pa-error);
+  color: var(--pa-error);
+}
+
+.drop-bin.over {
+  border-style: solid;
+  font-weight: 600;
 }
 
 .chain-drawing text {

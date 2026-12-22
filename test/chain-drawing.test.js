@@ -4,9 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { drawingOfChain, drawingOfRecord, labelLines, layOut, pathText } from '../src/model/chain-drawing.js';
+import { drawingOfChain, drawingOfRecord, labelLines, layOut, pathText, placeAt } from '../src/model/chain-drawing.js';
 import { compileChain } from '../src/model/chain-json.js';
 import { effectFromTypes } from '../src/model/chain-text.js';
+import { applyDrop } from '../src/model/chain-drop.js';
 import { withNames } from '../src/model/chain-model.js';
 
 const fx = (key, as) => ({ effect: key, as: as ?? key });
@@ -101,13 +102,57 @@ test('nothing overlaps or comes apart: the library’s chains, a split and neste
   }
 });
 
+/** The target at the middle of a shape, or at a part of it from 0 to 1. */
+const at = (d, label, fx_ = 0.5, fy = 0.5) => {
+  const s = d.shapes.find((x) => x.label === label);
+  const p = placeAt(d, s.x + s.w * fx_, s.y + s.h * fy);
+  return p && [p.where, p.id];
+};
+
+test('where a drop goes: a block’s ends, above and below it, and the wires', () => {
+  const d = draw(chainOf({ series: [fx('a'), { parallel: [fx('b'), fx('c')] }, fx('e')] }));
+  assert.deepEqual(at(d, 'a', 0.05), ['before', 'a']);
+  assert.deepEqual(at(d, 'a', 0.95), ['before', 'parallel_1'], 'the wire on to the next');
+  assert.deepEqual(at(d, 'a', 0.5, 0.1), ['above', 'a']);
+  assert.deepEqual(at(d, 'c', 0.5, 0.9), ['below', 'c']);
+  assert.deepEqual(at(d, 'c', 0.95), ['after', 'c']);
+  assert.deepEqual(at(d, 'Parallel block'), ['before', 'e'], 'its sum: after the whole block');
+  assert.deepEqual(at(d, 'Parallel block', 0.5, 0.01), ['above', 'parallel_1']);
+  assert.deepEqual(at(d, 'e', 1.1), ['after', 'e']);
+  const dry = d.notes[0];
+  assert.deepEqual((({ where, id }) => [where, id])(placeAt(d, dry.x, dry.y)), ['first', 'parallel_1']);
+  assert.equal(placeAt(d, 5, d.height - 2), null);
+  const s = draw(chainOf({ split: [fx('a'), { series: [] }] }));
+  assert.deepEqual((({ where, id }) => [where, id])(placeAt(s, s.notes[0].x, s.notes[0].y)), ['before', 'series_1']);
+  assert.deepEqual(at(s, 'Split'), ['before', 'root']);
+});
+
+test('every point of a drawing gives a place that can take an effect, marked on it', () => {
+  for (const chain of [...library.map(withNames), withNames(splitFile)]) {
+    for (const width of [260, 700]) {
+      const d = draw(chain, width);
+      const tried = new Set();
+      for (let x = 0; x < d.width; x += 7) {
+        for (let y = 0; y < d.height; y += 7) {
+          const p = placeAt(d, x, y);
+          if (!p || tried.has(p.where + p.id)) continue;
+          tried.add(p.where + p.id);
+          applyDrop(chain, { add: { effect: 'n' } }, p);
+          assert.ok(p.mark.x >= 0 && p.mark.x + p.mark.w <= d.width && p.mark.y > -10 && p.mark.y + p.mark.h < d.height + 10, `${chain.name} ${p.where} ${p.id}`);
+        }
+      }
+      assert.ok(tried.size > d.shapes.length, chain.name);
+    }
+  }
+});
+
 test('the pedal’s record of a chain draws as its JSON does', () => {
   for (const chain of [...library, splitFile]) {
     const { record } = compileChain(chain);
     const a = layOut(drawingOfRecord(record, effectFromTypes(record, chain.name, new Map())), 700);
     const b = draw(withNames(chain), 700);
-    const shape = (s) => ({ ...s, id: null, label: '' });
-    assert.deepEqual({ ...a, shapes: a.shapes.map(shape) }, { ...b, shapes: b.shapes.map(shape) }, chain.name);
+    const plain = (d) => ({ ...d, shapes: d.shapes.map((s) => ({ ...s, id: null, label: '' })), stretches: d.stretches.length });
+    assert.deepEqual(plain(a), plain(b), chain.name);
   }
 });
 

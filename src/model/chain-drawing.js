@@ -44,6 +44,14 @@ import { nodeNames } from './chain-text.js';
  * @property {Point[][]} wires
  * @property {Point[]} dots Where wires join
  * @property {{ x: number, y: number, text: string }[]} notes Words on a wire, centred
+ * @property {Stretch[]} stretches Where something can go in series
+ */
+
+/**
+ * @typedef {object} Stretch A wire something can be dropped on
+ * @property {Point[]} points
+ * @property {string | null} after The node just before it @property {string | null} before The node just after it
+ * @property {string} [first] For a parallel block's dry lane, the block: a drop there is a branch
  */
 
 /** A part of a drawing, with the heights its signal enters and leaves at. @typedef {Drawing & { in: number, out: number }} Part */
@@ -54,7 +62,7 @@ export const Size = Object.freeze({
 });
 
 /** @param {Partial<Part>} p @returns {Part} */
-const part = (p) => ({ width: 0, height: 0, in: 0, out: 0, shapes: [], wires: [], dots: [], notes: [], ...p });
+const part = (p) => ({ width: 0, height: 0, in: 0, out: 0, shapes: [], wires: [], dots: [], notes: [], stretches: [], ...p });
 
 /** Adds a part to another, moved into place. @param {Part} to @param {Part} p @param {number} dx @param {number} dy */
 function put(to, p, dx, dy) {
@@ -62,10 +70,24 @@ function put(to, p, dx, dy) {
   to.wires.push(...p.wires.map((w) => w.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy]))));
   to.dots.push(...p.dots.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy])));
   to.notes.push(...p.notes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })));
+  to.stretches.push(...p.stretches.map((s) => ({ ...s, points: s.points.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy])) })));
 }
 
-/** A plain wire with a word above it, for a path with no effects. */
-const dryWire = () => part({
+/** The node a signal meets first in another, or last. @param {DrawNode} node @param {boolean} last @returns {string} */
+function endOf(node, last) {
+  const n = node.kind === 'series' ? node.children[last ? node.children.length - 1 : 0] : null;
+  return n ? endOf(n, last) : node.id;
+}
+
+/** Adds a wire that something can be dropped on. @param {Part} to @param {Point[]} points @param {DrawNode | null} after @param {DrawNode | null} before */
+function wireBetween(to, points, after, before) {
+  to.wires.push(points);
+  to.stretches.push({ points, after: after && endOf(after, true), before: before && endOf(before, false) });
+}
+
+/** A plain wire with a word above it, for a path with no effects. @param {Pick<Stretch, 'before' | 'first'>} drop */
+const dryWire = (drop) => part({
+  stretches: [{ points: [[0, Size.DRY_H - 8], [Size.DRY_W, Size.DRY_H - 8]], after: null, ...drop }],
   width: Size.DRY_W, height: Size.DRY_H, in: Size.DRY_H - 8, out: Size.DRY_H - 8,
   wires: [[[0, Size.DRY_H - 8], [Size.DRY_W, Size.DRY_H - 8]]],
   notes: [{ x: Size.DRY_W / 2, y: Size.DRY_H - 14, text: 'dry' }],
@@ -79,19 +101,19 @@ function layNode(node, max) {
       shapes: [{ type: 'effect', id: node.id, x: 0, y: 0, w: Size.BLOCK_W, h: Size.BLOCK_H, label: node.label }],
     });
   }
-  if (node.kind === 'series') return laySeries(node.children, max);
+  if (node.kind === 'series') return laySeries(node, max);
   return layLanes(node, max);
 }
 
-/** Parts side by side, joined by wires, each level with the one before. @param {Part[]} parts @returns {Part} */
-function layRow(parts) {
+/** Parts side by side, joined by wires, each level with the one before. @param {Part[]} parts @param {(DrawNode | null)[]} nodes What each is, null for a port @returns {Part} */
+function layRow(parts, nodes) {
   let line = 0;
   const tops = parts.map((p) => { const top = line - p.in; line = top + p.out; return top; });
   const above = Math.min(...tops);
   const row = part({ in: -above, height: Math.max(...parts.map((p, i) => tops[i] + p.height)) - above });
   parts.forEach((p, i) => {
     if (i) {
-      row.wires.push([[row.width, row.out], [row.width + Size.GAP, row.out]]);
+      wireBetween(row, [[row.width, row.out], [row.width + Size.GAP, row.out]], nodes[i - 1], nodes[i]);
       row.width += Size.GAP;
     }
     put(row, p, row.width, tops[i] - above);
@@ -101,10 +123,11 @@ function layRow(parts) {
   return row;
 }
 
-/** @param {DrawNode[]} children @param {number} max @returns {Part} */
-function laySeries(children, max) {
-  if (!children.length) return dryWire();
-  const all = layRow(children.map((c) => layNode(c, max)));
+/** @param {DrawNode} node @param {number} max @returns {Part} */
+function laySeries(node, max) {
+  const { children } = node;
+  if (!children.length) return dryWire({ before: node.id });
+  const all = layRow(children.map((c) => layNode(c, max)), children);
   if (all.width <= max || children.length === 1) return all;
 
   const room = max - 2 * Size.TURN;
@@ -120,7 +143,9 @@ function laySeries(children, max) {
       used = p.width;
     }
   }
-  const laid = rows.map(layRow);
+  // How many of the children stand on the rows before each.
+  const starts = rows.map((_, i) => rows.slice(0, i).reduce((n, r) => n + r.length, 0));
+  const laid = rows.map((r, i) => layRow(r, children.slice(starts[i], starts[i] + r.length)));
   const right = Math.max(...laid.map((r) => r.width)) + 2 * Size.TURN;
   const out = part({ width: right });
   let y = 0;
@@ -134,14 +159,14 @@ function laySeries(children, max) {
       y += Size.ROW_GAP;
       wire.push([right, between], [0, between], [0, y + r.in]);
     }
-    out.wires.push([...wire, [Size.TURN, y + r.in]]);
+    wireBetween(out, [...wire, [Size.TURN, y + r.in]], children[starts[i] - 1] ?? null, children[starts[i]]);
     put(out, r, Size.TURN, y);
     wire = [[Size.TURN + r.width, y + r.out], [right, y + r.out]];
     if (i === 0) out.in = r.in;
     out.out = y + r.out;
     y += r.height;
   });
-  out.wires.push(wire);
+  wireBetween(out, wire, children[children.length - 1], null);
   out.height = y;
   return out;
 }
@@ -152,8 +177,13 @@ function layLanes(node, max) {
   const head = split ? Size.NODE_W + Size.TURN : Size.TURN;
   const tail = Size.TURN + Size.NODE_W;
   const lanes = node.children.map((c) => layNode(c, max - head - tail));
-  if (!split && node.dry) lanes.unshift(dryWire());
-  if (!lanes.length) return dryWire();
+  /** @type {(DrawNode | null)[]} */
+  const nodes = [...node.children];
+  if (!split && node.dry) {
+    lanes.unshift(dryWire({ before: null, first: node.id }));
+    nodes.unshift(null);
+  }
+  if (!lanes.length) return dryWire({ before: node.id });
 
   const out = part({ width: head + Math.max(...lanes.map((l) => l.width)) + tail });
   const end = out.width - Size.NODE_W;
@@ -163,13 +193,20 @@ function layLanes(node, max) {
   const outs = [];
   // Room for the end nodes to stand past the outer lanes' wires.
   let y = Math.max(0, Size.NODE_PAD - Math.min(lanes[0].in, lanes[0].out));
-  for (const l of lanes) {
+  lanes.forEach((l, i) => {
+    const n = nodes[i];
     put(out, l, head, y);
     ins.push(y + l.in);
     outs.push(y + l.out);
-    out.wires.push([[head + l.width, y + l.out], [end, y + l.out]]);
+    /** @type {Point[]} */
+    const tail = [[head + l.width, y + l.out], [end, y + l.out]];
+    out.wires.push(tail);
+    // A side with nothing on it has its own stretch; a dry lane too.
+    if (n && !(n.kind === 'series' && !n.children.length)) {
+      out.stretches.push({ points: tail, after: endOf(n, true), before: null }, { points: [[split ? Size.NODE_W : 0, y + l.in], [head, y + l.in]], after: null, before: endOf(n, false) });
+    }
     y += l.height + Size.LANE_GAP;
-  }
+  });
   // The middle lane, or midway between the two in the middle.
   const middle = (/** @type {number[]} */ ys) => (ys[Math.floor((ys.length - 1) / 2)] + ys[Math.ceil((ys.length - 1) / 2)]) / 2;
   const node_ = (/** @type {number[]} */ ys) => ({ y: ys[0] - Size.NODE_PAD, w: Size.NODE_W, h: ys[ys.length - 1] - ys[0] + 2 * Size.NODE_PAD, id: node.id, label: node.label });
@@ -202,11 +239,78 @@ export function layOut(root, maxWidth) {
     shapes: [{ type: 'port', id: null, x: 0, y: 0, w: Size.PORT_W, h: Size.PORT_H, label }],
   });
   const room = Math.max(Size.BLOCK_W, maxWidth - 2 * (Size.PORT_W + Size.GAP + Size.MARGIN));
-  const row = layRow([port('In'), layNode(root, room), port('Out')]);
+  const row = layRow([port('In'), layNode(root, room), port('Out')], [null, root, null]);
   const out = part({ width: row.width + 2 * Size.MARGIN, height: row.height + 2 * Size.MARGIN });
   put(out, row, Size.MARGIN, Size.MARGIN);
-  const { width, height, shapes, wires, dots, notes } = out;
-  return { width, height, shapes, wires, dots, notes };
+  const { width, height, shapes, wires, dots, notes, stretches } = out;
+  return { width, height, shapes, wires, dots, notes, stretches };
+}
+
+/** How near a wire or block a drop counts as on it, in pixels. */
+const REACH = 22;
+/** How much of a block's end is for a drop before or after it. */
+const END_W = 22;
+/** How far above or below a block still means beside it: half the gap between lanes. */
+const BESIDE = Size.LANE_GAP / 2;
+
+/** @param {number} v @param {number} a @param {number} b */
+const clamp = (v, a, b) => Math.max(Math.min(a, b), Math.min(Math.max(a, b), v));
+
+/**
+ * @typedef {import('./chain-drop.js').DropTarget & { mark: { x: number, y: number, w: number, h: number } }} Place
+ *   A drop's target, and where to mark it
+ */
+
+/** The mark across a wire, in the middle of its longest level stretch. @param {Stretch} s */
+function markOn(s) {
+  let best = { x: s.points[0][0], y: s.points[0][1], length: -1 };
+  s.points.forEach(([x, y], i) => {
+    const [px, py] = s.points[i - 1] ?? [x, y];
+    if (i && py === y && Math.abs(x - px) > best.length) best = { x: (x + px) / 2, y, length: Math.abs(x - px) };
+  });
+  return { x: best.x - 2.5, y: best.y - 18, w: 5, h: 36 };
+}
+
+/** @param {Stretch} s @returns {Place} */
+function placeOn(s) {
+  const mark = markOn(s);
+  if (s.first) return { where: 'first', id: s.first, mark };
+  return s.before !== null ? { where: 'before', id: s.before, mark } : { where: 'after', id: s.after ?? 'root', mark };
+}
+
+/**
+ * Where something dropped at a point goes: on a wire or a block's end, in
+ * series there; above or below a block's middle, in parallel with it. The
+ * end bars of a parallel block or split stand for the whole of it.
+ * @param {Drawing} d @param {number} x @param {number} y
+ * @returns {Place | null} Null if nothing is near
+ */
+export function placeAt(d, x, y) {
+  for (const s of d.shapes) {
+    if (s.id === null || x < s.x || x > s.x + s.w || y < s.y - BESIDE || y > s.y + s.h + BESIDE) continue;
+    const effect = s.type === 'effect';
+    const left = d.shapes.find((o) => o.id === s.id) === s && s.type === 'sides';
+    /** @type {'before' | 'after' | null} */
+    let end = null;
+    if (effect) end = x < s.x + END_W ? 'before' : x > s.x + s.w - END_W ? 'after' : null;
+    else if (y > s.y + Size.NODE_PAD && y < s.y + s.h - Size.NODE_PAD) end = left ? 'before' : 'after';
+    if (end) {
+      const wire = d.stretches.find((t) => t[/** @type {'before' | 'after'} */ (end)] === s.id);
+      return wire ? placeOn(wire) : null;
+    }
+    const above = y < s.y + s.h / 2;
+    return { where: above ? 'above' : 'below', id: s.id, mark: { x: s.x, y: above ? s.y - 7 : s.y + s.h + 2, w: s.w, h: 5 } };
+  }
+  let near = REACH;
+  let found = null;
+  for (const s of d.stretches) {
+    s.points.forEach(([bx, by], i) => {
+      const [ax, ay] = s.points[i - 1] ?? [bx, by];
+      const far = Math.hypot(x - clamp(x, ax, bx), y - clamp(y, ay, by));
+      if (far < near) { near = far; found = s; }
+    });
+  }
+  return found ? placeOn(found) : null;
 }
 
 /**

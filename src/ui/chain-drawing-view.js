@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { labelLines, layOut, pathText } from '../model/chain-drawing.js';
+import { labelLines, layOut, pathText, placeAt } from '../model/chain-drawing.js';
 import { make } from './dom.js';
 
 /** @typedef {import('../model/chain-drawing.js').DrawNode} DrawNode */
@@ -51,11 +51,18 @@ function drawShape(s, selected) {
  * signal path in words; the list it stands beside holds the detail.
  */
 export class ChainDrawingView {
-  /** @param {(id: string) => void} [onSelect] Called with a node's id when it is clicked */
-  constructor(onSelect) {
+  /**
+   * @param {(id: string) => void} [onSelect] Called with a node's id when it is clicked
+   * @param {(e: PointerEvent, id: string, source: Element) => void} [onPress] Called when a node is pressed, which may begin a drag
+   */
+  constructor(onSelect, onPress) {
     this.root = make('div', undefined, `pa-canvas chain-drawing${onSelect ? ' selectable' : ''}`);
     /** @type {DrawNode | null} */
     this.node = null;
+    /** @type {import('../model/chain-drawing.js').Drawing | null} */
+    this.drawn = null;
+    /** @type {SVGElement | null} */
+    this.marker = null;
     /** @type {string | null} */
     this.selected = null;
     this.width = 0;
@@ -63,6 +70,12 @@ export class ChainDrawingView {
       this.root.addEventListener('click', (e) => {
         const hit = /** @type {SVGElement | null} */ (/** @type {Element} */ (e.target).closest('[data-node]'));
         if (hit?.dataset.node) onSelect(hit.dataset.node);
+      });
+    }
+    if (onPress) {
+      this.root.addEventListener('pointerdown', (e) => {
+        const hit = /** @type {SVGElement | null} */ (/** @type {Element} */ (e.target).closest('[data-node]'));
+        if (hit?.dataset.node) onPress(e, hit.dataset.node, hit);
       });
     }
     this.watch = new ResizeObserver(() => { if (this.root.clientWidth !== this.width) this.draw(); });
@@ -87,8 +100,42 @@ export class ChainDrawingView {
     for (const [cx, cy] of d.dots) image.append(svg('circle', { class: 'dot', cx, cy, r: 3 }));
     for (const n of d.notes) image.append(svg('text', { class: 'note', x: n.x, y: n.y, 'text-anchor': 'middle' }, n.text));
     for (const s of d.shapes) image.append(drawShape(s, s.id !== null && s.id === this.selected));
+    this.drawn = d;
+    this.marker = svg('rect', { class: 'drop-mark', rx: 2, visibility: 'hidden' });
+    image.append(this.marker);
     const { scrollLeft } = this.root;
     this.root.replaceChildren(image);
     this.root.scrollLeft = scrollLeft;
+  }
+
+  /** Whether a point of the window is on the canvas. @param {number} x @param {number} y */
+  contains(x, y) {
+    const r = this.root.getBoundingClientRect();
+    return r.width > 0 && x >= r.left && x <= r.right && y >= r.top - 8 && y <= r.bottom + 8;
+  }
+
+  /** Where something dropped at a point of the window goes, or null. @param {number} x @param {number} y */
+  placeAt(x, y) {
+    const r = this.root.firstElementChild?.getBoundingClientRect();
+    return this.drawn && r ? placeAt(this.drawn, x - r.left, y - r.top) : null;
+  }
+
+  /** Marks a drop's place, or clears the mark. @param {import('../model/chain-drawing.js').Place | null} place */
+  mark(place) {
+    if (!this.marker) return;
+    if (place) for (const [k, v] of Object.entries({ x: place.mark.x, y: place.mark.y, width: place.mark.w, height: place.mark.h })) this.marker.setAttribute(k, String(v));
+    this.marker.setAttribute('visibility', place ? 'visible' : 'hidden');
+  }
+
+  /** Fades a node while it is dragged. @param {string | null} id Null for none */
+  fade(id) {
+    for (const g of this.root.querySelectorAll('.node')) g.classList.toggle('moving', id !== null && /** @type {SVGElement} */ (g).dataset.node === id);
+  }
+
+  /** Scrolls the canvas sideways while a drag is near one of its sides. @param {number} x */
+  scrollNear(x) {
+    const r = this.root.getBoundingClientRect();
+    if (x < r.left + 28) this.root.scrollLeft -= 10;
+    else if (x > r.right - 28) this.root.scrollLeft += 10;
   }
 }

@@ -449,7 +449,7 @@ export function moveNode(chain, from, toParent, index) {
   }
   if (fromSplit && isEmptyBlock(children[fromIndex])) throw new RangeError('an empty side holds nothing to move');
   const [node] = children.splice(fromIndex, 1, ...(fromSplit ? [emptySide(out)] : []));
-  const carried = fromSplit ? [] : takeBranchSettings(out, parent, fromParent, fromIndex);
+  const carried = fromSplit ? { fixed: [], maps: [] } : takeBranchSettings(out, parent, fromParent, fromIndex);
   shiftBranchSettings(out, parent, fromParent, fromIndex + 1, -1);
 
   // The destination's path may pass through the old place's later siblings.
@@ -466,9 +466,10 @@ export function moveNode(chain, from, toParent, index) {
   /** @type {string[]} */
   let dropped = [];
   if (sameParent) {
-    for (const f of carried) out.fixed.push({ ...f, id: f.id - fromIndex + at });
-  } else if (carried.length) {
-    dropped = carried.map((f) => `${describeFixed(f)}, which belonged to the branch that moved out of its block`);
+    for (const f of carried.fixed) out.fixed.push({ ...f, id: f.id - fromIndex + at });
+    for (const { control, index: place, map } of carried.maps) (control.map ??= []).splice(place, 0, { ...map, id: map.id - fromIndex + at });
+  } else {
+    dropped = [...carried.fixed.map((f) => `${describeFixed(f)}, which belonged to the branch that moved out of its block`), ...carried.maps.map(describeMap)];
   }
   if (out.fixed && !out.fixed.length) delete out.fixed;
   return { chain: out, dropped };
@@ -565,6 +566,9 @@ export function setBlockKind(chain, path, kind) {
 
 // ---------------------------------------------------------------- references
 
+/** @param {{ control: any, map: any }} t */
+const describeMap = ({ control, map }) => `control “${control.name}”'s mapping to ${map.to} #${map.id}`;
+
 /** @param {Record<string, any>} f */
 function describeFixed(f) {
   return `the fixed value of ${f.node} #${f.id}`;
@@ -642,6 +646,9 @@ function shiftBranchSettings(chain, block, path, from, by) {
   for (const f of chain.fixed ?? []) {
     if (f.node === name && branchOf(f.id) >= from) f.id += by;
   }
+  for (const c of chain.controls ?? []) {
+    for (const m of c.map ?? []) if (m.to === name && branchOf(m.id) >= from) m.id += by;
+  }
 }
 
 /** Swaps a split's side levels, and the mappings to them. @param {ChainJson} chain @param {string} name The split's */
@@ -654,11 +661,13 @@ function swapSideLevels(chain, name) {
 }
 
 /**
- * Takes out a parallel or split block's settings for one branch, returning them.
+ * Takes out a parallel or split block's settings for one branch, and the
+ * mappings that set them, returning both.
  * @param {ChainJson} chain @param {NodeJson} block @param {NodePath} path @param {number} branch
+ * @returns {{ fixed: any[], maps: { control: any, index: number, map: any }[] }}
  */
 function takeBranchSettings(chain, block, path, branch) {
-  if (nodeKind(block) !== 'parallel' && nodeKind(block) !== 'split') return [];
+  if (nodeKind(block) !== 'parallel' && nodeKind(block) !== 'split') return { fixed: [], maps: [] };
   const name = blockName(block, path);
   const taken = [];
   const keep = [];
@@ -667,14 +676,22 @@ function takeBranchSettings(chain, block, path, branch) {
     else keep.push(f);
   }
   if (chain.fixed) chain.fixed = keep;
-  return taken;
+  /** @type {{ control: any, index: number, map: any }[]} */
+  const maps = [];
+  for (const control of chain.controls ?? []) {
+    const gone = (/** @type {any} */ m) => m.to === name && branchOf(m.id) === branch;
+    (control.map ?? []).forEach((/** @type {any} */ map, /** @type {number} */ index) => { if (gone(map)) maps.push({ control, index, map }); });
+    if (control.map) control.map = control.map.filter((/** @type {any} */ m) => !gone(m));
+    if (control.map && !control.map.length) delete control.map;
+  }
+  return { fixed: taken, maps };
 }
 
 /** @param {ChainJson} chain @param {NodeJson} block @param {NodePath} path @param {number} branch */
 function dropBranchSettings(chain, block, path, branch) {
   const taken = takeBranchSettings(chain, block, path, branch);
   if (chain.fixed && !chain.fixed.length) delete chain.fixed;
-  return taken.map((f) => `${describeFixed(f)}, a setting of the branch removed`);
+  return [...taken.fixed.map((f) => `${describeFixed(f)}, a setting of the branch removed`), ...taken.maps.map(describeMap)];
 }
 
 // ---------------------------------------------------------------- controls

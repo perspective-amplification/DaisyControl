@@ -51,6 +51,7 @@ export const APP_FILES = Object.freeze([
   'src/link/protocol.js',
   'src/link/records.js',
   'src/model/chain-drawing.js',
+  'src/model/chain-drop.js',
   'src/model/chain-json.js',
   'src/model/chain-library.js',
   'src/model/library-fetch.js',

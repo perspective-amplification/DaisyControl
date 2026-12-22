@@ -514,7 +514,10 @@ Proposed by the owner 2026-12-15; planned and agreed 2026-12-21. A split block r
 Agreed with the owner, 2026-12-21: the chain editor becomes a drawing of the signal path that is edited by dragging, in the style of SchematicWeb. The app alone changes: no firmware, protocol or chain file change. The layout is automatic and there is no free wiring, as the pedal runs only series, parallel and split blocks. The list stays, for screen readers and small screens.
 
 1. **The drawing** (done, not released): any chain as a schematic, in the chain editor and for the current sound (architecture document, "The chain as a schematic"). Checked in a browser with the demo pedal and with Mysterious, Streets and DaisyFX's split example, in both themes, at desktop, tablet and phone widths; not on the tablet itself.
-2. **Editing**: drop an effect on a wire to put it in series there, or above or below a block to put it in parallel; drop a split and fill its lanes; move blocks by dragging. Mouse, pen and touch, with the same moves from the keyboard. DaisyChains' first split chain could be the first real thing built with it.
+2. **Editing**, planned with the owner 2026-12-22 and to be released as v1.10.0, for the tablet check:
+   - **A: dragging** (done, not released): effects and splits from the palette, and blocks within the drawing, onto wires, beside blocks, onto a split's empty side and into a bin; the palette above the drawing and the tree in a List view. Checked in a browser with the demo pedal: with a mouse, and with simulated touch at phone width. Not checked with a real touch screen, where the question is whether dragging a block and scrolling the page get in each other's way.
+   - **B: without dragging**: the arrow keys follow the signal and move between lanes, Alt+arrows move a block, Delete and F2 as in the list; and before, after or in parallel chosen for the palette's buttons, for a tap or the keyboard.
+   - DaisyChains' first split chain could be the first real thing built with it.
 3. **Annotation and knobs**: main values, processor cost and knob badges on the blocks; mono and stereo wires told apart; dragging a knob onto a block to pick a parameter for it.
 4. **Export**: the drawing as SVG. A `.schematic` file for SchematicWeb could follow.
 
@@ -553,7 +556,7 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
-1. The graphical chain editor (above): step 1 is done, step 2 (editing) is next.
+1. The graphical chain editor (above): step 1 and step 2's part A (dragging) are done, part B (keyboard and tapping) is next, then v1.10.0.
 2. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses, once the graphical editor can build it.
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

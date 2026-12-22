@@ -64,7 +64,7 @@ Back up the sounds (2.3) and the configuration (5.1) first: these steps replace 
 6. Narrow the control's range below the saved sound's value. Look for: the warning in the checks and the confirmation. Upload (**changes the pedal**) and write down what the pedal does with that sound (kept, Invalid or refused): the protocol does not say, and this answers it for this firmware.
 7. Raise the chain's schema version and upload (**changes the pedal**). Look for: the sounds with values on that chain shown as Invalid, kept in the list, passing audio through.
 8. Save as JSON and Save as .bin, then Open file in editor for each. Look for: the files opening with the same chains, and Upload from file in the Configuration section accepting the JSON.
-9. If a touch screen is to hand: drag a node in the chain editor by its handle with a finger. Look for: the drop line, and the node moving. The app's own checks could not try touch.
+9. If a touch screen is to hand: drag a node in the chain editor's List view by its handle with a finger. Look for: the drop line, and the node moving. The app's own checks could not try touch.
 10. Put the pedal back: Upload from file the configuration from 5.1, and Restore from file the sounds from 2.3 (**changes the pedal**).
 
 ## 8. The pedal picture (protocol version 13)

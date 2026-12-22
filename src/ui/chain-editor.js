@@ -4,10 +4,11 @@
 
 import {
   BlockSetting, BlockSettingRange, SIDE_NAMES, blockSettings, chainProblems, childrenOf, dropPlace, effectNode, insertNode, isEmptyBlock,
-  isInsideSplit, isSplitSide, moveNode, nodeAt, nodeKind, removeNode, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings,
+  isInsideSplit, isSplitSide, moveNode, nodeAt, nodeKind, renameNode, setBlockKind, setBlockSetting, sharedKnobWarnings,
   splitNode, splitSettings, unwrapNode, walk, whyNotSplit, wrapNode,
 } from '../model/chain-model.js';
 import { drawingOfChain } from '../model/chain-drawing.js';
+import { ALREADY_THERE, applyDrop, dropOut } from '../model/chain-drop.js';
 import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
@@ -33,6 +34,9 @@ const BLOCK_LABELS = Object.freeze({ series: 'Series block', parallel: 'Parallel
 /** The palette's entry for a split, in place of an effect type key (which cannot hold a space). */
 const SPLIT_ITEM = ' split';
 
+/** The line under the drawing. */
+const DRAWING_HINT = 'Drag to rearrange: onto a wire for series, just above or below a block for parallel. Click a block to select it.';
+
 /** How far the pointer moves before a press becomes a drag, in pixels. */
 const DRAG_THRESHOLD = 5;
 
@@ -48,7 +52,8 @@ const DRAG_THRESHOLD = 5;
  * The tree follows the ARIA tree pattern: one node is selected and holds the
  * focus; Up and Down, Home and End move the selection; Alt+Up and Alt+Down
  * move the node; Delete deletes it. A toolbar acts on the selected node.
- * Nodes can also be dragged by their handles with a mouse, pen or touch
+ * The chain's drawing, above it, is edited by dragging (chain-drop.js).
+ * In the tree, nodes can also be dragged by their handles with a mouse, pen or touch
  * (pointer events), and effect types dragged in from the palette.
  */
 export class ChainEditor {
@@ -65,8 +70,10 @@ export class ChainEditor {
     this.selected = 'root';
     /** Whether the tree should take the focus after it is drawn. */
     this.focusTree = false;
-    /** @type {{ from: NodePath | null, key: string | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: HTMLElement } | null} */
+    /** @type {{ from: NodePath | null, key: string | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: Element } | null} */
     this.drag = null;
+    /** Whether the click that ends a drag is still to come, and is not to count as one. */
+    this.swallowClick = false;
     this.build();
   }
 
@@ -88,8 +95,10 @@ export class ChainEditor {
     const help = make('details', undefined, 'help');
     const helpList = make('ul');
     for (const line of [
-      'In the tree, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. The buttons above the tree do the same, and more.',
-      'Drag a node by its handle (⠿), with a mouse, pen or touch, to move it, or an effect type from the list to add it. Esc cancels a drag.',
+      'In the drawing, drag an effect with a mouse, pen or touch to move it, or drag one in from the list above. Drop it on a wire, or on the end of a block, to put it in series there. Drop it just above or below a block to put it in parallel with it. An amber mark shows where it will go. Esc cancels a drag.',
+      'The Σ bar of a parallel block and the L and R bars of a split stand for the whole block: drag one to move the block, or click it to see its settings.',
+      'A parallel block made by dropping one effect beside another starts with its dry level at 0, so only the two effects are heard. A parallel block left with one branch goes, unless its dry signal or a setting of its own can be heard.',
+      'In the list view, Up and Down, Home and End select a node; Alt+Up and Alt+Down move it; Delete deletes it; F2 renames it. Nodes can be dragged there too, by the handle (⠿). The buttons under the drawing act on the selected node.',
       'A split runs its left side on the left channel and its right side on the right, each in mono. An empty side passes its channel through dry. With one output plugged in, the pedal mixes both sides; on the amp build it always does.',
       'A split block always has two sides: Move up and Move down swap them with their levels, and Move into the block above, from the first place on the right side, goes to the left.',
       'In On the pedal, drag a control onto a knob or into the display’s rows, or a selected effect’s parameter onto a knob to make a control for it. Each knob’s menu, and the rows’ buttons, do the same from the keyboard.',
@@ -110,7 +119,7 @@ export class ChainEditor {
     this.pulse = this.select('LED shows the tempo pulse of', () => this.changeLed('pulse', this.pulse.value));
     const schemaHint = make('p', 'Raise the schema version when a change means saved sounds no longer fit. Sounds on this chain with values then show as Invalid on the pedal (they are kept). Structure edits here move sounds’ values to their nodes’ new numbers instead.', 'hint');
 
-    const treeHead = make('h4', 'Blocks and effects');
+    const treeHead = make('h4', 'Signal path');
     this.toolbar = make('div', undefined, 'buttons chain-toolbar');
     this.toolbar.setAttribute('role', 'toolbar');
     this.toolbar.setAttribute('aria-label', 'Selected node');
@@ -128,8 +137,16 @@ export class ChainEditor {
       remove: button('Delete', () => this.remove()),
     };
     this.toolbar.append(...Object.values(this.tools));
-    this.drawing = new ChainDrawingView((id) => { this.selected = id; this.render(); });
-    const drawingHint = make('p', 'The signal path, drawn from the list below. Click a block to select it.', 'hint');
+    this.drawing = new ChainDrawingView((id) => { this.selected = id; this.render(); }, (e, id, source) => {
+      const { path } = this.entryNamed(id);
+      if (path.length) this.pointerDown(e, path, null, source);
+    });
+    this.drawing.root.tabIndex = -1;
+    // The line under the drawing: a hint, and while a node is dragged a bin.
+    this.bin = make('p', DRAWING_HINT, 'hint drop-bin');
+    this.ghost = make('div', '', 'drag-ghost');
+    this.ghost.setAttribute('aria-hidden', 'true');
+    this.ghost.hidden = true;
     this.selectedText = make('p', '', 'hint');
     this.treeBox = make('div', undefined, 'chain-tree');
     this.tree = make('ul');
@@ -138,11 +155,13 @@ export class ChainEditor {
     this.marker = make('div', undefined, 'drop-marker');
     this.marker.hidden = true;
     this.treeBox.append(this.tree, this.marker);
-    const dragHint = make('p', 'Drag a node by its handle (⠿), or an effect type or split from the list below, to move or add it. Esc cancels a drag.', 'hint');
+    const dragHint = make('p', 'Drag a node by its handle (⠿), or an effect or split from the list above, to move or add it. Esc cancels a drag.', 'hint');
 
     const paletteHead = make('h4', 'Add an effect or a split');
     this.palette = make('div', undefined, 'palette');
-    const paletteHint = make('p', 'Adds it after the selected node, or at the end of the selected block. With a split selected, it goes on the first empty side, or else the right.', 'hint');
+    const paletteHint = make('p', 'Drag one into the drawing. Clicking one adds it after the selected node, or at the end of the selected block; with a split selected, on the first empty side, or else the right.', 'hint');
+    this.list = /** @type {HTMLDetailsElement} */ (make('details', undefined, 'list-view'));
+    this.list.append(make('summary', 'List view'), this.treeBox, dragHint);
 
     this.settingsHead = make('h4', 'Parallel block settings');
     this.settingsBox = make('div');
@@ -154,13 +173,22 @@ export class ChainEditor {
     this.controls = new ControlsPart(this);
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
-    c.append(this.heading, top, help, this.fields, schemaHint, treeHead, drawingHint, this.drawing.root, this.selectedText, this.toolbar, this.treeBox, dragHint,
-      paletteHead, paletteHint, this.palette, this.settingsHead, this.settingsHint, this.settingsBox, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
+    c.append(this.heading, top, help, this.fields, schemaHint, paletteHead, paletteHint, this.palette,
+      treeHead, this.drawing.root, this.bin, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', () => this.endDrag(null));
     this.edge = new EdgeScroll((x, y) => this.onPointerMove(/** @type {PointerEvent} */ (/** @type {unknown} */ ({ pointerId: this.drag?.pointerId, clientX: x, clientY: y, preventDefault() {} }))));
+    window.addEventListener('pointerdown', () => { this.swallowClick = false; }, true);
+    window.addEventListener('click', (e) => {
+      // A drag released where it began, or with its source captured, ends in
+      // a click there, which would select or add. The keyboard's have detail 0.
+      if (!this.swallowClick || !e.detail) return;
+      this.swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
     window.addEventListener('keydown', (e) => { if (this.drag?.started && e.key === 'Escape') { e.preventDefault(); this.endDrag('Drag cancelled.'); } }, true);
   }
 
@@ -228,10 +256,21 @@ export class ChainEditor {
     this.focusTree ||= !!active && this.tree.contains(active);
     this.host.apply(result.draft, parts.join(' '));
     // A toolbar button the edit disabled hands the focus to the tree.
-    if (active && this.toolbar.contains(active) && /** @type {HTMLButtonElement} */ (active).disabled) {
-      /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'))?.focus();
-    }
+    if (active && this.toolbar.contains(active) && /** @type {HTMLButtonElement} */ (active).disabled) this.focusSelected();
     return true;
+  }
+
+  /** Puts the focus on the selected node in the list, or on the drawing while the list is closed. */
+  focusSelected() {
+    const row = /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'));
+    if (this.list.open && row) row.focus();
+    else this.drawing.root.focus();
+  }
+
+  /** The place of a node of the chain, the root if none has the name. @param {string} name */
+  entryNamed(name) {
+    const entries = walk(/** @type {Record<string, any>} */ (this.chain));
+    return entries.find((e) => e.name === name) ?? entries[0];
   }
 
   /** The selected node's place, falling back to the root. */
@@ -387,7 +426,7 @@ export class ChainEditor {
     const next = siblings[i + 1]?.as ?? siblings[i - 1]?.as ?? (path.length > 1 ? nodeAt(chain, path.slice(0, -1)).as : 'root');
     /** @type {string[]} */
     let dropped = [];
-    this.edit((c) => { const r = removeNode(c, path); dropped = r.dropped; return r.chain; },
+    this.edit((c) => { const r = dropOut(c, /** @type {string} */ (name)); dropped = r.dropped; return r.chain; },
       `Deleted ${name}.${side ? ` The split’s ${SIDE_NAMES[i].toLowerCase()} side is now dry.` : ''}`, { select: next, dropped: () => dropped });
   }
 
@@ -495,7 +534,7 @@ export class ChainEditor {
 
   // ------------------------------------------------------------ drag and drop
 
-  /** @param {PointerEvent} e @param {NodePath | null} from @param {string | null} key @param {HTMLElement} source */
+  /** @param {PointerEvent} e @param {NodePath | null} from @param {string | null} key @param {Element} source */
   pointerDown(e, from, key, source) {
     if (e.button !== 0) return;
     this.drag = { from, key, place: null, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false, source };
@@ -512,12 +551,79 @@ export class ChainEditor {
       // may refuse it (a pointer it no longer tracks), and the drag goes on.
       try { d.source.setPointerCapture?.(e.pointerId); } catch { /* not captured */ }
       this.treeBox.classList.add('dragging');
+      document.body.classList.add('chain-dragging');
+      this.swallowClick = true;
+      const node = d.from && nodeAt(/** @type {any} */ (this.chain), d.from);
+      this.ghost.textContent = node ? this.label(node) : d.key === SPLIT_ITEM ? 'Split' : this.host.catalogue.types.get(d.key ?? '')?.name ?? d.key;
+      this.ghost.hidden = false;
+      if (node) {
+        this.drawing.fade(node.as);
+        this.bin.textContent = `Drop here to delete ${this.ghost.textContent}`;
+        this.bin.classList.add('ready');
+      }
     }
     e.preventDefault();
     this.edge.move(e.clientX, e.clientY);
+    this.ghost.style.left = `${e.clientX + 14}px`;
+    this.ghost.style.top = `${e.clientY + 14}px`;
+    this.bin.classList.toggle('over', this.overBin(e));
+    if (this.drawing.contains(e.clientX, e.clientY)) this.drawing.scrollNear(e.clientX);
+    const drop = this.dropOnDrawing(e);
+    this.drawing.mark(drop && !drop.why ? drop.place : null);
+    this.ghost.classList.toggle('refused', !!drop?.why && drop.why !== ALREADY_THERE);
     const rows = this.layout();
-    d.place = dropPlace(rows, e.clientY, d.from);
+    d.place = this.overTree(e) ? dropPlace(rows, e.clientY, d.from) : null;
     this.showMarker(rows, d.place);
+  }
+
+  /** Whether a drag of a node is over the bin. @param {PointerEvent} e */
+  overBin(e) {
+    const r = this.bin.getBoundingClientRect();
+    return !!this.drag?.from && e.clientX >= r.left && e.clientX <= r.right && e.clientY > r.top && e.clientY <= r.bottom;
+  }
+
+  /** @param {PointerEvent} e */
+  overTree(e) {
+    const box = this.treeBox.getBoundingClientRect();
+    return this.list.open && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top - 20 && e.clientY <= box.bottom + 20;
+  }
+
+  /**
+   * What releasing the drag here would do in the drawing, or null if it is
+   * not over a place there.
+   * @param {PointerEvent} e
+   * @returns {{ place: import('../model/chain-drawing.js').Place, what: import('../model/chain-drop.js').Dropped, why: string | null } | null}
+   */
+  dropOnDrawing(e) {
+    const d = this.drag;
+    if (!d || !this.drawing.contains(e.clientX, e.clientY)) return null;
+    const place = this.drawing.placeAt(e.clientX, e.clientY);
+    if (!place) return null;
+    const chain = /** @type {Record<string, any>} */ (this.chain);
+    const what = d.from ? { move: /** @type {string} */ (nodeAt(chain, d.from).as) } : { add: d.key === SPLIT_ITEM ? splitNode() : effectNode(/** @type {string} */ (d.key)) };
+    try {
+      applyDrop(chain, what, place);
+      return { place, what, why: null };
+    } catch (err) {
+      return { place, what, why: /** @type {Error} */ (err).message };
+    }
+  }
+
+  /** Drops a node in the drawing, as one edit. @param {import('../model/chain-drawing.js').Place} place @param {import('../model/chain-drop.js').Dropped} what */
+  drop(place, what) {
+    const { node, path } = this.entryNamed(place.id);
+    const target = path.length || nodeKind(node) !== 'series' ? this.label(node) : 'the chain';
+    const label = this.label('move' in what ? this.entryNamed(what.move).node : what.add);
+    const empty = isEmptyBlock(node);
+    const where = empty ? (path.length ? `on the split’s ${SIDE_NAMES[path[path.length - 1]]?.toLowerCase()} side` : 'in the chain')
+      : place.where === 'first' ? `in ${target}, as its first branch`
+        : place.where === 'above' || place.where === 'below' ? `in parallel with ${target}` : `${place.where} ${target}`;
+    /** @type {string[]} */
+    let dropped = [];
+    let name = '';
+    const done = this.edit((c) => { const r = applyDrop(c, what, place); ({ dropped, name } = r); return r.chain; },
+      `Put ${label} ${where}.`, { dropped: () => dropped });
+    if (done) { this.selected = name; this.render(); }
   }
 
   /** @param {PointerEvent} e */
@@ -525,11 +631,23 @@ export class ChainEditor {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     if (!d.started) { this.drag = null; return; }
-    const box = this.treeBox.getBoundingClientRect();
-    const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top - 20 && e.clientY <= box.bottom + 20;
+    if (this.overBin(e)) {
+      const name = nodeAt(/** @type {any} */ (this.chain), /** @type {NodePath} */ (d.from)).as;
+      this.endDrag(null);
+      this.selected = name;
+      this.remove();
+      return;
+    }
+    if (this.drawing.contains(e.clientX, e.clientY)) {
+      const drop = this.dropOnDrawing(e);
+      this.endDrag(!drop ? 'Not dropped: drop it on a wire, or on, above or below a block.' : drop.why ? `Not dropped: ${drop.why}.` : null);
+      if (drop && !drop.why) this.drop(drop.place, drop.what);
+      return;
+    }
+    const inside = this.overTree(e);
     // Where it is released decides, whether or not a move arrived there first.
     const place = inside ? dropPlace(this.layout(), e.clientY, d.from) : null;
-    this.endDrag(place ? null : inside ? 'Not moved: it is already there, that place is inside it, or it is a split, which takes nodes only on its sides.' : 'Not moved: drop it on the tree.');
+    this.endDrag(place ? null : inside ? 'Not moved: it is already there, that place is inside it, or it is a split, which takes nodes only on its sides.' : 'Not dropped: drop it on the drawing.');
     if (!place) return;
     if (d.key) { this.addType(d.key, place); return; }
     const from = /** @type {NodePath} */ (d.from);
@@ -551,6 +669,13 @@ export class ChainEditor {
     this.edge.stop();
     this.marker.hidden = true;
     this.treeBox.classList.remove('dragging');
+    document.body.classList.remove('chain-dragging');
+    this.ghost.hidden = true;
+    this.ghost.classList.remove('refused');
+    this.bin.textContent = DRAWING_HINT;
+    this.bin.classList.remove('ready', 'over');
+    this.drawing.mark(null);
+    this.drawing.fade(null);
     for (const r of this.tree.querySelectorAll('.drop-into')) r.classList.remove('drop-into');
     if (said) this.host.say(said);
   }
@@ -660,7 +785,7 @@ export class ChainEditor {
       : [make('li', 'No problems found in this chain.')]), ...warnings.map((w) => make('li', w)));
     if (this.focusTree) {
       this.focusTree = false;
-      /** @type {HTMLElement | null} */ (this.tree.querySelector('[aria-selected="true"]'))?.focus();
+      this.focusSelected();
     }
   }
 
