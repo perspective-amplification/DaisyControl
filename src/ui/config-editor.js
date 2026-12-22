@@ -16,7 +16,7 @@ import { chooseLibraryChain } from './library-dialog.js';
 import { BUILT_IN_LIBRARY, offerChain } from '../model/chain-library.js';
 import { LibraryFetchError, LibraryShelf, chainAddress, fetchChainFile } from '../model/library-fetch.js';
 import { ChainEditor } from './chain-editor.js';
-import { button, make } from './dom.js';
+import { button, make, saveBlob } from './dom.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
 /** @typedef {import('../model/config-draft.js').PedalFacts} PedalFacts */
@@ -68,18 +68,6 @@ function row(cells, problem) {
   });
   if (problem) tr.lastElementChild?.classList.add('problem');
   return tr;
-}
-
-/** @param {Blob} blob @param {string} name */
-function saveBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = /** @type {HTMLAnchorElement} */ (make('a'));
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

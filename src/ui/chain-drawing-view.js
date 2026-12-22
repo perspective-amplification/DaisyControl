@@ -2,10 +2,11 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { labelLines, layOut, pathText, placeAt } from '../model/chain-drawing.js';
+import { layOut, pathText, placeAt } from '../model/chain-drawing.js';
 import { noteText } from '../model/chain-notes.js';
+import { chainSvg, drawingFileName, pointsText, shapeMarks } from '../model/chain-svg.js';
 import { firstOrLast, stopText } from '../model/chain-keys.js';
-import { make } from './dom.js';
+import { make, saveBlob } from './dom.js';
 
 /** @typedef {import('../model/chain-drawing.js').DrawNode} DrawNode */
 /** @typedef {import('../model/chain-drawing.js').Shape} Shape */
@@ -23,54 +24,9 @@ function svg(tag, attributes, text) {
 /** @param {Shape} s @param {boolean} selected */
 function drawShape(s, selected) {
   const g = svg('g', { class: `shape${selected ? ' selected' : ''}${s.id === null ? '' : ' node'}`, transform: `translate(${s.x} ${s.y})` });
-  if (s.id !== null) {
-    /** @type {SVGElement} */ (g).dataset.node = s.id;
-    g.append(svg('title', {}, s.label + noteText(s.note)));
-  }
-  const mid = s.w / 2;
-  const text = (/** @type {number} */ y, /** @type {string} */ t) => svg('text', { x: mid, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, t);
-  if (s.type === 'port') {
-    // Port.Input's outline: square behind, pointed in front.
-    const tip = s.w - s.h / 2;
-    g.append(svg('polygon', { points: `0,0 ${tip},0 ${s.w},${s.h / 2} ${tip},${s.h} 0,${s.h}` }), svg('text', { x: tip / 2 + 2, y: s.h / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, s.label));
-    return g;
-  }
-  g.append(svg('rect', { width: s.w, height: s.h }));
-  if (s.type === 'effect') {
-    const lines = labelLines(s.label);
-    const value = s.note?.value;
-    const middle = s.h / 2 - (value ? 7 : 0);
-    lines.forEach((l, i) => g.append(text(middle + (i - (lines.length - 1) / 2) * 14, l)));
-    if (value) {
-      const t = text(s.h - 9, value.length > 17 ? `${value.slice(0, 16)}…` : value);
-      t.setAttribute('class', 'small');
-      g.append(t);
-    }
-    if (s.note?.cost) g.append(svg('text', { class: 'small', x: s.w, y: s.h + 11, 'text-anchor': 'end', 'dominant-baseline': 'central' }, s.note.cost));
-  } else if (s.type === 'sum') {
-    // The sigma of Block.SummingNode.
-    const y = s.h / 2;
-    g.append(svg('polyline', { points: [[7, -9], [-7, -9], [0, 0], [-7, 9], [7, 9]].map(([x, v]) => `${mid + x},${y + v}`).join(' ') }));
-  } else (s.at ?? []).forEach((y, i) => g.append(text(y, i ? 'R' : 'L')));
-  if (s.note?.knobs.length) g.append(...drawKnobs(s.note, s.type === 'effect' ? 0 : mid - KNOB_W / 2, s.h + 4, s.type === 'effect' ? (s.note.cost ? 2 : 3) : 1));
+  if (s.id !== null) /** @type {SVGElement} */ (g).dataset.node = s.id;
+  g.append(...shapeMarks(s).map((m) => svg(m.tag, m.attributes, m.text)));
   return g;
-}
-
-/** A knob badge's width. */
-const KNOB_W = 24;
-
-/**
- * Badges for the knobs that work a block; "+2" for those there is no room for.
- * @param {import('../model/chain-notes.js').Note} note @param {number} x @param {number} y @param {number} most
- */
-function drawKnobs(note, x, y, most) {
-  const all = note.knobs;
-  const shown = all.length > most ? [...all.slice(0, Math.max(0, most - 1)), `+${all.length - Math.max(0, most - 1)}`] : all;
-  return shown.flatMap((k, i) => {
-    const at = x + i * (KNOB_W + 3);
-    return [svg('rect', { class: 'knob', x: at, y, width: KNOB_W, height: 14, rx: 7 }),
-      svg('text', { class: 'small', x: at + KNOB_W / 2, y: y + 7.5, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, k)];
-  });
 }
 
 /** For masks' ids, which are the page's. */
@@ -84,7 +40,7 @@ let masks = 0;
 function doubleWires(d) {
   const id = `stereo-wires-${++masks}`;
   const mask = svg('mask', { id, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: d.width, height: d.height });
-  const lines = (/** @type {string} */ cls) => d.wires.map((w) => svg('polyline', { class: cls, points: w.map((p) => p.join(',')).join(' ') }));
+  const lines = (/** @type {string} */ cls) => d.wires.map((w) => svg('polyline', { class: cls, points: pointsText(w) }));
   mask.append(...lines('mask-show'), ...lines('mask-hide'));
   const fill = svg('rect', { class: 'stereo-wires', width: d.width, height: d.height, mask: `url(#${id})` });
   return [mask, fill];
@@ -151,7 +107,7 @@ export class ChainDrawingView {
     const d = layOut(this.node, this.width);
     const image = svg('svg', { width: d.width, height: d.height, viewBox: `0 0 ${d.width} ${d.height}`, role: this.selectable ? 'listbox' : 'img', 'aria-label': `Signal path: ${pathText(this.node)}` });
     if (this.stereo && d.wires.length) image.append(...doubleWires(d));
-    for (const w of this.stereo ? d.mono : [...d.wires, ...d.mono]) image.append(svg('polyline', { class: 'wire', points: w.map((p) => p.join(',')).join(' ') }));
+    for (const w of this.stereo ? d.mono : [...d.wires, ...d.mono]) image.append(svg('polyline', { class: 'wire', points: pointsText(w) }));
     for (const [cx, cy] of d.dots) image.append(svg('circle', { class: 'dot', cx, cy, r: 3 }));
     for (const n of d.notes) image.append(svg('text', { class: 'note', x: n.x, y: n.y, 'text-anchor': 'middle' }, n.text));
     const shapes = d.shapes.map((s) => drawShape(s, s.id !== null && s.id === this.selected));
@@ -165,6 +121,14 @@ export class ChainDrawingView {
     this.root.replaceChildren(image);
     if (focused) this.focus();
     this.root.scrollLeft = scrollLeft;
+  }
+
+  /** Saves the drawing as an SVG file, laid out for a page and not this screen. @param {string} name The chain's @returns {string | null} The file's name */
+  save(name) {
+    if (!this.node) return null;
+    const file = drawingFileName(name);
+    saveBlob(new Blob([chainSvg(this.node, { title: name, stereo: this.stereo })], { type: 'image/svg+xml' }), file);
+    return file;
   }
 
   /** Makes each node an option, once. @param {SVGElement} image @param {import('../model/chain-drawing.js').Drawing} d @param {SVGElement[]} shapes */

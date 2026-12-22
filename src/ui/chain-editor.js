@@ -128,6 +128,7 @@ export class ChainEditor {
       'In the drawing, Left and Right follow the signal, Up and Down go between lanes, and Home and End go to its ends. With Alt they move the selected block: Alt+Left and Alt+Right along its lane or out of it, Alt+Up and Alt+Down to the next lane, or into parallel with the block before it. Delete deletes it, and F2 renames it.',
       'Under each effect are the knobs that work it and what it costs the processor, and in it the first parameter on its display, with its value when the chain starts. Double wires carry stereo; single ones, inside a split and on the amp build, carry one channel.',
       'Drag a knob from the strip under the drawing onto a block, or select the block and click the knob, to choose what it works there. A parameter the chain fixes gets a control that starts at the fixed value.',
+      'Save the drawing makes a picture of the chain as it stands, for a document, a web page or printing. It cannot be opened here again: Save as JSON, beside the chain in the configuration, saves the chain itself.',
       'Without dragging: select a block, choose above the drawing where the next effect goes, and click the effect.',
       'The Σ bar of a parallel block and the L and R bars of a split stand for the whole block: drag one to move the block, or click it to see its settings.',
       'A parallel block made by dropping one effect beside another starts with its dry level at 0, so only the two effects are heard. A parallel block left with one branch goes, unless its dry signal or a setting of its own can be heard.',
@@ -179,6 +180,12 @@ export class ChainEditor {
     // The line under the drawing: a hint, and while a node is dragged a bin.
     this.bin = make('p', DRAWING_HINT, 'hint drop-bin');
     this.costText = make('p', '', 'hint');
+    this.saveDrawing = button('Save the drawing (SVG)', () => {
+      const file = this.drawing.save(this.chain?.name || this.chain?.key || '');
+      if (file) this.host.say(`Saved the drawing as ${file}.`);
+    });
+    const saveRow = make('div', undefined, 'buttons');
+    saveRow.append(this.saveDrawing);
     this.knobStrip = make('div', undefined, 'knob-strip');
     this.knobStrip.setAttribute('role', 'group');
     this.knobStrip.setAttribute('aria-label', 'Knobs, to put on a block');
@@ -231,7 +238,7 @@ export class ChainEditor {
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
     c.append(this.heading, top, help, this.fields, schemaHint, paletteHead, paletteHint, this.places, this.palette,
-      treeHead, this.drawing.root, this.bin, this.knobStrip, this.costText, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
+      treeHead, this.drawing.root, this.bin, this.knobStrip, this.costText, saveRow, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));

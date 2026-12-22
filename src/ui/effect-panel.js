@@ -10,6 +10,7 @@ import { drawingOfRecord } from '../model/chain-drawing.js';
 import { noteRecord } from '../model/chain-notes.js';
 import { describeChain, setByNotes } from '../model/chain-text.js';
 import { ChainDrawingView } from './chain-drawing-view.js';
+import { button } from './dom.js';
 import { paramRow } from './param-row.js';
 
 /** @typedef {import('../model/session.js').PedalSession} PedalSession */
@@ -191,7 +192,10 @@ export class EffectPanel {
     };
     const h = document.createElement('h4');
     h.textContent = 'Blocks and effects';
-    details.append(this.drawing.root, h, structureList(text.structure));
+    const save = document.createElement('div');
+    save.className = 'buttons';
+    save.append(button('Save the drawing (SVG)', () => { this.drawing.save(effect.root.name || effect.root.key); }));
+    details.append(this.drawing.root, save, h, structureList(text.structure));
     section('Fixed settings', text.fixed);
     section('Starting values', text.starts, 'Free inner parameters start here, and Reset goes back here.');
     section('Controls', text.controls);

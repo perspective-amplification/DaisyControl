@@ -53,3 +53,15 @@ export function selectOf(options, value) {
   sel.value = value;
   return sel;
 }
+
+/** Saves a file through the browser. @param {Blob} blob @param {string} name */
+export function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = /** @type {HTMLAnchorElement} */ (make('a'));
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

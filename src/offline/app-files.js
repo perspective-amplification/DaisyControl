@@ -58,6 +58,7 @@ export const APP_FILES = Object.freeze([
   'src/model/library-fetch.js',
   'src/model/chain-model.js',
   'src/model/chain-notes.js',
+  'src/model/chain-svg.js',
   'src/model/chain-panel.js',
   'src/model/chain-text.js',
   'src/model/config-draft.js',
