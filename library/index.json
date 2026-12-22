@@ -103,6 +103,25 @@
       "sha256": "b34e47010ea037e7be74aeecbbab60a35fb17eaa90f263b5c6226fd0b009d990"
     },
     {
+      "file": "chains/waterfall.json",
+      "key": "waterfall",
+      "name": "Waterfall",
+      "note": "A clean, chiming arpeggio sound for the Stone Roses' Waterfall. The bass is trimmed, a gentle compressor evens the notes out and a little treble is added; then a slow, shallow chorus, one short quiet echo and some reverb. The chorus is this chain's reading of the record's shimmer: no source says what was used. K4 Low Cut is for the guitar: up if a semi-hollow or a neck pickup sounds woolly, down if a single coil sounds thin. Turn K6 Reverb to 0 if the amp has its own. Play it into a clean amp.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "chorus",
+        "compressor",
+        "filter",
+        "reverb",
+        "slapback",
+        "tone_stack"
+      ],
+      "format": 2,
+      "requires": "1.5.0",
+      "sha256": "946782c598b7e17a6e66c33c96bd3ae991270f51e87aa1419802f18b5deee9ba"
+    },
+    {
       "file": "chains/wet_dry_wet.json",
       "key": "wet_dry_wet",
       "name": "Wet/Dry/Wet",
