@@ -2,6 +2,16 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.13.0
+
+Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20). The two new chains need DaisyFX v1.5.0: update the pedal in Settings and firmware to use them.
+
+- Two new chains in the library built into the app, under Add chain from library, so they are there offline and without a refresh:
+  - Wet/Dry/Wet: a dry centre with a slightly flat copy on the left and a slightly sharp one on the right, and a stereo reverb behind. For two amplifiers or headphones; with one output it sounds more like a chorus.
+  - Exciter: new harmonics above the notes played, under the untouched guitar. It brings up hiss too, so turn its Amount or Drive down for a noisy guitar.
+- DaisyFX v1.5.0 also adds two effects, Filter and Detune, and a Tone control for the delay. The app reads them from the pedal, so they needed no change here.
+- Both chains were played on pedals: Wet/Dry/Wet on the stereo and amp builds, the Exciter on the amp build.
+
 ## v1.12.0
 
 Works with DaisyFX v1.4.0 (protocol version 20), as v1.11.0 does; the pedal needs no update.
