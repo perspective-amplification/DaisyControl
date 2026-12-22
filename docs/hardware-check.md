@@ -248,7 +248,7 @@ Write down anything you had to try twice, and whether scrolling and dragging got
 
 ## 21. Restore defaults
 
-Needs DaisyFX with protocol version 22, on both builds. Everything saved on the pedal goes: Download to file first if you want any of it.
+Needs DaisyFX v1.7.0 or later (protocol version 22) and DaisyControl v1.17.0 or later, on both builds. Everything saved on the pedal goes: Download to file first if you want any of it.
 
 1. Change a setting (Tuner Ref, say) and Save current sound on any sound (**changes the pedal**).
 2. On the Configuration tab press Restore defaults (**changes the pedal**). Sends `RESTORE_DEFAULTS` after the confirmation; the pedal restarts. Look for: the pedal reconnecting by itself, "with the chains and sounds built into its firmware", and the source saying built in, none stored.

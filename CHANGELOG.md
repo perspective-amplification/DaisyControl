@@ -2,6 +2,15 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.17.0
+
+Needs DaisyFX v1.7.0 (protocol version 22). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.
+
+- New on the Configuration tab: Restore defaults. After a confirmation, the pedal deletes its stored sounds and configuration and restarts with the chains and sounds built into its firmware. Its settings stay as they are. To keep any of what is on the pedal, use Download to file first.
+- With DaisyFX v1.7.0, a firmware update brings its new built-in sounds as well as its chains, until you save a sound or upload a configuration. A pedal that has run earlier firmware already has a stored sound list, so press Restore defaults once after updating to get this.
+- DaisyFX v1.7.0's built-in configuration adds Exciter and Wet/Dry/Wet, each with a sound, and a second Flanger sound just before Sandman.
+- Tried by the owner on the stereo and amp builds, with the app run on a computer. Not yet tried on the tablet.
+
 ## v1.16.0
 
 Needs DaisyFX v1.6.0 (protocol version 21). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.
