@@ -527,8 +527,8 @@ Asked by the owner 2026-12-15, planned 2026-12-22. The amp build's cab simulator
 
 - [x] Protocol version 23: listing, loading and deleting IRs, and the Cab setting; the fake pedal with them (2026-12-22).
 - [x] Reading a `.wav` file and preparing it for the pedal, and the Cab impulse responses section on the Settings and firmware tab ([how it works](docs/design/architecture.md#cab-impulse-responses)). No IRs come with the app, as most are licensed. Tests cover the reader, the conversion, the record and the store; checked in a browser with the demo pedal, desktop and phone width.
-- [ ] On a pedal: hardware-check section 22, which is also DaisyFX's step 4 (listening). Whether an IR's level sits well against the filters is to be judged there.
-- [ ] Release with DaisyFX's protocol version 23 firmware, the firmware first.
+- [x] On a pedal: hardware-check section 22, which is also DaisyFX's step 4 (listening). All good on the amp build (the owner, 2026-12-22, with the app run locally). Not yet tried on the tablet, or on the stereo build.
+- [ ] Release as v1.18.0 after DaisyFX v1.8.0; both prepared 2026-12-22.
 
 ## Protocol document issues
 
@@ -563,6 +563,6 @@ Finished most recently; the owner has not chosen what comes next (do not connect
 
 4. **Restore defaults** (asked for by the owner 2026-12-22, who wants the built-in configuration always to be a good baseline; DaisyFX's roadmap, "Restore the defaults"): a button on the Configuration tab, with protocol version 22. The pedal deletes its stored sounds and configuration and restarts on its firmware's own; from then until a sound is saved, updates bring new default sounds too. Built 2026-12-22; it works on both builds (the owner, the same day, with the app run locally). Released 2026-12-22 as v1.17.0, with DaisyFX v1.7.0. Not yet checked on the tablet.
 
-5. **Cab impulse responses** (above): built 2026-12-22 with protocol version 23, not yet tried on a pedal or released. Next: hardware-check section 22.
+5. **Cab impulse responses** (above): built 2026-12-22 with protocol version 23, and all good on the amp build (the owner, the same day). Prepared as v1.18.0, with DaisyFX v1.8.0. Not yet checked on the tablet.
 
 Parked: the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied to each repository that uses it; no hurry, as each page already works round it); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

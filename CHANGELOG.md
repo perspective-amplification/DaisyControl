@@ -2,6 +2,16 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.18.0
+
+Needs DaisyFX v1.8.0 (protocol version 23). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.
+
+- New on the Settings and firmware tab: Cab impulse responses. Load recordings of guitar cabinets from .wav files into the pedal's 8 slots, and choose which one the amp build's right output plays through in place of the cab simulator's filters. The app comes with none.
+- The app converts a file for the pedal: one channel, at 48 kHz, without the quiet before the sound, up to 43 ms long, and at an even level. It says what it will do before anything is sent.
+- The pedal keeps impulse responses through firmware updates and Restore defaults, but cannot send one back, so keep your files. The stereo build keeps them and does not play them.
+- On the amp build, DaisyFX v1.8.0 leaves room for an impulse response, so the processor limits for a chain are lower: a warning at 57% (was 70%), and left out at 72% after an upload (was 85%) or at 79% on any other startup (was 92%). The built-in chains are all under the warning level.
+- Tried by the owner on the amp build, with the app run on a computer. Not yet tried on the tablet.
+
 ## v1.17.0
 
 Needs DaisyFX v1.7.0 (protocol version 22). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.

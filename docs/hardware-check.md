@@ -257,7 +257,7 @@ Needs DaisyFX v1.7.0 or later (protocol version 22) and DaisyControl v1.17.0 or 
 
 ## 22. Cab impulse responses
 
-Needs DaisyFX with protocol version 23, on the amp build, and one or two cabinet .wav files of your own. Patch the left output to the right input and listen to the right output, on headphones, an interface or a full-range speaker: a guitar speaker adds its own cabinet.
+Needs DaisyFX v1.8.0 or later (protocol version 23) and DaisyControl v1.18.0 or later, on the amp build, and one or two cabinet .wav files of your own. Patch the left output to the right input and listen to the right output, on headphones, an interface or a full-range speaker: a guitar speaker adds its own cabinet.
 
 1. On the Settings and firmware tab, Load… in slot 1 of Cab impulse responses (**changes the pedal**). Sends `PUT_CAB_IR` after the confirmation. Look for: the file described correctly (rate, channels, length), and the name and length in the slot after.
 2. Press Use (sends `SET_SETTING`), then Use the filters, a few times while playing. Look for: Cab in the settings list, and in the pedal's settings menu, following. Listen for: a gap too short to notice, no click, and a level near the filters'. Write down which is louder and by how much on Cab level.
