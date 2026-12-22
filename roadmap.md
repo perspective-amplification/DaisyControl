@@ -515,10 +515,10 @@ Agreed with the owner, 2026-12-21: the chain editor becomes a drawing of the sig
 
 1. **The drawing** (done, in v1.10.0): any chain as a schematic, in the chain editor and for the current sound (architecture document, "The chain as a schematic"). Checked in a browser with the demo pedal and with Mysterious, Streets and DaisyFX's split example, in both themes, at desktop, tablet and phone widths; not on the tablet itself.
 2. **Editing**, planned with the owner 2026-12-22 and in v1.10.0, for the tablet check:
-   - **A: dragging** (done): effects and splits from the palette, and blocks within the drawing, onto wires, beside blocks, onto a split's empty side and into a bin; the palette above the drawing and the tree in a List view. Checked in a browser with the demo pedal: with a mouse, and with simulated touch at phone width. Not checked with a real touch screen, where the question is whether dragging a block and scrolling the page get in each other's way.
+   - **A: dragging** (done): effects and splits from the palette, and blocks within the drawing, onto wires, beside blocks, onto a split's empty side and into a bin; the palette above the drawing and the tree in a List view. Checked in a browser with the demo pedal: with a mouse, and with simulated touch at phone width. The owner found that dragging works well on the tablet (v1.10.0, 2026-12-22).
    - **B: without dragging** (done): the arrow keys follow the signal and move between lanes, Alt+arrows move a block, Delete and F2 as in the list; and after, before, in parallel or a split's side chosen for the palette's buttons, for a tap or the keyboard. Checked in a browser with the demo pedal, at desktop and phone width; not with a screen reader.
    - DaisyChains' first split chain could be the first real thing built with it.
-3. **Annotation and knobs**: main values, processor cost and knob badges on the blocks; mono and stereo wires told apart; dragging a knob onto a block to pick a parameter for it.
+3. **Annotation and knobs** (done, not released): main values, processor cost and knob badges on the blocks; mono and stereo wires told apart; dragging a knob onto a block to pick a parameter for it. Checked in a browser with the demo pedal: dragging and clicking a knob with a mouse, and the keyboard. Not checked: dragging a knob by touch, an amp pedal's single wires, a screen reader, or a real pedal, whose effects have values and costs the demo's do not.
 4. **Export**: the drawing as SVG. A `.schematic` file for SchematicWeb could follow.
 
 ## Proposal: cab impulse responses
@@ -556,7 +556,7 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
-1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) are done. Released 2026-12-22 as v1.10.0. Next: check dragging by touch on the tablet (hardware-check section 20).
+1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) were released 2026-12-22 as v1.10.0, and dragging works well on the tablet. Step 3 (annotation and knobs) is done and not released. Next: release it, check it with a pedal (hardware-check section 20), then step 4.
 2. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses, once the graphical editor can build it.
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

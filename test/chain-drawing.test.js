@@ -6,18 +6,23 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { drawingOfChain, drawingOfRecord, labelLines, layOut, pathText, placeAt } from '../src/model/chain-drawing.js';
 import { compileChain } from '../src/model/chain-json.js';
+import { noteChain } from '../src/model/chain-notes.js';
 import { effectFromTypes } from '../src/model/chain-text.js';
 import { applyDrop } from '../src/model/chain-drop.js';
 import { withNames } from '../src/model/chain-model.js';
 
 const fx = (key, as) => ({ effect: key, as: as ?? key });
 const chainOf = (tree, rest = {}) => withNames({ key: 'x', name: 'X', tree, ...rest });
-const draw = (chain, width = 1000) => layOut(drawingOfChain(chain, (k) => k), width);
+const draw = (chain, width = 1000, noted = false) => {
+  const root = drawingOfChain(chain, (k) => k);
+  return layOut(noted ? noteChain(root, chain, { types: new Map(), costs: null }) : root, width);
+};
 const library = readdirSync('library/chains').map((f) => JSON.parse(readFileSync(`library/chains/${f}`, 'utf8')));
 const splitFile = JSON.parse(readFileSync('test/fixtures/chain-format-2.json', 'utf8'));
 
 /** Every problem a drawing could have, whatever the chain. */
-function faults(d) {
+function faults(d0) {
+  const d = { ...d0, wires: [...d0.wires, ...d0.mono] };
   const out = [];
   const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   d.shapes.forEach((a, i) => {
@@ -41,7 +46,8 @@ function faults(d) {
 }
 
 /** Whether the wires, dots and shapes join In to Out. */
-function joined(d) {
+function joined(d0) {
+  const d = { ...d0, wires: [...d0.wires, ...d0.mono] };
   const on = ([x, y], w) => w.some(([bx, by], i) => i && x >= Math.min(bx, w[i - 1][0]) && x <= Math.max(bx, w[i - 1][0]) && y >= Math.min(by, w[i - 1][1]) && y <= Math.max(by, w[i - 1][1]));
   const edge = ([x, y], s) => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h;
   const seen = new Set([d.shapes.find((s) => s.label === 'In')]);
@@ -101,9 +107,11 @@ test('nothing overlaps or comes apart: the library’s chains, a split and neste
   const nested = chainOf({ series: [fx('a'), { parallel: [{ series: [...'bcdef'].map((k) => fx(k)) }, { parallel: [fx('g'), { series: [fx('h'), fx('i')] }] }, fx('j')] }, { split: [{ series: [fx('k'), fx('l'), { parallel: [fx('m'), fx('n')] }] }, { series: [] }] }, fx('o')] });
   for (const chain of [...library.map(withNames), withNames(splitFile), nested]) {
     for (let width = 200; width <= 1400; width += 40) {
-      const d = draw(chain, width);
-      assert.deepEqual(faults(d), [], `${chain.name} at ${width}`);
-      assert.ok(joined(d), `${chain.name} at ${width}: something is not joined up`);
+      for (const noted of [false, true]) {
+        const d = draw(chain, width, noted);
+        assert.deepEqual(faults(d), [], `${chain.name} at ${width}`);
+        assert.ok(joined(d), `${chain.name} at ${width}: something is not joined up`);
+      }
     }
   }
 });
@@ -136,7 +144,7 @@ test('where a drop goes: a block’s ends, above and below it, and the wires', (
 test('every point of a drawing gives a place that can take an effect, marked on it', () => {
   for (const chain of [...library.map(withNames), withNames(splitFile)]) {
     for (const width of [260, 700]) {
-      const d = draw(chain, width);
+      const d = draw(chain, width, true);
       const tried = new Set();
       for (let x = 0; x < d.width; x += 7) {
         for (let y = 0; y < d.height; y += 7) {
@@ -164,6 +172,15 @@ test('the pedal’s record of a chain draws as its JSON does', () => {
 
 test('a node with no name is refused, not taken for the root', () => {
   assert.throws(() => drawingOfChain({ key: 'x', tree: { series: [{ effect: 'a' }] } }, (k) => k), /no name/);
+});
+
+test('wires inside a split are mono, those outside it stereo', () => {
+  const d = draw(chainOf({ series: [fx('a'), { split: [{ parallel: [fx('b'), fx('c')] }, { series: [] }] }, fx('e')] }));
+  const bars = d.shapes.filter((s) => s.type === 'sides');
+  const within = (w) => w.every(([x]) => x >= bars[0].x && x <= bars[1].x + bars[1].w);
+  assert.ok(d.mono.length > 6 && d.mono.every(within));
+  assert.equal(d.wires.length, 4);
+  assert.ok(!d.wires.some(within));
 });
 
 test('labels fit two lines, and the path reads in words', () => {

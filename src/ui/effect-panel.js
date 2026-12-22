@@ -2,11 +2,12 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Mode, NONE_U8, ParamKind, Routing } from '../link/protocol.js';
+import { Mode, NONE_U8, ParamKind, Platform, Routing } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
 import { SIDE_NAMES } from '../model/chain-model.js';
 import { modeName } from '../model/session.js';
 import { drawingOfRecord } from '../model/chain-drawing.js';
+import { noteRecord } from '../model/chain-notes.js';
 import { describeChain, setByNotes } from '../model/chain-text.js';
 import { ChainDrawingView } from './chain-drawing-view.js';
 import { paramRow } from './param-row.js';
@@ -199,7 +200,7 @@ export class EffectPanel {
     const open = box.querySelector('details')?.open ?? false;
     details.open = open;
     box.replaceChildren(details);
-    this.drawing.show(drawingOfRecord(entry.record, effect));
+    this.drawing.show(noteRecord(drawingOfRecord(entry.record, effect), entry.record), null, session.conn.info?.platform !== Platform.AMP);
   }
 
   buildTree() {

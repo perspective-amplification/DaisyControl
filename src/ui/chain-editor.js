@@ -10,9 +10,13 @@ import {
 import { drawingOfChain } from '../model/chain-drawing.js';
 import { ALREADY_THERE, applyDrop, dropOut } from '../model/chain-drop.js';
 import { firstOrLast, moveTarget, neighbour } from '../model/chain-keys.js';
-import { editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
+import { giveKnob, knobChoices, noteChain } from '../model/chain-notes.js';
+import { knobUse } from '../model/chain-panel.js';
+import { capacity, editChain, entryKey, entryName, renameEntry } from '../model/config-draft.js';
+import { NOT_MEASURED, perMille } from '../model/configuration.js';
+import { knobLabel } from '../model/panel.js';
 import { isValidKey } from '../link/records.js';
-import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
+import { MAX_KEY_LENGTH, MAX_NAME_LENGTH, Platform } from '../link/protocol.js';
 import { askConfirm } from './dialog.js';
 import { button, focusedKey, make, refocus } from './dom.js';
 import { ChainDrawingView } from './chain-drawing-view.js';
@@ -79,7 +83,7 @@ export class ChainEditor {
     this.selected = 'root';
     /** Whether the tree should take the focus after it is drawn. */
     this.focusTree = false;
-    /** @type {{ from: NodePath | null, key: string | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: Element } | null} */
+    /** @type {{ from: NodePath | null, key: string | null, knob: number | null, place: ReturnType<typeof dropPlace>, pointerId: number, x: number, y: number, started: boolean, source: Element } | null} */
     this.drag = null;
     /** The draft's chain with every node named, kept while it is the same. @type {{ json: any, chain: any } | null} */
     this.named = null;
@@ -122,6 +126,8 @@ export class ChainEditor {
     for (const line of [
       'In the drawing, drag an effect with a mouse, pen or touch to move it, or drag one in from the list above. Drop it on a wire, or on the end of a block, to put it in series there. Drop it just above or below a block to put it in parallel with it. An amber mark shows where it will go. Esc cancels a drag.',
       'In the drawing, Left and Right follow the signal, Up and Down go between lanes, and Home and End go to its ends. With Alt they move the selected block: Alt+Left and Alt+Right along its lane or out of it, Alt+Up and Alt+Down to the next lane, or into parallel with the block before it. Delete deletes it, and F2 renames it.',
+      'Under each effect are the knobs that work it and what it costs the processor, and in it the first parameter on its display, with its value when the chain starts. Double wires carry stereo; single ones, inside a split and on the amp build, carry one channel.',
+      'Drag a knob from the strip under the drawing onto a block, or select the block and click the knob, to choose what it works there. A parameter the chain fixes gets a control that starts at the fixed value.',
       'Without dragging: select a block, choose above the drawing where the next effect goes, and click the effect.',
       'The Σ bar of a parallel block and the L and R bars of a split stand for the whole block: drag one to move the block, or click it to see its settings.',
       'A parallel block made by dropping one effect beside another starts with its dry level at 0, so only the two effects are heard. A parallel block left with one branch goes, unless its dry signal or a setting of its own can be heard.',
@@ -172,6 +178,10 @@ export class ChainEditor {
     this.drawing.root.addEventListener('focusin', () => { this.usedDrawing = true; });
     // The line under the drawing: a hint, and while a node is dragged a bin.
     this.bin = make('p', DRAWING_HINT, 'hint drop-bin');
+    this.costText = make('p', '', 'hint');
+    this.knobStrip = make('div', undefined, 'knob-strip');
+    this.knobStrip.setAttribute('role', 'group');
+    this.knobStrip.setAttribute('aria-label', 'Knobs, to put on a block');
     this.ghost = make('div', '', 'drag-ghost');
     this.ghost.setAttribute('aria-hidden', 'true');
     this.ghost.hidden = true;
@@ -221,7 +231,7 @@ export class ChainEditor {
     this.values = new ValuesPart(this);
     this.description = new DescriptionPart(this);
     c.append(this.heading, top, help, this.fields, schemaHint, paletteHead, paletteHint, this.places, this.palette,
-      treeHead, this.drawing.root, this.bin, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
+      treeHead, this.drawing.root, this.bin, this.knobStrip, this.costText, this.selectedText, this.toolbar, this.settingsHead, this.settingsHint, this.settingsBox, this.list, this.ghost, this.panel.root, this.controls.root, this.values.root, this.description.root, checksHead, this.checks);
 
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
@@ -563,7 +573,72 @@ export class ChainEditor {
   /** The chain as its drawing has it. */
   drawnChain() {
     const { types } = this.host.catalogue;
-    return drawingOfChain(/** @type {Record<string, any>} */ (this.chain), (key) => types.get(key)?.name ?? key);
+    const chain = /** @type {Record<string, any>} */ (this.chain);
+    return noteChain(drawingOfChain(chain, (key) => types.get(key)?.name ?? key), chain, { types, costs: this.host.pedalFacts()?.types ?? null });
+  }
+
+  // ------------------------------------------------------------ knobs on the drawing
+
+  /** The strip of the pedal's knobs under the drawing, each with what is on it. */
+  renderKnobs() {
+    const found = this.panel.panel();
+    this.knobStrip.hidden = !found;
+    if (!found) return;
+    const focused = focusedKey(this.knobStrip);
+    const use = knobUse(/** @type {any} */ (this.chain));
+    const controls = /** @type {any[]} */ (this.chain?.controls ?? []);
+    const { node, name } = this.selection();
+    this.knobStrip.replaceChildren(...Array.from({ length: found.panel.knobs }, (_, k) => {
+      const on = (use.get(k) ?? []).map((id) => controls.find((c) => c.id === id)?.name).join(', ');
+      const b = button('', () => { if (!this.drag) void this.knobOn(k, /** @type {string} */ (name)); }, `${knobLabel(k)}, ${on ? `with ${on}` : 'free'}: put it on ${this.label(node)}`);
+      b.className = 'knob-chip';
+      b.dataset.focus = `knob ${k}`;
+      b.append(make('strong', knobLabel(k)), make('span', on || 'free', on ? '' : 'hint'));
+      b.addEventListener('pointerdown', (e) => this.pointerDown(e, null, null, b, k));
+      return b;
+    }));
+    refocus(this.knobStrip, focused);
+  }
+
+  /** What the chain costs in all, as the configuration's table has it. */
+  renderCost() {
+    const pedal = this.host.pedalFacts();
+    const est = pedal && capacity(this.host.draft, pedal).chains[this.index];
+    this.costText.hidden = !est;
+    if (!est) return;
+    const word = { ok: '', warn: ' This is over the pedal’s warning level.', refuse: ' The pedal leaves a chain out at this level.', unmeasured: '' }[est.level];
+    this.costText.textContent = est.cpu === NOT_MEASURED ? 'Processor: not known for every effect.'
+      : `Processor: ${est.measured ? '' : 'about '}${perMille(est.cpu)} for the whole chain (${est.measured ? 'measured' : 'an estimate'}).${word}`;
+    this.costText.classList.toggle('problem', est.level === 'refuse');
+  }
+
+  /** Asks what a knob is to work in a node, and gives it that. @param {number} knob @param {string} name The node's */
+  async knobOn(knob, name) {
+    const { node, path } = this.entryNamed(name);
+    const label = nodeKind(node) === 'effect' || path.length ? this.label(node) : `the ${BLOCK_LABELS[nodeKind(node)].toLowerCase()}`;
+    const { types } = this.host.catalogue;
+    const chain = /** @type {any} */ (this.chain);
+    const choices = knobChoices(chain, name, types, knob);
+    this.selected = name;
+    this.render();
+    if (!choices.length) {
+      const unknown = nodeKind(node) === 'effect' && !types.has(node.effect);
+      this.host.say(`${knobLabel(knob)} not put on ${label}: ${nodeKind(node) === 'series' ? 'a series block has no settings of its own. Select an effect.'
+        : unknown ? 'its parameters are not known until the pedal has described it.' : 'there is nothing more in it for this knob to work.'}`);
+      return;
+    }
+    const on = (knobUse(chain).get(knob) ?? []).map((id) => chain.controls.find((/** @type {any} */ c) => c.id === id).name);
+    const answer = await askConfirm({
+      title: `Put ${knobLabel(knob)} on ${label}`,
+      lines: on.length ? [`${on.join(' and ')} will come off ${knobLabel(knob)}, and stay in the chain as ${on.length > 1 ? 'controls' : 'a control'} on no knob, unless you choose what is on it now.`] : [],
+      confirmLabel: `Put ${knobLabel(knob)} on it`,
+      choice: { label: 'What it works', options: choices },
+    });
+    this.drawing.focus();
+    const choice = answer && choices.find((c) => c.value === answer.value);
+    if (!choice || this.chain !== chain) return;
+    const done = giveKnob(chain, name, choice, knob);
+    this.edit(() => done.chain, `Put “${done.control}” on ${knobLabel(knob)}${done.off.length ? `, and took ${done.off.join(' and ')} off it` : ''}.`, { select: name });
   }
 
   /** @param {KeyboardEvent} e */
@@ -613,10 +688,10 @@ export class ChainEditor {
 
   // ------------------------------------------------------------ drag and drop
 
-  /** @param {PointerEvent} e @param {NodePath | null} from @param {string | null} key @param {Element} source */
-  pointerDown(e, from, key, source) {
+  /** @param {PointerEvent} e @param {NodePath | null} from @param {string | null} key @param {Element} source @param {number | null} [knob] */
+  pointerDown(e, from, key, source, knob = null) {
     if (e.button !== 0) return;
-    this.drag = { from, key, place: null, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false, source };
+    this.drag = { from, key, knob, place: null, pointerId: e.pointerId, x: e.clientX, y: e.clientY, started: false, source };
   }
 
   /** @param {PointerEvent} e */
@@ -633,7 +708,7 @@ export class ChainEditor {
       document.body.classList.add('chain-dragging');
       this.swallowClick = true;
       const node = d.from && nodeAt(/** @type {any} */ (this.chain), d.from);
-      this.ghost.textContent = node ? this.label(node) : d.key === SPLIT_ITEM ? 'Split' : this.host.catalogue.types.get(d.key ?? '')?.name ?? d.key;
+      this.ghost.textContent = d.knob !== null ? knobLabel(d.knob) : node ? this.label(node) : d.key === SPLIT_ITEM ? 'Split' : this.host.catalogue.types.get(d.key ?? '')?.name ?? d.key;
       this.ghost.hidden = false;
       if (node) {
         this.drawing.fade(node.as);
@@ -647,6 +722,10 @@ export class ChainEditor {
     this.ghost.style.top = `${e.clientY + 14}px`;
     this.bin.classList.toggle('over', this.overBin(e));
     if (this.drawing.contains(e.clientX, e.clientY)) this.drawing.scrollNear(e.clientX);
+    if (d.knob !== null) {
+      this.drawing.aim(this.drawing.nodeAt(e.clientX, e.clientY));
+      return;
+    }
     const drop = this.dropOnDrawing(e);
     this.drawing.mark(drop && !drop.why ? drop.place : null);
     this.ghost.classList.toggle('refused', !!drop?.why && drop.why !== ALREADY_THERE);
@@ -710,6 +789,12 @@ export class ChainEditor {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     if (!d.started) { this.drag = null; return; }
+    if (d.knob !== null) {
+      const name = this.drawing.nodeAt(e.clientX, e.clientY);
+      this.endDrag(name ? null : 'Not dropped: drop the knob on an effect, or on the bars of a parallel block or split.');
+      if (name) void this.knobOn(d.knob, name);
+      return;
+    }
     if (this.overBin(e)) {
       const name = nodeAt(/** @type {any} */ (this.chain), /** @type {NodePath} */ (d.from)).as;
       this.endDrag(null);
@@ -754,6 +839,7 @@ export class ChainEditor {
     this.bin.textContent = DRAWING_HINT;
     this.bin.classList.remove('ready', 'over');
     this.drawing.mark(null);
+    this.drawing.aim(null);
     this.drawing.fade(null);
     for (const r of this.tree.querySelectorAll('.drop-into')) r.classList.remove('drop-into');
     if (said) this.host.say(said);
@@ -818,7 +904,9 @@ export class ChainEditor {
     // Redrawing the tree (after undo, say) keeps the focus in it.
     if (this.tree.contains(document.activeElement)) this.focusTree = true;
     this.renderTree(chain, sel.name ?? 'root');
-    this.drawing.show(this.drawnChain(), sel.name ?? 'root');
+    this.drawing.show(this.drawnChain(), sel.name ?? 'root', this.host.conn.info?.platform !== Platform.AMP);
+    this.renderKnobs();
+    this.renderCost();
     const { path, node } = sel;
     const kind = nodeKind(node);
     const parent = path.length ? nodeAt(chain, path.slice(0, -1)) : null;

@@ -24,6 +24,7 @@ import { nodeNames } from './chain-text.js';
  * @property {DrawNode[]} children
  * @property {boolean} dry For a parallel block: whether the dry signal is, or can be, mixed in
  * @property {boolean} mono For a split: whether its sides are always mixed to mono
+ * @property {import('./chain-notes.js').Note} [note] What to say about it, which makes an effect's block taller
  */
 
 /**
@@ -32,6 +33,8 @@ import { nodeNames } from './chain-text.js';
  * @property {string | null} id The node it stands for; null for the ports
  * @property {number} x @property {number} y @property {number} w @property {number} h
  * @property {string} label Its full name
+ * @property {number} [foot] Room under a block for its knobs and cost
+ * @property {import('./chain-notes.js').Note} [note]
  * @property {number[]} [at] For 'sides', where L and R stand, down from y
  */
 
@@ -41,7 +44,8 @@ import { nodeNames } from './chain-text.js';
  * @typedef {object} Drawing
  * @property {number} width @property {number} height
  * @property {Shape[]} shapes
- * @property {Point[][]} wires
+ * @property {Point[][]} wires Those that carry stereo, on the stereo build
+ * @property {Point[][]} mono Those that carry one channel, inside a split
  * @property {Point[]} dots Where wires join
  * @property {{ x: number, y: number, text: string }[]} notes Words on a wire, centred
  * @property {Stretch[]} stretches Where something can go in series
@@ -58,16 +62,18 @@ import { nodeNames } from './chain-text.js';
 
 /** Sizes, in pixels. The block, ports and summing node take their forms from SchematicWeb's symbols. */
 export const Size = Object.freeze({
-  BLOCK_W: 96, BLOCK_H: 44, GAP: 24, LANE_GAP: 18, ROW_GAP: 28, TURN: 12, NODE_W: 28, NODE_PAD: 16, PORT_W: 44, PORT_H: 24, DRY_W: 48, DRY_H: 28, MARGIN: 10,
+  BLOCK_W: 96, BLOCK_H: 44, NOTED_H: 54, FOOT: 18, GAP: 24, LANE_GAP: 18, ROW_GAP: 28, TURN: 12, NODE_W: 28, NODE_PAD: 16, PORT_W: 44, PORT_H: 24, DRY_W: 48, DRY_H: 28, MARGIN: 10,
 });
 
 /** @param {Partial<Part>} p @returns {Part} */
-const part = (p) => ({ width: 0, height: 0, in: 0, out: 0, shapes: [], wires: [], dots: [], notes: [], stretches: [], ...p });
+const part = (p) => ({ width: 0, height: 0, in: 0, out: 0, shapes: [], wires: [], mono: [], dots: [], notes: [], stretches: [], ...p });
 
 /** Adds a part to another, moved into place. @param {Part} to @param {Part} p @param {number} dx @param {number} dy */
 function put(to, p, dx, dy) {
   to.shapes.push(...p.shapes.map((s) => ({ ...s, x: s.x + dx, y: s.y + dy })));
-  to.wires.push(...p.wires.map((w) => w.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy]))));
+  for (const kind of /** @type {const} */ (['wires', 'mono'])) {
+    to[kind].push(...p[kind].map((w) => w.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy]))));
+  }
   to.dots.push(...p.dots.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy])));
   to.notes.push(...p.notes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy })));
   to.stretches.push(...p.stretches.map((s) => ({ ...s, points: s.points.map((/** @type {Point} */ [x, y]) => /** @type {Point} */ ([x + dx, y + dy])) })));
@@ -96,9 +102,11 @@ const dryWire = (drop) => part({
 /** @param {DrawNode} node @param {number} max The width to keep within, where wrapping can @returns {Part} */
 function layNode(node, max) {
   if (node.kind === 'effect') {
+    const h = node.note ? Size.NOTED_H : Size.BLOCK_H;
+    const foot = node.note ? Size.FOOT : 0;
     return part({
-      width: Size.BLOCK_W, height: Size.BLOCK_H, in: Size.BLOCK_H / 2, out: Size.BLOCK_H / 2,
-      shapes: [{ type: 'effect', id: node.id, x: 0, y: 0, w: Size.BLOCK_W, h: Size.BLOCK_H, label: node.label }],
+      width: Size.BLOCK_W, height: h + foot, in: h / 2, out: h / 2,
+      shapes: [{ type: 'effect', id: node.id, x: 0, y: 0, w: Size.BLOCK_W, h, label: node.label, ...(node.note && { foot, note: node.note }) }],
     });
   }
   if (node.kind === 'series') return laySeries(node, max);
@@ -216,7 +224,7 @@ function layLanes(node, max) {
   out.out = middle(outs);
   out.height = Math.max(y - Size.LANE_GAP, ins[ins.length - 1] + Size.NODE_PAD, outs[outs.length - 1] + Size.NODE_PAD);
   if (split) {
-    out.shapes.push({ type: 'sides', x: 0, at: ins.map((v) => v - ins[0] + Size.NODE_PAD), ...node_(ins) });
+    out.shapes.push({ type: 'sides', x: 0, at: ins.map((v) => v - ins[0] + Size.NODE_PAD), ...node_(ins), ...(node.note && { note: node.note }) });
     for (const v of ins) out.wires.push([[Size.NODE_W, v], [head, v]]);
   } else if (ins.length > 1) {
     out.wires.push([[head, ins[0]], [0, ins[0]], [0, ins[ins.length - 1]], [head, ins[ins.length - 1]]]);
@@ -224,7 +232,11 @@ function layLanes(node, max) {
     out.dots.push([0, out.in], ...ins.slice(1, -1).filter((v) => v !== out.in).map((v) => /** @type {Point} */ ([0, v])));
   } else out.wires.push([[0, ins[0]], [head, ins[0]]]);
   if (split && !node.mono) out.shapes.push({ type: 'sides', x: end, at: outs.map((v) => v - outs[0] + Size.NODE_PAD), ...node_(outs) });
-  else out.shapes.push({ type: 'sum', x: end, ...node_(outs) });
+  else out.shapes.push({ type: 'sum', x: end, ...node_(outs), ...(node.note && { note: node.note }) });
+  if (split) {
+    out.mono.push(...out.wires);
+    out.wires = [];
+  }
   return out;
 }
 
@@ -244,8 +256,8 @@ export function layOut(root, maxWidth) {
   const row = layRow([port('In'), layNode(root, room), port('Out')], [null, root, null]);
   const out = part({ width: row.width + 2 * Size.MARGIN, height: row.height + 2 * Size.MARGIN });
   put(out, row, Size.MARGIN, Size.MARGIN);
-  const { width, height, shapes, wires, dots, notes, stretches } = out;
-  return { width, height, shapes, wires, dots, notes, stretches };
+  const { width, height, shapes, wires, mono, dots, notes, stretches } = out;
+  return { width, height, shapes, wires, mono, dots, notes, stretches };
 }
 
 /** How near a wire or block a drop counts as on it, in pixels. */
@@ -289,7 +301,7 @@ function placeOn(s) {
  */
 export function placeAt(d, x, y) {
   for (const s of d.shapes) {
-    if (s.id === null || x < s.x || x > s.x + s.w || y < s.y - BESIDE || y > s.y + s.h + BESIDE) continue;
+    if (s.id === null || x < s.x || x > s.x + s.w || y < s.y - BESIDE || y > s.y + s.h + (s.foot ?? 0) + BESIDE) continue;
     const effect = s.type === 'effect';
     const left = d.shapes.find((o) => o.id === s.id) === s && s.type === 'sides';
     /** @type {'before' | 'after' | null} */
@@ -301,7 +313,7 @@ export function placeAt(d, x, y) {
       return wire ? placeOn(wire) : null;
     }
     const above = y < s.y + s.h / 2;
-    return { where: above ? 'above' : 'below', id: s.id, mark: { x: s.x, y: above ? s.y - 7 : s.y + s.h + 2, w: s.w, h: 5 } };
+    return { where: above ? 'above' : 'below', id: s.id, mark: { x: s.x, y: above ? s.y - 7 : s.y + s.h + (s.foot ?? 0) + 2, w: s.w, h: 5 } };
   }
   let near = REACH;
   let found = null;

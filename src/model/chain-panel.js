@@ -183,7 +183,8 @@ export function cannotControl(chain, node, p) {
  */
 export function controlFromParam(chain, node, p, knob) {
   const entry = walk(chain).find((e) => e.name === node);
-  if (!entry || nodeKind(entry.node) !== 'effect') throw new RangeError(`no effect called ${node}`);
+  // A parallel or split block's own settings, from ID 128, can have one too.
+  if (!entry || (nodeKind(entry.node) !== 'effect' && p.id < 128)) throw new RangeError(`no effect called ${node}`);
   const why = cannotControl(chain, node, p);
   if (why) throw new RangeError(why);
   if ((chain.controls ?? []).length >= ChainJsonLimits.controls) throw new RangeError(`a chain has at most ${ChainJsonLimits.controls} controls`);
