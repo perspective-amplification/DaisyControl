@@ -2,6 +2,19 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.15.0
+
+Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20), as v1.14.0 does; the pedal needs no update.
+
+- Fly, in the library built into the app, is reworked. Its auto-wah was held fully open nearly all the time at normal playing levels; now it sweeps with each note:
+  - Sens now sets how easily the wah opens: set it first, with your usual drive on. The old Sens, which set how far it opens, is now Range.
+  - New control: Wah Peak, how sharp the wah is. It starts softer than before, with more of the dry signal beside it.
+  - All six knobs are used: Wah Mix, Sens, Range, Sweep Hz, Echo Mix and Echo Fdbk. The echo is unchanged.
+  - A very loud drive pedal in front can still hold the wah open: turn Sens or the pedal's level down.
+- A Fly already on a pedal is not changed. To get the new one, add it from the library: it goes in beside the old one, under another key, so the old one's sounds still work. Sounds saved on the old chain do not fit the new one.
+- In a chain's drawing, wires no longer run through the knob labels under a split or parallel block, and an empty side of a split says silent, not dry, when its level is fixed at 0.
+- The new Fly was measured on a computer and its defaults chosen by the owner; its processor cost on a pedal has not been measured. The drawing was checked in a browser.
+
 ## v1.14.0
 
 Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20).
