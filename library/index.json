@@ -22,16 +22,18 @@
       "file": "chains/fly.json",
       "key": "fly",
       "name": "Fly",
-      "note": "Autowah V2 into a tempo-synced 3/16 delay. Wah shaped for the Fly pulse, leaving gain staging to an external drive before the loop.",
+      "note": "Autowah V2 into a tempo-synced 3/16 delay. Wah shaped for the Fly pulse, leaving gain staging to an external drive before the loop. The wah opens on each note: set K2 Sens for your guitar and drive first. If the wah stays open turn it down, if it hardly moves turn it up. K3 is how far it opens, K4 where it starts, Wah Peak how sharp it is.",
       "author": "Perspective Amplification",
       "licence": "CC-BY-4.0",
       "effects": [
         "autowah_v2",
-        "delay"
+        "compressor",
+        "delay",
+        "tone_stack"
       ],
       "format": 1,
       "requires": "1.0.0",
-      "sha256": "236e0035369437720ff7ed8f05e570902c064cf445adb08ad65c8d5110c7e7cc"
+      "sha256": "fe25ab6747810bda7dc8701048b326180bfee1846aa9e5cd08191293953e33b3"
     },
     {
       "file": "chains/mysterious.json",
