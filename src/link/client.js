@@ -79,8 +79,9 @@ export class ProtocolError extends Error {
 /** Default reply timeout, as the protocol document suggests. */
 export const DEFAULT_TIMEOUT_MS = 1000;
 /**
- * Timeout for requests that write flash before replying (SAVE_SOUND and the
- * last page of PUT_SOUNDS and PUT_CONFIGURATION), as the protocol document says.
+ * Timeout for requests that write flash before replying (SAVE_SOUND,
+ * RESTORE_DEFAULTS and the last page of PUT_SOUNDS and PUT_CONFIGURATION), as
+ * the protocol document says.
  */
 export const FLASH_WRITE_TIMEOUT_MS = 5000;
 
@@ -429,6 +430,14 @@ export class PedalClient {
       throw new RangeError(`a ${typeName(type)} page needs the sound list version it replaces`);
     }
     return this.request({ type, listVersion, start, total, bytes }, last ? { timeoutMs: FLASH_WRITE_TIMEOUT_MS } : {});
+  }
+
+  /**
+   * Deletes the stored sounds and configuration, so the pedal restarts with
+   * the ones built into its firmware (version 22). The settings are kept.
+   */
+  restoreDefaults() {
+    return this.request({ type: MsgType.RESTORE_DEFAULTS }, { timeoutMs: FLASH_WRITE_TIMEOUT_MS });
   }
 
   /** Restarts the pedal into its bootloader's update mode; the port then goes away. */

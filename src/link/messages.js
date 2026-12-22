@@ -392,6 +392,7 @@ const requestCodecs = {
   [MsgType.PUT_SOUNDS]: versionedPage,
   [MsgType.SAVE_SOUND]: empty,
   [MsgType.PUT_CONFIGURATION]: versionedPage,
+  [MsgType.RESTORE_DEFAULTS]: empty,
 };
 
 /**

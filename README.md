@@ -16,7 +16,7 @@ A browser app for controlling Daisy Seed guitar effects pedals over USB: show an
 
 | Project | Contents | Tested with this repository |
 |---------|----------|-----------------------------|
-| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | Works with protocol version 21 only (DaisyFX v1.6.0); a pedal on another version can still be connected to and updated. |
+| [DaisyFX](https://github.com/perspective-amplification/DaisyFX) | Pedal firmware, and the [control protocol](https://github.com/perspective-amplification/DaisyFX/blob/main/docs/protocol.md) this app follows | Works with protocol version 22 only (DaisyFX after v1.6.0); a pedal on another version can still be connected to and updated. |
 | [DaisyPlatform](https://github.com/perspective-amplification/DaisyPlatform) | Controller board hardware (CERN-OHL-S-2.0) | R1 and R2 boards, both with DaisyControl v1.13.0 and DaisyFX v1.5.0. |
 
 ## On an Android tablet

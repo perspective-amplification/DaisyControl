@@ -222,6 +222,24 @@ export function explainUploadError(err) {
 }
 
 /**
+ * Plain-language reason restoring the defaults failed.
+ * @param {unknown} err
+ */
+export function explainRestoreError(err) {
+  if (err instanceof PedalError) {
+    if (err.code === ErrorCode.BAD_STATE) {
+      return 'The pedal cannot restore its defaults now: its tuner, settings or sound menu is open, or it is about to restart. Nothing has changed.';
+    }
+    if (err.code === ErrorCode.STORAGE_FAILED) return 'The pedal could not write to its storage, so its defaults are not restored. Its log says more.';
+    return `The pedal refused to restore its defaults (${err.codeName}).`;
+  }
+  if (err instanceof TimeoutError) {
+    return 'The pedal did not answer when asked to restore its defaults. Check its log, and see above what it is running.';
+  }
+  return `Could not restore the defaults: ${/** @type {Error} */ (err)?.message ?? err}`;
+}
+
+/**
  * What the upload's confirmation says when the sounds the editor read may no
  * longer be the pedal's (protocol version 16), or null if there is nothing to
  * say. Only for a configuration with sounds, which replace the pedal's.
@@ -257,6 +275,8 @@ export function configurationFileName(name, now = new Date()) {
  *   and says which sound list version its sounds come from.
  * - `listVersion()` reads the sound list's version now, to read just before a
  *   confirmation (protocol version 16).
+ * - `restoreDefaults()` deletes the stored sounds and configuration
+ *   (RESTORE_DEFAULTS), and waits for the restart as `upload()` does.
  * - `upload()` replaces the configuration (PUT_CONFIGURATION), naming the
  *   sound list version its sounds replace. It changes the pedal: call it only
  *   after the user confirms. The pedal then restarts; this waits for the
@@ -291,6 +311,8 @@ export class ConfigurationStore {
     this.progress = null;
     /** Name of the configuration sent, while waiting for the pedal to build it. @type {string | null} */
     this.awaiting = null;
+    /** Waiting for the restart after restoring the defaults, not an upload. */
+    this.restoring = false;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this.restartTimer = null;
     this.token = 0;
@@ -409,13 +431,19 @@ export class ConfigurationStore {
   reportRestart() {
     if (this.phase !== 'restarting') return;
     const name = this.awaiting;
+    const restoring = this.restoring;
     this.phase = 'idle';
     this.progress = null;
     this.awaiting = null;
+    this.restoring = false;
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
     const source = this.running?.source;
-    if (source === ConfigSource.STORED) {
+    if (restoring && source === ConfigSource.BUILT_IN) {
+      this.message('The pedal restarted with the chains and sounds built into its firmware.', 'notice');
+    } else if (restoring && source !== undefined) {
+      this.message('The pedal restarted, but is still running a stored configuration. Its log at startup may say why.');
+    } else if (source === ConfigSource.STORED) {
       this.message(`The pedal restarted and is running the configuration “${name}”.`, 'notice');
     } else if (source === undefined) {
       this.message('The pedal restarted, but this app could not read which configuration it is running.');
@@ -510,20 +538,61 @@ export class ConfigurationStore {
       this.emit('change');
       return false;
     }
-    this.phase = 'restarting';
     this.awaiting = name;
-    this.progress = 'Stored. Waiting for the pedal to restart and build it…';
+    this.waitForRestart('Stored. Waiting for the pedal to restart and build it…',
+      'The pedal stored the configuration but has not reconnected. Connect to it to see what it is running.');
+    return true;
+  }
+
+  /**
+   * Deletes the pedal's stored sounds and configuration, so it restarts with
+   * the ones built into its firmware. Changes the pedal: call only after the
+   * user confirms. The outcome of the restart arrives as a message.
+   * @returns {Promise<boolean>} Whether the pedal accepted it
+   */
+  async restoreDefaults() {
+    const client = this.conn.client;
+    if (!client || !this.canUpload) return false;
+    this.phase = 'uploading';
+    this.progress = 'Restoring the defaults…';
+    this.message(null);
+    this.emit('change');
+    this.conn.expectRestart('The pedal is restarting with its defaults.');
+    try {
+      await client.restoreDefaults();
+    } catch (err) {
+      this.conn.expectRestart(null);
+      this.phase = 'idle';
+      this.progress = null;
+      this.message(explainRestoreError(err));
+      this.emit('change');
+      return false;
+    }
+    this.restoring = true;
+    this.waitForRestart('Defaults restored. Waiting for the pedal to restart…',
+      'The pedal restored its defaults but has not reconnected. Connect to it to see what it is running.');
+    return true;
+  }
+
+  /**
+   * The pedal is about to restart: waits for it to come back, which
+   * reportRestart() reports, or says that it has not.
+   * @param {string} progress @param {string} gone
+   */
+  waitForRestart(progress, gone) {
+    this.phase = 'restarting';
+    this.progress = progress;
     this.restartTimer = setTimeout(() => {
       if (this.phase !== 'restarting') return;
       this.phase = 'idle';
       this.progress = null;
       this.awaiting = null;
+      this.restoring = false;
       this.restartTimer = null;
-      this.message('The pedal stored the configuration but has not reconnected. Connect to it to see what it is running.');
+      this.message(gone);
       this.emit('change');
     }, this.restartWaitMs);
     this.emit('change');
-    return true;
   }
 }
 

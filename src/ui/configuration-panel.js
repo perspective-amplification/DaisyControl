@@ -21,6 +21,7 @@ import { draftBytes, openFile } from '../model/config-draft.js';
  * @property {HTMLButtonElement} download
  * @property {HTMLButtonElement} upload
  * @property {HTMLInputElement} file
+ * @property {HTMLButtonElement} restore
  * @property {HTMLButtonElement} refresh
  * @property {HTMLElement} limits
  * @property {HTMLElement} chains
@@ -64,6 +65,22 @@ export function uploadConfirmLines(cfg, fileName, chainsNow, soundsNow = null) {
 }
 
 /**
+ * The lines of the confirmation for restoring the defaults.
+ * @param {number | null} chainsNow Chains in the pedal's effect list now
+ * @param {number | null} soundsNow Sounds in the pedal's list now
+ */
+export function restoreConfirmLines(chainsNow, soundsNow) {
+  const chains = chainsNow === null ? 'chains' : `${chainsNow} ${chainsNow === 1 ? 'chain' : 'chains'}`;
+  const sounds = soundsNow === null ? 'sounds' : `${soundsNow} ${soundsNow === 1 ? 'sound' : 'sounds'}`;
+  return [
+    `This replaces the pedal’s ${chains} and ${sounds} with the ones built into its firmware.`,
+    'Any sound you have saved and any configuration you have uploaded is deleted, and cannot be brought back unless you have it in a file: Download to file saves both.',
+    'The pedal’s settings stay as they are. It passes audio through dry and restarts. Unsaved edits to the current sound are lost.',
+    'After this, a firmware update brings its new chains and sounds with it, until you save a sound or upload a configuration.',
+  ];
+}
+
+/**
  * The Configuration section: where the running configuration came from,
  * downloading it, uploading one from a file (after a confirmation), and the
  * pedal's limits and costs. Pedal-supplied text is set with textContent.
@@ -81,6 +98,7 @@ export class ConfigurationPanel {
     els.download.addEventListener('click', () => void this.download());
     els.upload.addEventListener('click', () => els.file.click());
     els.file.addEventListener('change', () => void this.chooseFile());
+    els.restore.addEventListener('click', () => void this.restoreDefaults());
     els.refresh.addEventListener('click', () => void store.refreshCosts());
     store.on('change', () => this.render());
     store.on('message', (m) => {
@@ -101,6 +119,7 @@ export class ConfigurationPanel {
     els.status.textContent = store.progress ?? (store.phase === 'reading' ? 'Reading the configuration…' : '');
     els.download.disabled = !store.canRead;
     els.upload.disabled = !store.canUpload || !store.types;
+    els.restore.disabled = !store.canUpload;
     els.refresh.disabled = !store.canRead;
 
     const limits = store.limits;
@@ -136,6 +155,17 @@ export class ConfigurationPanel {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     const c = got.configuration;
     this.store.message(`Saved the configuration “${c.name}” (${c.chains.length} chains, ${c.sounds.length} sounds, ${bytesText(got.bytes.length)}) to ${name}.`, 'notice');
+  }
+
+  async restoreDefaults() {
+    const { store, session } = this;
+    store.message(null);
+    const answer = await askConfirm({
+      title: 'Restore the pedal’s defaults?',
+      lines: restoreConfirmLines(session.effects?.length ?? null, session.state?.soundCount ?? null),
+      confirmLabel: 'Restore and restart',
+    });
+    if (answer) await store.restoreDefaults();
   }
 
   async chooseFile() {

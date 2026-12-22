@@ -72,7 +72,7 @@ test('INFO says whether the app supports the pedal version', async () => {
   assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false });
   const same = await connect();
   assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false });
-  const later = await connect({ pedal: { protocolVersion: 22 } });
+  const later = await connect({ pedal: { protocolVersion: 23 } });
   assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true });
 });
 
@@ -423,6 +423,62 @@ test('PUT_CONFIGURATION stores, restarts and builds the new configuration', asyn
   assert.deepEqual((await getSounds(again)).sounds.map((s) => s.name), ['Only', 'Chain']);
   const s = await again.getState();
   assert.deepEqual([s.soundIndex, s.soundCount], [0, 2]);
+});
+
+test('RESTORE_DEFAULTS goes back to the built-in configuration and its sounds', async () => {
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
+  await client.hello();
+  const builtIn = await getConfiguration(client);
+  assert.equal(fake.storedSounds, null, 'nothing is stored at the first startup');
+  await client.setSetting(0, 432);
+  await client.saveSound();
+  assert.ok(fake.storedSounds);
+
+  // One without sounds leaves the list as it is
+  await putConfiguration(client, encodeConfiguration({ ...builtIn.configuration, name: 'Mine', sounds: [] }), 0);
+  await settle(20);
+  const mine = await reattach(fake);
+  await mine.hello();
+  assert.equal((await getSounds(mine)).sounds.length, builtIn.configuration.sounds.length);
+
+  await mine.restoreDefaults();
+  await refusedWith(mine.restoreDefaults(), ErrorCode.BAD_STATE);
+  await settle(20);
+  const again = await reattach(fake);
+  await again.hello();
+  const read = await getConfiguration(again);
+  assert.equal(read.source, ConfigSource.BUILT_IN);
+  assert.deepEqual([...read.bytes], [...builtIn.bytes], 'the saved sound is gone too');
+  assert.deepEqual([fake.stored.current, fake.stored.previous, fake.storedSounds], [null, null, null]);
+  assert.equal(fake.settingValues.get(0), 432, 'the settings stay');
+});
+
+test('an upload without sounds keeps a list that was never stored', async () => {
+  const { client, fake } = await connect({ pedal: { restartDelayMs: 5 } });
+  await client.hello();
+  const { configuration } = await getConfiguration(client);
+  await putConfiguration(client, encodeConfiguration({ ...configuration, name: 'Mine', sounds: [] }), 0);
+  await settle(20);
+  const again = await reattach(fake);
+  await again.hello();
+  assert.deepEqual((await getSounds(again)).sounds, configuration.sounds);
+});
+
+test('RESTORE_DEFAULTS is refused when the pedal is busy, and when it cannot write', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  await client.saveSound();
+  for (const mode of [Mode.TUNER, Mode.SETTINGS]) {
+    fake.setMode(mode);
+    await refusedWith(client.restoreDefaults(), ErrorCode.BAD_STATE);
+  }
+  fake.setMode(Mode.PLAYING);
+  fake.soundMenuOpen = true;
+  await refusedWith(client.restoreDefaults(), ErrorCode.BAD_STATE);
+  fake.soundMenuOpen = false;
+  fake.faults.storageFails = true;
+  await refusedWith(client.restoreDefaults(), ErrorCode.STORAGE_FAILED);
+  assert.ok(fake.storedSounds);
 });
 
 test('PUT_CONFIGURATION refuses what the pedal checks before storing', async () => {

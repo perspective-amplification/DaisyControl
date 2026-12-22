@@ -388,7 +388,7 @@ export class EffectInstance {
  * @property {number} [logBufferSize] Log messages kept while not connected; default 16
  * @property {boolean} [expressionPedalIn] Whether an expression pedal is plugged in; default not
  * @property {number} [bootloaderDelayMs] Time from ACK to disconnect; default 10
- * @property {number} [restartDelayMs] Time from PUT_CONFIGURATION's ACK to restarting; default 10
+ * @property {number} [restartDelayMs] Time from PUT_CONFIGURATION's or RESTORE_DEFAULTS's ACK to restarting; default 10
  * @property {() => number} [listVersionStart] Where the sound list version starts at each start-up; default a random value, as the firmware's (protocol version 16)
  * @property {() => number} [now] Clock in milliseconds
  */
@@ -559,8 +559,8 @@ export class FakePedal {
     this.instances = built;
     this.effectKeys = built.map((i) => i.key);
 
-    if (!this.storedSounds) this.storedSounds = structuredClone(this.configuration.sounds.slice(0, MAX_SOUNDS));
-    this.sounds = this.storedSounds;
+    // Version 22: the configuration's own sounds are not stored until they change
+    this.sounds = this.storedSounds ?? structuredClone(this.configuration.sounds.slice(0, MAX_SOUNDS));
     this.sounds.forEach((s, i) => {
       if (this.soundEffect(s) < 0) this.log(LogLevel.WARNING, `Sound ${i + 1} (${s.chain}): invalid`);
     });
@@ -1050,6 +1050,13 @@ export class FakePedal {
         this.upload(seq, req, (bytes) => this.replaceConfiguration(bytes, req.listVersion));
         return;
 
+      case MsgType.RESTORE_DEFAULTS:
+        this.requirePlaying();
+        if (this.restartPending) throw refuse(ErrorCode.BAD_STATE);
+        this.restoreDefaults();
+        this.reply(seq, MsgType.ACK, {});
+        return;
+
       default:
         throw refuse(ErrorCode.UNKNOWN_TYPE);
     }
@@ -1331,9 +1338,22 @@ export class FakePedal {
     if (cfg.sounds.length) {
       this.storedSounds = cfg.sounds;
       this.listVersion = (this.listVersion + 1) & 0xffff;
+    } else {
+      // The list stays as it is, so one not stored yet is stored now
+      this.storedSounds ??= this.sounds;
     }
     this.restartPending = true;
     this.log(LogLevel.INFO, `Configuration "${cfg.name}" stored; restarting to build it.`);
+    setTimeout(() => this.restart(), this.restartDelayMs);
+  }
+
+  /** Deletes the stored sounds and configuration, and restarts (version 22). */
+  restoreDefaults() {
+    if (this.faults.storageFails) throw refuse(ErrorCode.STORAGE_FAILED);
+    this.storedSounds = null;
+    this.stored = { current: null, previous: null };
+    this.restartPending = true;
+    this.log(LogLevel.INFO, 'Defaults restored: the stored sounds and configuration are deleted; restarting.');
     setTimeout(() => this.restart(), this.restartDelayMs);
   }
 
@@ -1556,6 +1576,7 @@ export class FakePedal {
     const sound = this.sounds[this.soundIndex];
     sound.values = inst.capture();
     sound.schemaVersion = inst.schemaVersion;
+    this.storedSounds = this.sounds;
     this.listVersion = (this.listVersion + 1) & 0xffff;
     this.appliedValues = inst.snapshot();
   }

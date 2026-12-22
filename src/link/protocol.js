@@ -11,7 +11,7 @@
  */
 
 /** The protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 21;
+export const APP_PROTOCOL_VERSION = 22;
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -44,6 +44,7 @@ export const MsgType = Object.freeze({
   PUT_SOUNDS: 0x33,
   SAVE_SOUND: 0x34,
   PUT_CONFIGURATION: 0x35,
+  RESTORE_DEFAULTS: 0x36,
   ACK: 0x80,
   INFO: 0x81,
   PONG: 0x82,
@@ -107,6 +108,7 @@ export const REPLY_TYPES = Object.freeze({
   [MsgType.PUT_SOUNDS]: [MsgType.ACK],
   [MsgType.SAVE_SOUND]: [MsgType.ACK],
   [MsgType.PUT_CONFIGURATION]: [MsgType.ACK],
+  [MsgType.RESTORE_DEFAULTS]: [MsgType.ACK],
 });
 
 /** Error codes carried by ERROR. */

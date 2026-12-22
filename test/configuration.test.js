@@ -15,7 +15,7 @@ import { decodeConfiguration, encodeConfiguration } from '../src/link/records.js
 import { createMemoryPair } from '../src/transport/memory.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
 import { DEMO_CONFIGURATION, DEMO_LIMITS } from '../src/fake/fake-effects.js';
-import { uploadConfirmLines } from '../src/ui/configuration-panel.js';
+import { restoreConfirmLines, uploadConfirmLines } from '../src/ui/configuration-panel.js';
 import { settle } from './helpers.js';
 
 /**
@@ -205,6 +205,43 @@ test('refused uploads change nothing and are explained', async () => {
   assert.equal(await store.upload(cfgBytes(), 'x', await store.listVersion()), false);
   assert.match(messages.at(-1).text, /could not store/);
   await conn.disconnect();
+});
+
+test('restoring the defaults deletes what is stored, and says what the pedal runs', async () => {
+  const { store, fake, conn, session, messages } = await setup();
+  assert.ok(await store.upload(cfgBytes({ name: 'Mine' }), 'Mine', await store.listVersion()));
+  await until(() => store.phase === 'idle' && session.state !== null);
+  assert.equal(store.running.source, ConfigSource.STORED);
+  assert.ok(await store.restoreDefaults());
+  assert.equal(store.phase, 'restarting');
+  assert.equal(await store.restoreDefaults(), false, 'not while restarting');
+  await until(() => store.phase === 'idle' && session.state !== null);
+  assert.equal(store.running.source, ConfigSource.BUILT_IN);
+  assert.equal(fake.stored.current, null);
+  assert.deepEqual([messages.at(-1).kind, messages.at(-1).text], ['notice', 'The pedal restarted with the chains and sounds built into its firmware.']);
+  // An upload after it reports as an upload again
+  await until(() => store.canUpload);
+  assert.ok(await store.upload(cfgBytes({ name: 'Mine' }), 'Mine', await store.listVersion()));
+  await until(() => store.phase === 'idle' && session.state !== null);
+  assert.match(messages.at(-1).text, /running the configuration “Mine”/);
+  await conn.disconnect();
+});
+
+test('a refused restore changes nothing and is explained', async () => {
+  const { store, fake, conn, messages } = await setup();
+  fake.faults.storageFails = true;
+  assert.equal(await store.restoreDefaults(), false);
+  assert.match(messages.at(-1).text, /could not write to its storage/);
+  assert.deepEqual([store.phase, conn.restartMessage], ['idle', null]);
+  await conn.disconnect();
+  assert.equal(await store.restoreDefaults(), false, 'nothing is sent when not connected');
+});
+
+test('the restore confirmation says what goes and what stays', () => {
+  const text = restoreConfirmLines(26, 1).join(' ');
+  assert.match(text, /replaces the pedal’s 26 chains and 1 sound with the ones built into its firmware/);
+  assert.match(text, /deleted, and cannot be brought back unless you have it in a file/);
+  assert.match(text, /settings stay as they are/);
 });
 
 test('version 16: read says which sound list version its sounds come from', async () => {

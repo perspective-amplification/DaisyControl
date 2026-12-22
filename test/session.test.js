@@ -206,7 +206,7 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
 for (const [what, options] of [
   ['protocol version 4', { protocolVersion: 4 }],
   ['protocol version 18', { protocolVersion: 18 }],
-  ['a version that needs a newer app', { protocolVersion: 22 }],
+  ['a version that needs a newer app', { protocolVersion: 23 }],
 ]) {
   test(`a pedal on ${what} is not read`, async () => {
     const { session, made } = await setup(options);

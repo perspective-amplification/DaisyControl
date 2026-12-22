@@ -172,6 +172,7 @@ function main() {
     download: /** @type {HTMLButtonElement} */ (el('configuration-download')),
     upload: /** @type {HTMLButtonElement} */ (el('configuration-upload')),
     file: /** @type {HTMLInputElement} */ (el('configuration-file')),
+    restore: /** @type {HTMLButtonElement} */ (el('configuration-restore')),
     refresh: /** @type {HTMLButtonElement} */ (el('configuration-refresh')),
     limits: el('configuration-limits'),
     chains: el('configuration-chains'),

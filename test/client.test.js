@@ -43,8 +43,8 @@ test('hello returns INFO and the features of the pedal version', async () => {
   const info = await client.hello();
   assert.equal(info.protocolVersion, APP_PROTOCOL_VERSION);
   assert.equal(info.firmwareName, 'FakePedal');
-  assert.deepEqual(info.features, { version: 21, supported: true, older: false, newer: false });
-  assert.equal(info.oldestAppVersion, 21);
+  assert.deepEqual(info.features, { version: 22, supported: true, older: false, newer: false });
+  assert.equal(info.oldestAppVersion, 22);
 });
 
 test('works when bytes arrive one at a time', async () => {
@@ -185,10 +185,11 @@ test('timeouts follow the document: 1 s, and 5 s for flash writes', async () => 
   await client.putPage(MsgType.PUT_SOUNDS, 0, 2, Uint8Array.of(1), false, 3);
   await client.putPage(MsgType.PUT_SOUNDS, 1, 2, Uint8Array.of(1), true, 3);
   await client.putPage(MsgType.PUT_CONFIGURATION, 0, 1, Uint8Array.of(1), true, 3);
+  await client.restoreDefaults();
   await client.selectSound(0);
   assert.deepEqual(seen, [
     [MsgType.SAVE_SOUND, 5000], [MsgType.PUT_SOUNDS, undefined], [MsgType.PUT_SOUNDS, 5000],
-    [MsgType.PUT_CONFIGURATION, 5000], [MsgType.SELECT_SOUND, undefined],
+    [MsgType.PUT_CONFIGURATION, 5000], [MsgType.RESTORE_DEFAULTS, 5000], [MsgType.SELECT_SOUND, undefined],
   ]);
   assert.throws(() => client.putPage(MsgType.SAVE_SOUND, 0, 1, Uint8Array.of(1), true), RangeError);
   assert.throws(() => client.putPage(MsgType.PUT_SOUNDS, 0, 1, Uint8Array.of(1), true), RangeError, 'no list version');
