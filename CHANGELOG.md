@@ -2,6 +2,19 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.16.0
+
+Needs DaisyFX v1.6.0 (protocol version 21). With an older pedal the app offers only the firmware details, the log and the firmware update: update the pedal in Settings and firmware.
+
+- The Pedal tab now does what the pedal's own controls do:
+  - Choose a sound from a list.
+  - Tuner, Metronome and Expression volume buttons. A note says when the tuner is muting the pedal, and when the metronome is on but the sound makes no click.
+  - While the tuner is open, the note and how far it is out are shown as on the pedal.
+- The drawing of the pedal has its display upright, as on the pedal, with the real status line. In tempo mode a time shows as BPM.
+- DaisyFX v1.6.0 also makes the metronome and the tempo light work on the amp build, where the Delay and Mod Delay had neither.
+- DaisyFX v1.6.0's built-in configuration has the reworked Fly and Mysterious. On a pedal that uses the built-in configuration, sounds saved from the old ones are kept but show as invalid after the update, and need setting up and saving again. Back up the sounds first.
+- Tried by the owner on the stereo and amp builds, with the app run on a computer. Not yet tried on the tablet.
+
 ## v1.15.0
 
 Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20), as v1.14.0 does; the pedal needs no update.
