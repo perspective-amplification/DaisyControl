@@ -2,6 +2,14 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.12.0
+
+Works with DaisyFX v1.4.0 (protocol version 20), as v1.11.0 does; the pedal needs no update.
+
+- Save a chain's drawing as an SVG picture, for a document, a web page or printing: Save the drawing, under the drawing in the chain editor and in How this chain is built on the Pedal tab. It is headed with the chain's name and laid out the same whatever the size of your screen. From the editor it has the knobs, starting values and processor costs; from the Pedal tab, the knobs only.
+- The picture cannot be opened in the app again. To keep the chain itself, use Save as JSON beside it in the configuration.
+- Tried in a browser with the demo pedal; the saved files were not opened in another program, and it was not tried on the tablet.
+
 ## v1.11.0
 
 Works with DaisyFX v1.4.0 (protocol version 20), as v1.10.0 does; the pedal needs no update.

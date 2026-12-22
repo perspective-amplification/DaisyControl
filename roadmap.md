@@ -519,7 +519,7 @@ Agreed with the owner, 2026-12-21: the chain editor becomes a drawing of the sig
    - **B: without dragging** (done): the arrow keys follow the signal and move between lanes, Alt+arrows move a block, Delete and F2 as in the list; and after, before, in parallel or a split's side chosen for the palette's buttons, for a tap or the keyboard. Checked in a browser with the demo pedal, at desktop and phone width; not with a screen reader.
    - DaisyChains' first split chain could be the first real thing built with it.
 3. **Annotation and knobs** (done, in v1.11.0): main values, processor cost and knob badges on the blocks; mono and stereo wires told apart; dragging a knob onto a block to pick a parameter for it. Checked in a browser with the demo pedal: dragging and clicking a knob with a mouse, and the keyboard. The owner found that it works well on the tablet (v1.11.0, 2026-12-22). Not checked: an amp pedal's single wires, or a screen reader.
-4. **Export** (done, not released): the drawing as an SVG file that stands on its own, from the chain editor and the Pedal tab. Checked in a browser with the demo pedal, DaisyFX's split example and Streets; the files not opened in another program. A `.schematic` file for SchematicWeb could follow.
+4. **Export** (done, in v1.12.0): the drawing as an SVG file that stands on its own, from the chain editor and the Pedal tab. Checked in a browser with the demo pedal, DaisyFX's split example and Streets; the files not opened in another program. A `.schematic` file for SchematicWeb could follow.
 
 ## Proposal: cab impulse responses
 
@@ -556,7 +556,7 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
-1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) were released 2026-12-22 as v1.10.0, and dragging works well on the tablet. Step 3 (annotation and knobs) was released 2026-12-22 as v1.11.0. It works well on the tablet. Step 4 (export as SVG) is done and not released. Next: release it, and the first split chain for DaisyChains, built with the editor (below).
+1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) were released 2026-12-22 as v1.10.0, and dragging works well on the tablet. Step 3 (annotation and knobs) was released 2026-12-22 as v1.11.0. It works well on the tablet. Step 4 (export as SVG) is done and in v1.12.0. Next: the first split chain for DaisyChains, built with the editor (below).
 2. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses, once the graphical editor can build it.
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

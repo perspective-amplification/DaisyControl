@@ -1,6 +1,6 @@
 {
   "name": "daisycontrol",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "description": "Browser control app for Daisy Seed guitar effects pedals",
   "license": "GPL-3.0-or-later",
