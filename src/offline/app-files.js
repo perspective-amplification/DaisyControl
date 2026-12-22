@@ -25,6 +25,7 @@ export const APP_FILES = Object.freeze([
   'library/chains/parallel_delay.json',
   'library/chains/sandman.json',
   'library/chains/streets.json',
+  'library/chains/wet_dry_wet.json',
   'vendor/fonts/inter/Inter-Bold.woff2',
   'vendor/fonts/inter/Inter-Regular.woff2',
   'vendor/fonts/inter/Inter-SemiBold.woff2',

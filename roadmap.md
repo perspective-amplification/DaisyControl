@@ -556,7 +556,7 @@ Updated 2026-12-21. Phases 1 to 13 are done (the history is in each phase above)
 
 Next, nearly all on the owner's pedals (do not connect to a pedal unless the owner asks):
 
-1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) were released 2026-12-22 as v1.10.0, and dragging works well on the tablet. Step 3 (annotation and knobs) was released 2026-12-22 as v1.11.0. It works well on the tablet. Step 4 (export as SVG) was released 2026-12-22 as v1.12.0. Next: the first split chain for DaisyChains, built with the editor (below).
-2. Split blocks (dual mono): released (above). Next: a chain with a split in DaisyChains, from a rig the owner chooses, once the graphical editor can build it.
+1. The graphical chain editor (above): steps 1 (the drawing) and 2 (editing in it) were released 2026-12-22 as v1.10.0, and dragging works well on the tablet. Step 3 (annotation and knobs) was released 2026-12-22 as v1.11.0. It works well on the tablet. Step 4 (export as SVG) was released 2026-12-22 as v1.12.0. Next: trying the first split chain (below).
+2. Split blocks (dual mono): released (above). DaisyChains' first chain with a split, Wet/Dry/Wet, is written and in the app's copy of the library (2026-12-22, not released). Next: the owner tries it on the stereo rig and sets its values by ear. Ideas from it for DaisyFX, not planned: a Detune effect (a fixed pitch shift of a few cents) and an Exciter (high-passed harmonics under the dry signal).
 
 Parked: cab impulse responses uploaded to the amp build ("Proposal: cab impulse responses" above), after split blocks; the full CC BY licence text in DaisyChains, if wanted; the standard's `pa-tokens.css` button borders in the dark theme under "As the system" (fixed in the standard first, then copied here and to DaisyChains); DaisyFX publishing each release's effect list, so DaisyChains' CI could work out a chain's `requires`.

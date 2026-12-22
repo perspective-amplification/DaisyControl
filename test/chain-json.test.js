@@ -323,14 +323,16 @@ test('DaisyFX’s built-in configuration compiles to the bytes in its header', {
   assert.equal(hex(encodeConfiguration(r.configuration)), hex(expected));
 });
 
-test('each standard chain in DaisyChains is the chain DaisyFX’s built-in configuration has', { skip: skipNoChains }, () => {
+test('each chain built into DaisyFX is DaisyChains’, and every chain there survives a round trip', { skip: skipNoChains }, () => {
   // And comes back from its record as JSON that compiles to the same bytes
   const r = compileConfiguration(readJson(path.join(daisyFx, 'configs', 'default.json')));
   const chains = standardChains();
   assert.ok(chains.size >= 5, 'the base set');
   const builtIn = new Map(r.configuration.chains.filter((e) => e.kind === 'chain').map((e) => [e.key, e.chain]));
+  for (const key of ['fly', 'mysterious', 'parallel_delay', 'sandman', 'streets']) assert.ok(builtIn.has(key) && chains.has(key), key);
   for (const [key, rec] of chains) {
-    assert.equal(hex(encodeChainRecord(builtIn.get(key))), hex(encodeChainRecord(rec)), `${key} as built in`);
+    // The library has chains the firmware does not
+    if (builtIn.has(key)) assert.equal(hex(encodeChainRecord(builtIn.get(key))), hex(encodeChainRecord(rec)), `${key} as built in`);
     const back = chainToJson(rec);
     assert.deepEqual(texts(back), [], key);
     assert.equal(hex(encodeChainRecord(compileChain(back.json).record)), hex(encodeChainRecord(rec)), key);

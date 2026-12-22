@@ -81,6 +81,24 @@
       "format": 1,
       "requires": "1.0.0",
       "sha256": "a65c208cc7ee43cda7adb21ef727f14bff3f6759575d228f4a17f8509430efda"
+    },
+    {
+      "file": "chains/wet_dry_wet.json",
+      "key": "wet_dry_wet",
+      "name": "Wet/Dry/Wet",
+      "note": "A dry centre with a detuned copy on each side, for two amplifiers or headphones. A compressor and a light drive feed everything. The dry signal goes to both outputs; beside it the left output has a copy about 12 ms late and the right one about 18 ms late, each with its bass cut and its pitch drifting up and down by K2's cents, and a stereo reverb sits behind. K1 sets how loud the sides are, K6 the centre. Use both outputs: with one, the copies mix with the centre and it sounds like a chorus.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "chorus",
+        "compressor",
+        "drive",
+        "reverb",
+        "tone_stack"
+      ],
+      "format": 2,
+      "requires": "1.4.0",
+      "sha256": "6b4e79ced03a8c8db10c0a63d906107234a840ffbfe0650258907793d17d8a99"
     }
   ]
 }
