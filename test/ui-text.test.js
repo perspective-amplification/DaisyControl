@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { droppedText, formatPedalTime, levelName } from '../src/ui/log-panel.js';
 import { buttonStates, shortStatus, statusText } from '../src/ui/connect-panel.js';
 import { infoRows } from '../src/ui/info-panel.js';
+import { soundOptions } from '../src/ui/sound-picker.js';
 import { fullListText, rowStatus } from '../src/ui/sounds-panel.js';
 import { numberedName, stateSummary } from '../src/ui/effect-panel.js';
 import { settingMeta } from '../src/ui/settings-panel.js';
@@ -105,4 +106,12 @@ test('settings: short name and settings menu row; units only where given', () =>
   assert.equal(valueText(value, 440), '440');
   assert.equal(valueText({ kind: 1, options: ['Pass', 'True'] }, 1, 'Hz'), 'True', 'no unit on a list');
   assert.equal(valueText({ kind: 2 }, 300, 'Hz'), '300 ms', 'a time keeps ms');
+});
+
+test('the Pedal tab’s list of sounds: numbered, by name or chain, before the list is read too', () => {
+  const effects = [{ index: 0, key: 'fly', name: 'Fly' }];
+  const sounds = [{ name: 'Lead', chain: 'fly' }, { name: '', chain: 'fly' }, { name: '', chain: 'gone' }];
+  assert.deepEqual(soundOptions(sounds, effects, 4), ['1. Lead', '2. Fly', '3. gone', 'Sound 4']);
+  assert.deepEqual(soundOptions(null, effects, 2), ['Sound 1', 'Sound 2']);
+  assert.deepEqual(soundOptions(sounds, effects, 0), []);
 });

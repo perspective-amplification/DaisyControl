@@ -76,20 +76,20 @@ test('an older pedal connects, with a message to update its firmware', async () 
   const conn = new Connection(fast);
   await conn.connect(fakeFactory({ protocolVersion: 4 }).factory, 'demo');
   assert.equal(conn.state, 'connected');
-  assert.match(conn.message, /version 4, and this app is for version 20\. Update the firmware/);
+  assert.match(conn.message, /version 4, and this app is for version 21\. Update the firmware/);
   await conn.disconnect();
 });
 
 test('describeVersion: only the app\'s own version, and otherwise which side to update', () => {
   const v = (n) => describeVersion({ protocolVersion: n, features: featuresFor(n) });
-  assert.deepEqual(v(20), { supported: true, text: null });
-  for (const n of [0, 17, 19]) {
+  assert.deepEqual(v(21), { supported: true, text: null });
+  for (const n of [0, 17, 20]) {
     assert.equal(v(n).supported, false);
-    assert.match(v(n).text, new RegExp(`version ${n}, and this app is for version 20\\. Update the firmware`));
+    assert.match(v(n).text, new RegExp(`version ${n}, and this app is for version 21\\. Update the firmware`));
   }
-  assert.equal(v(21).supported, false);
-  assert.match(v(21).text, /needs a newer DaisyControl: it uses protocol version 21, and this app is for version 20/);
-  for (const n of [19, 21]) assert.match(v(n).text, /only the firmware details, the log and firmware update/);
+  assert.equal(v(22).supported, false);
+  assert.match(v(22).text, /needs a newer DaisyControl: it uses protocol version 22, and this app is for version 21/);
+  for (const n of [20, 22]) assert.match(v(n).text, /only the firmware details, the log and firmware update/);
 });
 
 test('a pedal that never answers: back to disconnected with a reason', async () => {

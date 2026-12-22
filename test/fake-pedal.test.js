@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { PedalClient, PedalError } from '../src/link/client.js';
 import { encodeFrame } from '../src/link/frame.js';
 import {
-  ConfigSource, CostTable, ErrorCode, LogLevel, Mode, MsgType, NO_EFFECT, Platform, StateFlag,
+  ConfigSource, CostTable, ErrorCode, LogLevel, Mode, MsgType, NO_EFFECT, PedalFunction, Platform, StateFlag,
 } from '../src/link/protocol.js';
 import {
   describeEffect, getConfiguration, getCosts, getSettings, getSounds, putConfiguration, putSounds,
@@ -72,7 +72,7 @@ test('INFO says whether the app supports the pedal version', async () => {
   assert.deepEqual(pick((await older.client.hello()).features), { supported: false, older: true, newer: false });
   const same = await connect();
   assert.deepEqual(pick((await same.client.hello()).features), { supported: true, older: false, newer: false });
-  const later = await connect({ pedal: { protocolVersion: 21 } });
+  const later = await connect({ pedal: { protocolVersion: 22 } });
   assert.deepEqual(pick((await later.client.hello()).features), { supported: false, older: false, newer: true });
 });
 
@@ -684,4 +684,23 @@ test('a split chain: described with routing 3, and costed at its effects’ mono
   const [chain] = await getCosts(client, CostTable.CHAINS);
   assert.equal(chain.maxCost, types[1].maxCost + types[0].monoMaxCost + 4, 'its effects and the chain itself');
   assert.ok(types[0].monoMaxCost < types[0].maxCost);
+});
+
+test('the pedal carries out SET_FUNCTION under the document’s rules', async () => {
+  const { client, fake } = await connect();
+  await client.hello();
+  let s = await client.setFunction(PedalFunction.METRONOME, true);
+  assert.equal(s.metronome, true);
+  await refusedWith(client.setFunction(PedalFunction.VOLUME, true), ErrorCode.BAD_STATE); // nothing plugged in
+  assert.equal((await client.setFunction(PedalFunction.VOLUME, false)).expressionVolume, false);
+  fake.expressionPedalIn = true;
+  assert.equal((await client.setFunction(PedalFunction.VOLUME, true)).expressionVolume, true);
+  await refusedWith(client.setFunction(3, true), ErrorCode.BAD_PAYLOAD);
+  fake.setSoundMenuOpen(true);
+  await refusedWith(client.setFunction(PedalFunction.TUNER, true), ErrorCode.BAD_STATE);
+  assert.equal((await client.setFunction(PedalFunction.METRONOME, false)).metronome, false);
+  fake.setSoundMenuOpen(false);
+  assert.equal((await client.setFunction(PedalFunction.TUNER, true)).mode, Mode.TUNER);
+  await refusedWith(client.setFunction(PedalFunction.METRONOME, true), ErrorCode.BAD_STATE);
+  assert.equal((await client.setFunction(PedalFunction.TUNER, false)).mode, Mode.PLAYING);
 });

@@ -5,7 +5,8 @@
 import { PedalError, TimeoutError } from '../link/client.js';
 import { describeEffect, getChain, listEffects } from '../link/paging.js';
 import { DecodeError } from '../link/bytes.js';
-import { ErrorCode, Mode, MsgType, NO_EFFECT } from '../link/protocol.js';
+import { ErrorCode, Mode, MsgType, NO_EFFECT, PedalFunction } from '../link/protocol.js';
+import { functionView } from './functions.js';
 import { applyValues, buildEffect, paramKey } from './effect.js';
 import { panelFrom } from './panel.js';
 
@@ -33,13 +34,14 @@ import { panelFrom } from './panel.js';
  * - For an effect flagged as a chain, the chain record (GET_CHAIN) is read
  *   after its description, once per connection, so the page can show how it
  *   is built. A failure to read it leaves the effect usable.
- * - SELECT_SOUND and SET_BYPASS are sent only when asked; a refusal is
+ * - SELECT_SOUND, SET_BYPASS and SET_FUNCTION are sent only when asked; a refusal is
  *   explained from the pedal's mode.
  *
  * Events: `change` ({ what: 'state' | 'effects' | 'effect' | 'loading' | 'live' | 'chain' }),
+ * `tuner` (the TUNER reading, or null as the tuner closes),
  * `values` (string[] of changed parameter keys), `message` (string | null: a
  * refusal or problem to show the user).
- * @typedef {'change' | 'values' | 'message'} SessionEvent
+ * @typedef {'change' | 'values' | 'message' | 'tuner'} SessionEvent
  */
 
 /** @type {Record<number, string>} */
@@ -85,6 +87,8 @@ export class PedalSession {
     this.editIntervalMs = options.editIntervalMs ?? 40;
     /** STATE from the pedal. @type {Message | null} */
     this.state = null;
+    /** What the tuner last read, while it is open (TUNER). @type {Message | null} */
+    this.tuner = null;
     /** @type {EffectListEntry[] | null} */
     this.effects = null;
     /** @type {Effect | null} */
@@ -189,6 +193,7 @@ export class PedalSession {
     this.cancelEdits();
     this.live = false;
     this.state = null;
+    this.setTuner(null);
     this.effects = null;
     this.effect = null;
     this.loadingIndex = null;
@@ -237,10 +242,18 @@ export class PedalSession {
     // A refusal is about where the pedal was; once it moves on, it is stale.
     if (before && (before.mode !== state.mode || before.soundIndex !== state.soundIndex)) this.message(null);
     this.state = state;
+    if (state.mode !== Mode.TUNER) this.setTuner(null);
     this.changed('state');
     const target = state.effectIndex;
     const current = this.loadingIndex ?? this.effect?.index ?? NO_EFFECT;
     if (forceLoad || target !== current) void this.loadEffect(target);
+  }
+
+  /** @param {Message | null} reading */
+  setTuner(reading) {
+    if (this.tuner === reading) return;
+    this.tuner = reading;
+    this.emit('tuner', reading);
   }
 
   /** @param {number} index */
@@ -310,6 +323,8 @@ export class PedalSession {
     if (!this.live) return;
     if (m.type === MsgType.STATE) {
       this.applyState(m);
+    } else if (m.type === MsgType.TUNER) {
+      if (this.state?.mode === Mode.TUNER) this.setTuner(m);
     } else if (m.type === MsgType.VALUES_CHANGED) {
       if (this.loadingIndex !== null && m.effectIndex === this.loadingIndex) {
         this.queued.push(m);
@@ -394,10 +409,11 @@ export class PedalSession {
    * Sends a request that replies with STATE, and applies the reply.
    * @param {(client: import('../link/client.js').PedalClient) => Promise<Message>} send
    * @param {string} action For messages
+   * @param {boolean} [allowed] Whether it is worth sending now
    */
-  async act(send, action) {
+  async act(send, action, allowed = this.canAct) {
     const client = this.conn.client;
-    if (!client || !this.canAct) return false;
+    if (!client || !allowed) return false;
     this.message(null);
     try {
       this.applyState(await send(client));
@@ -438,6 +454,26 @@ export class PedalSession {
   /** @param {boolean} bypassed */
   setBypass(bypassed) {
     return this.act((c) => c.setBypass(bypassed), bypassed ? 'bypass the effect' : 'turn the effect on');
+  }
+
+  /**
+   * What one of the pedal's functions is doing and can do now.
+   * @param {number} fn A PedalFunction
+   */
+  functionView(fn) {
+    const view = functionView(this.state, fn);
+    return { ...view, allowed: view.allowed && this.live && !!this.features?.supported };
+  }
+
+  /**
+   * Turns the tuner, metronome or expression volume on or off, as its
+   * footswitch hold does. Only the tuner can be changed in the tuner.
+   * @param {number} fn A PedalFunction @param {boolean} on
+   */
+  setFunction(fn, on) {
+    const what = fn === PedalFunction.TUNER ? (on ? 'open the tuner' : 'leave the tuner')
+      : `turn ${fn === PedalFunction.METRONOME ? 'the metronome' : 'expression volume'} ${on ? 'on' : 'off'}`;
+    return this.act((c) => c.setFunction(fn, on), what, this.functionView(fn).allowed);
   }
 
   /** Reads everything again. */

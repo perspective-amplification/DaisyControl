@@ -49,6 +49,7 @@ test('request payloads match the document', () => {
     [{ type: MsgType.SUBSCRIBE, on: false }, [0]],
     [{ type: MsgType.SELECT_SOUND, soundIndex: 63 }, [63]],
     [{ type: MsgType.SET_SETTING, id: 0, value: 440 }, [0, ...F440]],
+    [{ type: MsgType.SET_FUNCTION, function: 2, on: true }, [2, 1]],
     [{ type: MsgType.PUT_SOUNDS, listVersion: 0x1234, start: 504, total: 600, bytes: Uint8Array.of(7, 8, 9) }, [0x34, 0x12, 0xf8, 0x01, 0x58, 0x02, 7, 8, 9]],
     [{ type: MsgType.SAVE_SOUND }, []],
     [{ type: MsgType.PUT_CONFIGURATION, listVersion: 0xbeef, start: 0, total: 1, bytes: Uint8Array.of(1) }, [0xef, 0xbe, 0, 0, 1, 0, 1]],
@@ -58,6 +59,19 @@ test('request payloads match the document', () => {
     const back = decodeRequest(msg.type, Uint8Array.from(expected));
     for (const [k, v] of Object.entries(msg)) assert.deepEqual(back[k], v, `decode ${msg.type} ${k}`);
   }
+});
+
+test('version 21: STATE ends with the functions, and TUNER', () => {
+  const state = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0, 24, 3, 0, 1, 0b101, 99]));
+  assert.deepEqual([state.firstRow, state.functions], [1, 0b101]);
+  assert.equal(decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0, 24, 3, 0, 1])).functions, null);
+
+  // The bytes DaisyFX's describetests expect: E, octave -1, -2.5 cents, 82 Hz, reference 441
+  const wire = [4, 0xff, 0, 0, 0x20, 0xc0, 0, 0, 0xa4, 0x42, 0, 0x80, 0xdc, 0x43];
+  const { note, octave, cents, frequency, reference } = decodePedalMessage(MsgType.TUNER, bytes([...wire, 7]));
+  assert.deepEqual([note, octave, cents, frequency, reference], [4, -1, -2.5, 82, 441]);
+  assert.throws(() => decodePedalMessage(MsgType.TUNER, bytes(wire.slice(1))), DecodeError);
+  assert.throws(() => decodeRequest(MsgType.SET_FUNCTION, Uint8Array.of(0, 2)), DecodeError);
 });
 
 test('preset messages and LOAD_PRESET are no longer app messages', () => {
@@ -140,10 +154,10 @@ test('LOG, STATE and ERROR', () => {
   assert.deepEqual([v13.editing, v13.selectedRow, v13.pickup, v13.firstRow], [true, 3, 0b100101, null]);
   assert.deepEqual(encodePedalMessage(v13), bytes([0, 2, 7, 0b100000, 24, 3, 0b100101]));
 
-  // Version 17: the first row in view, then any later field is ignored.
-  const v17 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0, 24, 12, 0, 5, 0xee]));
+  // Version 17: the first row in view; 21: the functions; then any later field is ignored.
+  const v17 = decodePedalMessage(MsgType.STATE, bytes([0, 2, 7, 0, 24, 12, 0, 5, 2, 0xee]));
   assert.deepEqual([v17.selectedRow, v17.firstRow], [12, 5]);
-  assert.deepEqual(encodePedalMessage(v17), bytes([0, 2, 7, 0, 24, 12, 0, 5]));
+  assert.deepEqual(encodePedalMessage(v17), bytes([0, 2, 7, 0, 24, 12, 0, 5, 2]));
 
   const err = decodePedalMessage(MsgType.ERROR, bytes([6, 0x20]));
   assert.equal(err.code, 6);

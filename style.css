@@ -367,12 +367,26 @@ input[aria-invalid="true"] {
 
 .effect-controls {
   display: flex;
+  margin-bottom: 0.5rem;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
 }
 
-#bypass[aria-pressed="true"] {
+.sound-choice {
+  display: flex;
+  flex: 0 1 24rem;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.sound-choice select {
+  flex: 1;
+  min-width: 0;
+}
+
+.effect-controls button[aria-pressed="true"] {
   background: var(--pa-amber);
   color: var(--pa-ink);
   border-color: var(--pa-amber);
@@ -1016,7 +1030,7 @@ body.editing #configuration-section {
 /* The pedal (phase 8b): the controls laid out as on the panel, beside the display. */
 .pedal-face {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
   gap: 1rem;
   align-items: start;
   padding: 0.75rem;
@@ -1111,8 +1125,16 @@ body.editing #configuration-section {
   border-color: var(--pa-amber);
 }
 
-/* The pedal's display: cream on ink, in both themes. */
+/* The pedal's display: cream on ink, in both themes. Upright, 240 by 320, as
+   the pedal's is; it grows if the text is large. */
 .pedal-display {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 18rem;
+  aspect-ratio: 3 / 4;
+  margin-inline: auto;
   font-family: var(--pa-font-mono);
   font-size: 0.85rem;
   background: var(--pa-ink);
@@ -1155,11 +1177,19 @@ body.editing #configuration-section {
 
 .display-view {
   display: flex;
+  flex: 1;
   gap: 0.25rem;
 }
 
 .display-view .display-rows {
+  display: grid;
   flex: 1;
+  grid-auto-rows: 1fr;
+  gap: 0;
+}
+
+.display-view .display-rows li {
+  align-items: center;
 }
 
 /* Version 17: the pedal's scroll bar, beside the rows. */
@@ -1176,9 +1206,56 @@ body.editing #configuration-section {
 }
 
 .display-status {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  min-height: 1.5em;
   border-top: 1px solid var(--pa-on-ink-muted);
-  opacity: 0.7;
-  font-style: italic;
+}
+
+.display-status span:nth-child(2) {
+  text-align: center;
+}
+
+.display-status span:nth-child(3) {
+  text-align: end;
+}
+
+/* The tuner's screen (protocol version 21), as the pedal lays it out. */
+.pedal-display.tuner {
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.tuner-note {
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tuner-meter {
+  position: relative;
+  width: 80%;
+  height: 1.25rem;
+  border: 1px solid var(--pa-on-ink-muted);
+}
+
+.tuner-bar {
+  position: absolute;
+  inset-block: 2px;
+  background: var(--pa-cream);
+}
+
+.tuner-bar.sharp {
+  background: var(--pa-amber);
+}
+
+.tuner-centre {
+  position: absolute;
+  inset-block: -4px;
+  left: calc(50% - 1px);
+  width: 3px;
+  background: var(--pa-cream);
 }
 
 .pedal-notes p {

@@ -57,7 +57,7 @@ export class ProtocolError extends Error {
 /**
  * Events:
  * - `log` (Message LOG)
- * - `notification` (Message STATE, VALUES_CHANGED or SETTINGS that does not
+ * - `notification` (Message STATE, VALUES_CHANGED, SETTINGS or TUNER that does not
  *   answer the request in flight; `seq` is 0 for a notification proper)
  * - `pedalError` (Message ERROR with sequence number 0: a frame the pedal could not read)
  * - `frameError` ({ reason, message }: a frame the app could not read)
@@ -237,7 +237,7 @@ export class PedalClient {
 
     if (type === MsgType.LOG) {
       this.emit('log', msg);
-    } else if (type === MsgType.STATE || type === MsgType.VALUES_CHANGED || type === MsgType.SETTINGS) {
+    } else if (type === MsgType.STATE || type === MsgType.VALUES_CHANGED || type === MsgType.SETTINGS || type === MsgType.TUNER) {
       // Whether or not it answers anything, it says how the pedal is now.
       if (seq !== 0) this.stats.unmatched++;
       this.emit('notification', msg);
@@ -343,6 +343,15 @@ export class PedalClient {
   /** @param {boolean} bypassed */
   setBypass(bypassed) {
     return this.request({ type: MsgType.SET_BYPASS, bypassed });
+  }
+
+  /**
+   * Turns the tuner, metronome or expression volume on or off (version 21).
+   * Opening the tuner can write a waiting setting to flash first.
+   * @param {number} fn A PedalFunction @param {boolean} on
+   */
+  setFunction(fn, on) {
+    return this.request({ type: MsgType.SET_FUNCTION, function: fn, on }, { timeoutMs: Math.max(this.timeoutMs, FLASH_WRITE_TIMEOUT_MS) });
   }
 
   /** @param {boolean} on */

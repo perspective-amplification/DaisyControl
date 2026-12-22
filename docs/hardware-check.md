@@ -6,7 +6,7 @@ Record for each run: the date, the browser and its version, the pedal's build (s
 
 ## Before starting
 
-- The app in this repository works with protocol version 20 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
+- The app in this repository works with protocol version 21 only; a pedal on any other version gets only the firmware details, the log and firmware update. Sections 1 to 15 were written as each phase was built, against the firmware of the day; where a section names an older protocol version or firmware, section 16 says what to look for now. Stereo build first; repeat the marked steps on an amp build, or, in section 16, everything.
 - From v1.1.0 the sections are on tabs: Pedal (the Pedal and Effect sections), Sounds, Configuration (with the editor), Settings and firmware, and Log (with Browser support). A step that names a section means that section on its tab.
 - Serve the app (`python -m http.server 8000 --bind 127.0.0.1`) and open http://localhost:8000/ in Chrome or Edge, reloading with Ctrl+Shift+R.
 - Back up anything on the pedal worth keeping first: step 2.3 does this for the sounds, and step 5.1 for the configuration.

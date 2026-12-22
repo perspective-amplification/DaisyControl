@@ -385,6 +385,10 @@ const requestCodecs = {
     encode: (w, m) => { w.u8(m.id, 'setting id').f32(m.value, 'value'); },
     decode: (r) => ({ id: r.u8('setting id'), value: r.f32('value') }),
   },
+  [MsgType.SET_FUNCTION]: {
+    encode: (w, m) => { w.u8(m.function, 'function').u8(m.on ? 1 : 0, 'on'); },
+    decode: (r) => ({ function: r.u8('function'), ...flagU8('on').decode(r) }),
+  },
   [MsgType.PUT_SOUNDS]: versionedPage,
   [MsgType.SAVE_SOUND]: empty,
   [MsgType.PUT_CONFIGURATION]: versionedPage,
@@ -477,7 +481,10 @@ const pedalCodecs = {
         .u8(m.soundCount, 'sound count');
       if (m.selectedRow !== undefined && m.selectedRow !== null) {
         w.u8(m.selectedRow, 'selected row').u8(m.pickup, 'pickup');
-        if (m.firstRow !== undefined && m.firstRow !== null) w.u8(m.firstRow, 'first row');
+        if (m.firstRow !== undefined && m.firstRow !== null) {
+          w.u8(m.firstRow, 'first row');
+          if (m.functions !== undefined && m.functions !== null) w.u8(m.functions, 'functions');
+        }
       }
     },
     decode: (r) => {
@@ -488,13 +495,27 @@ const pedalCodecs = {
       const soundCount = r.u8('sound count');
       // From protocol version 13: the row E1 has selected (255 for none) and
       // the knobs waiting to be picked up, a bit each. From version 17 the
-      // row at the top of the display's view. Later fields are ignored.
+      // row at the top of the display's view, and from 21 what the functions
+      // can do now. Later fields are ignored.
       const more = r.remaining >= 2;
       const selectedRow = more ? r.u8('selected row') : null;
       const pickup = more ? r.u8('pickup') : null;
       const firstRow = more && r.remaining ? r.u8('first row') : null;
-      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount, selectedRow, pickup, firstRow };
+      const functions = more && r.remaining ? r.u8('functions') : null;
+      return { mode, effectIndex, soundIndex, flags, ...stateFlags(flags), soundCount, selectedRow, pickup, firstRow, functions };
     },
+  },
+  [MsgType.TUNER]: {
+    encode: (w, m) => {
+      w.u8(m.note, 'note').u8(m.octave & 0xff, 'octave').f32(m.cents, 'cents').f32(m.frequency, 'frequency').f32(m.reference, 'reference');
+    },
+    decode: (r) => ({
+      note: r.u8('note'),
+      octave: (r.u8('octave') << 24) >> 24, // i8
+      cents: r.f32('cents'),
+      frequency: r.f32('frequency'),
+      reference: r.f32('reference'),
+    }),
   },
   [MsgType.EFFECT_LIST]: {
     encode: (w, m) => {

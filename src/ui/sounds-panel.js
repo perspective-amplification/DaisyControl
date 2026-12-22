@@ -7,6 +7,7 @@ import { soundUsesTempo } from '../link/records.js';
 import { BackupError, backupFileName, makeBackup, parseBackup } from '../model/sound-backup.js';
 import { draftOps, invalidReason, movedOrigins, nameProblem, shownName, soundsEqual } from '../model/sounds.js';
 import { askConfirm } from './dialog.js';
+import { playSound } from './sound-picker.js';
 
 /** @typedef {import('../model/sounds.js').SoundStore} SoundStore */
 /** @typedef {import('../model/sounds.js').DraftItem} DraftItem */
@@ -279,7 +280,7 @@ export class SoundsPanel {
     this.notice = null;
     switch (action) {
       case 'play':
-        if (item.origin !== null) await this.play(item.origin);
+        if (item.origin !== null) await playSound(this.session, store, item.origin);
         this.focusAfter = { row: i, action };
         this.render();
         return;
@@ -315,20 +316,6 @@ export class SoundsPanel {
         return;
       default:
     }
-  }
-
-  /** @param {number} index Position on the pedal */
-  async play(index) {
-    const st = this.session.state;
-    if (st?.edited) {
-      const answer = await askConfirm({
-        title: 'Lose the unsaved edits?',
-        lines: [`Sound ${st.soundIndex + 1} has edits that are not saved. Playing another sound loses them, as on the pedal.`],
-        confirmLabel: `Play sound ${index + 1}`,
-      });
-      if (!answer) return;
-    }
-    await this.store.select(index);
   }
 
   async save() {

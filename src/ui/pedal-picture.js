@@ -34,6 +34,7 @@ export class PedalPicture {
       if (what === 'effect' || what === 'state' || what === 'live' || what === 'loading') this.render();
     });
     session.on('values', () => this.render(false));
+    session.on('tuner', () => this.showTuner());
     this.render();
   }
 
@@ -43,7 +44,7 @@ export class PedalPicture {
     const panel = s.panel;
     if (!panel || !s.live) return null;
     const effect = s.loadingIndex === null ? s.effect : null;
-    return pedalView({ panel, effect, state: s.state });
+    return pedalView({ panel, effect, state: s.state, tuner: s.tuner });
   }
 
   /**
@@ -71,6 +72,13 @@ export class PedalPicture {
     }
     face.replaceChildren(this.controls(v), this.display(v));
     if (all) /** @type {HTMLElement} */ (box.querySelector('.pedal-notes')).replaceChildren(...this.notes(v));
+  }
+
+  /** Follows the tuner, up to 10 times a second, drawing only the display. */
+  showTuner() {
+    const v = this.view();
+    const old = this.els.box.querySelector('.pedal-display');
+    if (v?.tuner && old) old.replaceWith(this.display(v));
   }
 
   /** @param {PedalView} v */
@@ -125,7 +133,7 @@ export class PedalPicture {
       name.textContent = f.short ? `${f.short} (${f.label})` : f.label;
       const what = document.createElement('span');
       what.className = 'what';
-      what.textContent = `${f.press}${f.hold ? `; hold: ${f.hold}` : ''}${f.lit ? ' (on)' : ''}`;
+      what.textContent = `${f.press}${f.pressOn ? ' (on)' : ''}${f.hold ? `; hold: ${f.hold}${f.holdOn ? ' (on)' : ''}` : ''}`;
       li.append(name, what);
       switches.append(li);
     }
@@ -136,7 +144,8 @@ export class PedalPicture {
 
   /**
    * The display: the title, a line per parameter row in the view, a scroll
-   * bar when there are rows past it (version 17), and the status line.
+   * bar when there are rows past it (version 17), and the status line. The
+   * tuner takes the whole screen, as on the pedal.
    * @param {PedalView} v
    */
   display(v) {
@@ -144,6 +153,11 @@ export class PedalPicture {
     box.className = 'pedal-display';
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'The pedal’s display');
+    if (v.tuner) {
+      box.classList.add('tuner');
+      box.append(...tunerParts(v.tuner));
+      return box;
+    }
     const title = document.createElement('p');
     title.className = 'display-title';
     title.textContent = v.playing ? `${v.title}${v.edited ? ' *' : ''}` : 'No sound to show';
@@ -192,7 +206,14 @@ export class PedalPicture {
     }
     const status = document.createElement('p');
     status.className = 'display-status';
-    status.textContent = 'Status line';
+    const on = v.status.filter(Boolean);
+    status.setAttribute('aria-label', on.length ? `Status: ${on.join(', ')}` : 'Status line, empty');
+    status.setAttribute('role', 'group');
+    status.append(...v.status.map((text) => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      return span;
+    }));
     box.append(title, view, status);
     return box;
   }
@@ -229,6 +250,32 @@ export class PedalPicture {
     }
     return out;
   }
+}
+
+/**
+ * The tuner's screen: the note, a bar either side of the centre line, and
+ * the reference, laid out as the pedal's; the cents and frequency are the
+ * app's own addition.
+ * @param {import('../model/functions.js').TunerView} t
+ */
+function tunerParts(t) {
+  const line = (/** @type {string} */ className, /** @type {string} */ text) => {
+    const p = document.createElement('p');
+    p.className = className;
+    p.textContent = text;
+    return p;
+  };
+  const meter = document.createElement('div');
+  meter.className = 'tuner-meter';
+  meter.setAttribute('aria-hidden', 'true');
+  const bar = document.createElement('div');
+  bar.className = `tuner-bar${t.sharp ? ' sharp' : ''}`;
+  bar.style.left = `${50 + Math.min(0, t.offset) * 50}%`;
+  bar.style.width = `${Math.abs(t.offset) * 50}%`;
+  const centre = document.createElement('div');
+  centre.className = 'tuner-centre';
+  meter.append(bar, centre);
+  return [line('tuner-title', 'Tuner'), line('tuner-note', t.note), meter, line('tuner-detail', t.detail), line('tuner-reference', t.reference)];
 }
 
 /** @param {string} label @param {string} className */

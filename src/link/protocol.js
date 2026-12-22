@@ -11,7 +11,7 @@
  */
 
 /** The protocol version this app implements; it sends it in HELLO. */
-export const APP_PROTOCOL_VERSION = 20;
+export const APP_PROTOCOL_VERSION = 21;
 
 /**
  * Message types. 0x01-0x7F are sent by the app, 0x80-0xFF by the pedal.
@@ -40,6 +40,7 @@ export const MsgType = Object.freeze({
   SUBSCRIBE: 0x24,
   SELECT_SOUND: 0x25,
   SET_SETTING: 0x26,
+  SET_FUNCTION: 0x27,
   PUT_SOUNDS: 0x33,
   SAVE_SOUND: 0x34,
   PUT_CONFIGURATION: 0x35,
@@ -59,6 +60,7 @@ export const MsgType = Object.freeze({
   COSTS: 0x99,
   SETTINGS: 0x9a,
   TYPE_DESCRIPTION: 0x9b,
+  TUNER: 0x9c,
   ERROR: 0xff,
 });
 
@@ -101,6 +103,7 @@ export const REPLY_TYPES = Object.freeze({
   [MsgType.SUBSCRIBE]: [MsgType.STATE],
   [MsgType.SELECT_SOUND]: [MsgType.STATE],
   [MsgType.SET_SETTING]: [MsgType.SETTINGS],
+  [MsgType.SET_FUNCTION]: [MsgType.STATE],
   [MsgType.PUT_SOUNDS]: [MsgType.ACK],
   [MsgType.SAVE_SOUND]: [MsgType.ACK],
   [MsgType.PUT_CONFIGURATION]: [MsgType.ACK],
@@ -156,6 +159,19 @@ export const StateFlag = Object.freeze({
   EDITING: 1 << 5,
   /** Version 15: the sound menu is open. */
   SOUND_MENU: 1 << 6,
+});
+
+/** SET_FUNCTION's functions (version 21). */
+export const PedalFunction = Object.freeze({ TUNER: 0, METRONOME: 1, VOLUME: 2 });
+
+/** STATE's functions byte (version 21): what SET_FUNCTION's functions can do now. */
+export const FunctionBit = Object.freeze({
+  /** The current sound makes the metronome's click. */
+  CLICK: 1 << 0,
+  /** An expression pedal is plugged in. */
+  PEDAL_IN: 1 << 1,
+  /** The current sound uses the expression pedal itself. */
+  PEDAL_USED: 1 << 2,
 });
 
 /** EFFECT_LIST entry flags bits. */

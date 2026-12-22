@@ -65,6 +65,11 @@ export function demoControls(fake) {
     toggleTuner() {
       fake.setMode(fake.mode === Mode.TUNER ? Mode.PLAYING : Mode.TUNER);
     },
+    /** Plugs in or unplugs the expression pedal. */
+    toggleExpressionPedal() {
+      fake.expressionPedalIn = !fake.expressionPedalIn;
+      fake.log(LogLevel.INFO, `Demo pedal: expression pedal ${fake.expressionPedalIn ? 'plugged in' : 'unplugged'}.`);
+    },
     /**
      * Saves the current sound from the pedal's sound menu: the list changes
      * but its length does not, so the page is not told.
@@ -133,7 +138,7 @@ export async function createDemoLink(options = {}) {
       ...structuredClone(DEMO_CONFIGURATION.sounds),
       { chain: 'demo_retired', name: 'Old favourite', flags: 0, schemaVersion: 1, values: [] },
     ];
-    fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, platform: demoFirmware.platform, sounds });
+    fake = new FakePedal(pedal, { firmwareVersion: demoFirmware.version, platform: demoFirmware.platform, sounds, expressionPedalIn: true });
     fake.log(LogLevel.INFO, 'Demo pedal started. Nothing here is real firmware.');
   }
   const pedalFake = fake;
@@ -143,11 +148,19 @@ export async function createDemoLink(options = {}) {
     const [level, text] = DEMO_LOGS[n++ % DEMO_LOGS.length];
     pedalFake.log(/** @type {number} */ (level), /** @type {string} */ (text));
   }, options.logEveryMs ?? 4000);
+  // In the tuner, a low E drifting either side of in tune, with gaps
+  let beat = 0;
+  const tuning = setInterval(() => {
+    beat = (beat + 1) % 120;
+    const cents = 20 * Math.sin((beat / 100) * 2 * Math.PI);
+    pedalFake.tunerNote = beat < 100 ? { note: 4, octave: 2, cents, frequency: 82.41 * 2 ** (cents / 1200) } : null;
+  }, 100);
   return {
     transport: app,
     fake,
     dispose() {
       clearInterval(timer);
+      clearInterval(tuning);
       pedalFake.stopTicking();
       void pedal.close();
     },

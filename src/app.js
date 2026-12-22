@@ -13,6 +13,7 @@ import { createDemoLink, demoControls, demoFirmware } from './fake/demo.js';
 import { EffectPanel } from './ui/effect-panel.js';
 import { PedalPicture } from './ui/pedal-picture.js';
 import { rememberPanel } from './model/chain-panel.js';
+import { SoundPicker } from './ui/sound-picker.js';
 import { SoundsPanel } from './ui/sounds-panel.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { ConfigurationPanel } from './ui/configuration-panel.js';
@@ -121,6 +122,10 @@ function main() {
     note: el('effect-note'),
     message: el('effect-message'),
     bypass: /** @type {HTMLButtonElement} */ (el('bypass')),
+    tuner: /** @type {HTMLButtonElement} */ (el('tuner')),
+    metronome: /** @type {HTMLButtonElement} */ (el('metronome')),
+    volume: /** @type {HTMLButtonElement} */ (el('expression-volume')),
+    functions: el('function-notes'),
     chain: el('effect-chain'),
     tree: el('effect-tree'),
   }, session);
@@ -134,6 +139,7 @@ function main() {
     },
   }, session);
   const sounds = new SoundStore(conn, session);
+  new SoundPicker(/** @type {HTMLSelectElement} */ (el('pedal-sound')), sounds, session);
   new SoundsPanel({
     section: el('sounds-section'),
     status: el('sounds-status'),
@@ -383,6 +389,7 @@ function main() {
   el('demo-e2-turn').addEventListener('click', () => demo?.turnE2());
   el('demo-next').addEventListener('click', () => demo?.nextSound());
   el('demo-tuner').addEventListener('click', () => demo?.toggleTuner());
+  el('demo-expression').addEventListener('click', () => demo?.toggleExpressionPedal());
   el('demo-menu').addEventListener('click', () => demo?.toggleSoundMenu());
   el('demo-save').addEventListener('click', () => demo?.saveOnPedal());
   el('demo-settings').addEventListener('click', () => demo?.toggleSettingsMenu());

@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Oliver Gardiner
 // @ts-check
 
-import { Mode, NONE_U8, ParamKind, Platform, Routing } from '../link/protocol.js';
+import { Mode, NONE_U8, ParamKind, PedalFunction, Platform, Routing } from '../link/protocol.js';
 import { bindingPhrases, displayOrder, formatValue, paramKey, routingName } from '../model/effect.js';
+import { functionNotes } from '../model/functions.js';
 import { SIDE_NAMES } from '../model/chain-model.js';
 import { modeName } from '../model/session.js';
 import { drawingOfRecord } from '../model/chain-drawing.js';
@@ -25,6 +26,10 @@ import { paramRow } from './param-row.js';
  * @property {HTMLElement} note
  * @property {HTMLElement} message
  * @property {HTMLButtonElement} bypass
+ * @property {HTMLButtonElement} tuner
+ * @property {HTMLButtonElement} metronome
+ * @property {HTMLButtonElement} volume Expression volume
+ * @property {HTMLElement} functions Why a function cannot be used or heard now
  * @property {HTMLElement} chain Where "How this chain is built" goes
  * @property {HTMLElement} tree
  */
@@ -38,9 +43,9 @@ export function effectNote(s) {
   if (!s.live) return 'Not connected: showing what the pedal was last doing.';
   const st = s.state;
   if (!st) return null;
-  if (st.mode === Mode.TUNER) return 'The pedal is in tuner mode. Effects can be changed again when it leaves the tuner.';
+  if (st.mode === Mode.TUNER) return 'The tuner is open, and the pedal’s output is muted. To leave it, press Tuner here or hold footswitch Up on the pedal.';
   if (st.mode === Mode.SETTINGS) return 'The pedal is in its settings. Effects can be changed again when it leaves them.';
-  if (st.soundMenu) return 'The pedal’s sound menu is open. Parameters and sounds can be changed again when it is closed; bypass still works.';
+  if (st.soundMenu) return 'The pedal’s sound menu is open. Parameters and sounds can be changed again when it is closed; bypass, the metronome and expression volume still work.';
   if (st.invalidSound) {
     return `Sound ${st.soundIndex + 1} is invalid: its effect is not on the pedal, it was saved for another version of the effect, or its values do not fit the effect. The pedal passes the signal through unchanged.`;
   }
@@ -96,6 +101,10 @@ export class EffectPanel {
       void session.setBypass(!session.state?.bypassed);
     });
 
+    this.functionButtons().forEach(([fn, b]) => b.addEventListener('click', () => {
+      void session.setFunction(fn, !session.functionView(fn).on);
+    }));
+
     session.on('change', ({ what }) => {
       if (what === 'effect') this.buildTree();
       if (what === 'effect' || what === 'chain') this.showChain();
@@ -111,6 +120,12 @@ export class EffectPanel {
     this.updateBar();
   }
 
+  /** @returns {[number, HTMLButtonElement][]} */
+  functionButtons() {
+    const { tuner, metronome, volume } = this.els;
+    return [[PedalFunction.TUNER, tuner], [PedalFunction.METRONOME, metronome], [PedalFunction.VOLUME, volume]];
+  }
+
   updateBar() {
     const s = this.session;
     const { els } = this;
@@ -122,6 +137,14 @@ export class EffectPanel {
     els.note.textContent = note ?? '';
     els.note.hidden = !note;
     els.bypass.disabled = !s.canAct;
+    for (const [fn, b] of this.functionButtons()) {
+      const view = s.functionView(fn);
+      b.setAttribute('aria-pressed', view.on ? 'true' : 'false');
+      b.disabled = !view.allowed;
+    }
+    const notes = s.live ? functionNotes(st).join(' ') : '';
+    els.functions.textContent = notes;
+    els.functions.hidden = !notes;
   }
 
   updateEnabled() {

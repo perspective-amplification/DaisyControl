@@ -4,6 +4,7 @@
 
 import { Binding, Mode, NONE_U8 } from '../link/protocol.js';
 import { displayOrder, formatValue } from './effect.js';
+import { tunerView } from './functions.js';
 import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
 
 /**
@@ -30,6 +31,7 @@ import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
  * @property {boolean} invalidSound
  * @property {boolean} bypassed
  * @property {boolean} metronome
+ * @property {boolean} [expressionVolume]
  * @property {boolean} edited
  * @property {boolean} editing
  * @property {number | null} selectedRow 255 for none; null from a pedal before version 13
@@ -69,7 +71,9 @@ import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
  * @property {string} press What a press (or an encoder's push) does
  * @property {string} [turn] An encoder's turn
  * @property {string} [hold] A footswitch's hold
- * @property {boolean} [lit] On now: bypass while bypassed, the metronome while on
+ * @property {boolean} [lit] What its press or its hold turns on is on
+ * @property {boolean} [pressOn] Bypassed
+ * @property {boolean} [holdOn] The tuner, expression volume or the metronome is on
  */
 
 /**
@@ -78,6 +82,10 @@ import { encoderLabel, footswitchLabel, knobLabel } from './panel.js';
  *   footswitches and the mode are worth showing
  * @property {string} title The sound's display: the effect's name
  * @property {boolean} edited The values differ from the saved sound (`*`)
+ * @property {import('./functions.js').TunerView | null} tuner The tuner's display, which
+ *   takes the whole screen; null when it is closed
+ * @property {string[]} status The status line, as the pedal shows it: BP, Vol
+ *   and Met, each empty when off
  * @property {ViewKnob[]} knobs
  * @property {ViewRow[]} rows The parameter rows in the display's view, in order
  * @property {number} displayRows INFO's rows shown at a time
@@ -122,9 +130,10 @@ function viewParam(p) {
  * @param {Panel} from.panel From INFO
  * @param {Effect | null} from.effect The current effect, or null for none
  * @param {PedalState | null} from.state STATE, or null before one arrives
+ * @param {import('../link/messages.js').Message | null} [from.tuner] The last TUNER reading
  * @returns {PedalView}
  */
-export function pedalView({ panel, effect, state }) {
+export function pedalView({ panel, effect, state, tuner = null }) {
   const playing = !!effect && !!state && state.mode === Mode.PLAYING && !state.invalidSound;
   const root = effect?.root.params ?? [];
   const pickup = state?.pickup ?? 0;
@@ -164,6 +173,8 @@ export function pedalView({ panel, effect, state }) {
     playing,
     title: effect?.root.name ?? '',
     edited: !!state?.edited,
+    tuner: state?.mode === Mode.TUNER ? tunerView(tuner) : null,
+    status: [state?.bypassed ? 'BP' : '', state?.expressionVolume ? 'Vol' : '', state?.metronome ? 'Met' : ''],
     knobs,
     rows,
     displayRows: panel.displayRows,
@@ -171,11 +182,11 @@ export function pedalView({ panel, effect, state }) {
     scroll,
     offView: rowParams.filter((p) => !inView(p.displayRow)).map(viewParam),
     encoders: Array.from({ length: panel.encoders }, (_, i) => ({ label: encoderLabel(i), ...(ENCODER_JOBS[i] ?? { press: 'Not known' }) })),
-    footswitches: Array.from({ length: panel.footswitches }, (_, i) => ({
-      label: footswitchLabel(i),
-      ...(FOOTSWITCH_JOBS[i] ?? { press: 'Not known' }),
-      ...(i === 2 ? { lit: !!state?.bypassed } : i === 3 ? { lit: !!state?.metronome } : {}),
-    })),
+    footswitches: Array.from({ length: panel.footswitches }, (_, i) => {
+      const pressOn = i === 2 && !!state?.bypassed;
+      const holdOn = [false, state?.mode === Mode.TUNER, !!state?.expressionVolume, !!state?.metronome][i] ?? false;
+      return { label: footswitchLabel(i), ...(FOOTSWITCH_JOBS[i] ?? { press: 'Not known' }), pressOn, holdOn, lit: pressOn || holdOn };
+    }),
     expression: playing ? root.filter(onExpression).map(viewParam) : [],
     offPanel: playing ? root.filter((p) => !p.derived && !onKnob(p) && !onRow(p) && !onExpression(p)).map(viewParam) : [],
     innerCount: playing && effect ? effect.nodes.slice(1).reduce((n, node) => n + node.params.filter((p) => p.editable).length, 0) : 0,

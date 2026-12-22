@@ -76,6 +76,7 @@
             <button type="button" id="demo-e2-turn">Turn E2</button>
             <button type="button" id="demo-next">Next sound</button>
             <button type="button" id="demo-tuner">Tuner on or off</button>
+            <button type="button" id="demo-expression">Plug in or unplug the expression pedal</button>
             <button type="button" id="demo-menu">Sound menu open or closed</button>
             <button type="button" id="demo-save">Save on the pedal</button>
             <button type="button" id="demo-settings">Settings menu open or closed</button>
@@ -90,8 +91,13 @@
         <h2 id="effect-heading">Effect</h2>
         <p id="pedal-mode"></p>
         <div class="effect-controls">
+          <label class="sound-choice">Sound <select id="pedal-sound"></select></label>
           <button type="button" id="bypass" aria-pressed="false">Bypass</button>
+          <button type="button" id="tuner" aria-pressed="false">Tuner</button>
+          <button type="button" id="metronome" aria-pressed="false">Metronome</button>
+          <button type="button" id="expression-volume" aria-pressed="false">Expression volume</button>
         </div>
+        <p id="function-notes" class="hint" hidden></p>
         <p id="effect-note" class="message" hidden></p>
         <p id="effect-message" class="message problem" role="alert" hidden></p>
         <div id="pedal-picture" class="pedal" hidden></div>

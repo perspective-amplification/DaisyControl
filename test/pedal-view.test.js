@@ -41,7 +41,7 @@ test('knobs, rows, selection and pickup for the demo delay', async () => {
   assert.equal(v.innerCount, 0);
   assert.deepEqual(v.expression, []);
   assert.deepEqual(v.footswitches.map((f) => [f.label, f.short, f.press, f.lit]), [
-    ['B1', 'Up', 'Next sound', undefined], ['B2', 'Dn', 'Previous sound', undefined],
+    ['B1', 'Up', 'Next sound', false], ['B2', 'Dn', 'Previous sound', false],
     ['B3', 'BP', 'Bypass', false], ['B4', 'TT', 'Tap tempo', false],
   ]);
   assert.deepEqual(v.encoders.map((e) => e.label), ['E1', 'E2']);

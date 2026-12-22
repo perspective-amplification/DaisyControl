@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Connection } from '../src/model/connection.js';
 import { PedalSession, explainRefusal } from '../src/model/session.js';
 import { PedalError } from '../src/link/client.js';
-import { ErrorCode, Mode, MsgType } from '../src/link/protocol.js';
+import { ErrorCode, Mode, MsgType, PedalFunction } from '../src/link/protocol.js';
 import { createMemoryPair } from '../src/transport/memory.js';
 import { FakePedal } from '../src/fake/fake-pedal.js';
 import { settle } from './helpers.js';
@@ -206,7 +206,7 @@ test('an invalid sound: no effect to show, nothing to edit, bypass still allowed
 for (const [what, options] of [
   ['protocol version 4', { protocolVersion: 4 }],
   ['protocol version 18', { protocolVersion: 18 }],
-  ['a version that needs a newer app', { protocolVersion: 21 }],
+  ['a version that needs a newer app', { protocolVersion: 22 }],
 ]) {
   test(`a pedal on ${what} is not read`, async () => {
     const { session, made } = await setup(options);
@@ -307,4 +307,23 @@ test('a chain record that cannot be read leaves the effect usable', async () => 
   assert.equal(session.chain.record, null);
   assert.match(session.chain.problem, /cannot read how the chain is built/);
   assert.equal(session.canEdit, true);
+});
+
+test('the session opens the tuner, follows it and leaves it', async () => {
+  const { session, made } = await setup();
+  const seen = [];
+  session.on('tuner', (r) => seen.push(r?.note ?? null));
+  assert.equal(await session.setFunction(PedalFunction.TUNER, true), true);
+  assert.equal(session.canAct, false);
+  assert.equal(await session.setFunction(PedalFunction.METRONOME, true), false, 'not sent in the tuner');
+  made.fake.tunerNote = { note: 9, octave: 2, cents: 1, frequency: 110 };
+  made.fake.tick();
+  await until(() => session.tuner?.note === 9);
+  assert.equal(session.tuner.reference, 440);
+  assert.equal(await session.setFunction(PedalFunction.TUNER, false), true);
+  assert.equal(session.tuner, null);
+  assert.deepEqual(seen, [9, null]);
+  made.fake.send(MsgType.TUNER, 0, { note: 1, octave: 1, cents: 0, frequency: 1, reference: 440 });
+  await settle(10);
+  assert.equal(session.tuner, null, 'a late reading is ignored');
 });

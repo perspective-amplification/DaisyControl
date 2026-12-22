@@ -9,9 +9,9 @@ import {
   decodeRequest, encodeDescriptionRecord, encodePedalMessage, isKnownRequestType,
 } from '../link/messages.js';
 import {
-  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode,
+  APP_PROTOCOL_VERSION, Binding, Bootloader, ChainNodeKind, ConfigSource, ControlFlag, CostTable, ErrorCode, FunctionBit,
   LogLevel, MAX_KEY_LENGTH, MAX_SOUNDS, MAX_SOUND_VALUES, MappingKind, Mode, MsgType, NEXT_FREE_ROW, NONE_U8, NO_EFFECT,
-  ParamFlag, ParamKind, Platform, RecordTag, Routing, StateFlag,
+  ParamFlag, ParamKind, PedalFunction, Platform, RecordTag, Routing, StateFlag,
 } from '../link/protocol.js';
 import {
   decodeConfiguration, decodeSoundList, encodeChainRecord, encodeConfiguration, encodeSoundList, soundProblems,
@@ -386,6 +386,7 @@ export class EffectInstance {
  * @property {number} [maxItemsPerPage] Cap on entries per paged message, to test paging
  * @property {number} [maxBytesPerPage] Cap on record bytes per byte page, to test paging
  * @property {number} [logBufferSize] Log messages kept while not connected; default 16
+ * @property {boolean} [expressionPedalIn] Whether an expression pedal is plugged in; default not
  * @property {number} [bootloaderDelayMs] Time from ACK to disconnect; default 10
  * @property {number} [restartDelayMs] Time from PUT_CONFIGURATION's ACK to restarting; default 10
  * @property {() => number} [listVersionStart] Where the sound list version starts at each start-up; default a random value, as the firmware's (protocol version 16)
@@ -456,6 +457,12 @@ export class FakePedal {
     /** Knob indices waiting to be picked up. @type {Set<number>} */
     this.armed = new Set();
     this.expressionVolume = false;
+    /** Whether an expression pedal is plugged in (version 21). */
+    this.expressionPedalIn = options.expressionPedalIn ?? false;
+    /** What the tuner hears: a reading without its reference, or null for no note. @type {{ note: number, octave: number, cents: number, frequency: number } | null} */
+    this.tunerNote = null;
+    /** The TUNER message sent last since the tuner opened, and when. @type {{ key: string, time: number } | null} */
+    this.lastTuner = null;
     this.soundMenuOpen = false;
 
     this.subscribed = false;
@@ -803,7 +810,58 @@ export class FakePedal {
       pickup: [...(menu ?? this).armed].reduce((bits, k) => bits | (1 << k), 0),
       // Kept in the tuner; 0 with no current effect.
       firstRow: menu ? menu.first : this.current() ? this.firstRow : 0,
+      functions: (this.makesClick() ? FunctionBit.CLICK : 0) | (this.expressionPedalIn ? FunctionBit.PEDAL_IN : 0)
+        | (this.usesExpressionPedal() ? FunctionBit.PEDAL_USED : 0),
     };
+  }
+
+  /** Whether the current sound clicks: it has a time whose tempo mode is on, as a delay's. */
+  makesClick() {
+    const inst = this.current();
+    return !!inst && inst.nodes.some((node, i) => node.params.some((p) => p.kind === ParamKind.TIME
+      && (p.modeToggle ?? NONE_U8) !== NONE_U8 && inst.get(i, /** @type {number} */ (p.modeToggle)) === 1));
+  }
+
+  usesExpressionPedal() {
+    return !!this.current()?.nodes.some((node) => node.params.some((p) => p.binding === Binding.EXPRESSION));
+  }
+
+  /** SET_FUNCTION, under the document's rules. @param {number} fn @param {boolean} on */
+  setFunction(fn, on) {
+    const playing = this.mode === Mode.PLAYING;
+    const refuseUnless = (/** @type {boolean} */ ok) => { if (!ok) throw refuse(ErrorCode.BAD_STATE); };
+    if (fn === PedalFunction.TUNER) {
+      if (this.mode === Mode.TUNER) {
+        if (!on) this.setMode(Mode.PLAYING);
+        return;
+      }
+      refuseUnless(playing && (!on || !this.soundMenuOpen));
+      if (on) this.setMode(Mode.TUNER);
+    } else if (fn === PedalFunction.METRONOME) {
+      refuseUnless(playing && !!this.current());
+      this.metronome = on;
+    } else if (fn === PedalFunction.VOLUME) {
+      refuseUnless(playing && (!on || this.expressionVolume
+        || (!!this.current() && this.expressionPedalIn && !this.usesExpressionPedal())));
+      this.expressionVolume = on;
+    } else {
+      throw refuse(ErrorCode.BAD_PAYLOAD);
+    }
+  }
+
+  /** Sends TUNER while the tuner is open, when the reading changed, at most every 100 ms. */
+  tickTuner() {
+    if (this.mode !== Mode.TUNER) {
+      this.lastTuner = null;
+      return;
+    }
+    const time = this.now();
+    if (this.lastTuner && time - this.lastTuner.time < 100) return;
+    const reading = { ...(this.tunerNote ?? { note: NONE_U8, octave: 0, cents: 0, frequency: 0 }), reference: this.settingValues.get(0) ?? 440 };
+    const key = JSON.stringify(reading);
+    if (key === this.lastTuner?.key) return;
+    this.send(MsgType.TUNER, 0, reading);
+    this.lastTuner = { key, time };
   }
 
   /** Whether the display shows a selection: playing a valid sound, menu closed. */
@@ -940,8 +998,14 @@ export class FakePedal {
         this.replyState(seq);
         return;
 
+      case MsgType.SET_FUNCTION:
+        this.setFunction(req.function, req.on);
+        this.replyState(seq);
+        return;
+
       case MsgType.SUBSCRIBE:
         this.subscribed = req.on;
+        this.lastTuner = null;
         this.lastValues = null;
         this.replyState(seq);
         this.resnapshotValues();
@@ -1340,10 +1404,11 @@ export class FakePedal {
     const l = this.lastState;
     if (!l || l.mode !== s.mode || l.effectIndex !== s.effectIndex || l.soundIndex !== s.soundIndex
       || l.flags !== s.flags || l.soundCount !== s.soundCount || l.selectedRow !== s.selectedRow || l.pickup !== s.pickup
-      || l.firstRow !== s.firstRow) {
+      || l.firstRow !== s.firstRow || l.functions !== s.functions) {
       this.send(MsgType.STATE, 0, s);
       this.lastState = s;
     }
+    this.tickTuner();
     if (this.settingsChangedOnPedal) {
       this.settingsChangedOnPedal = false;
       const records = this.settingRecords();
