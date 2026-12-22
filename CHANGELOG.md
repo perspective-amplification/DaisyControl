@@ -2,6 +2,17 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.14.0
+
+Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20).
+
+- Mysterious, in the library built into the app, is reworked. Its auto-wah was shut nearly all the time at normal playing levels; now it closes on each pick and opens again:
+  - A drive comes before the wah, and the delay before the flanger.
+  - New controls: Drive, Sens (how easily the wah closes: set this first for your guitar), Octave (0 for a real 12-string) and Gate, which silences the wah's hiss when you stop playing. Down+ is gone.
+  - It is louder than before, and needs the guitar in the left input.
+- A Mysterious already on a pedal is not changed. To get the new one, add it from the library: it goes in beside the old one, under another key, so the old one's sounds still work. Sounds saved on the old chain do not fit the new one.
+- The new chain was played by the owner on a pedal and measured on a computer; its processor cost on a pedal has not been confirmed.
+
 ## v1.13.0
 
 Works with DaisyFX v1.4.0 and v1.5.0 (protocol version 20). The two new chains need DaisyFX v1.5.0: update the pedal in Settings and firmware to use them.
