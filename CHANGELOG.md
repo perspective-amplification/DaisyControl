@@ -2,6 +2,16 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.19.1
+
+Works with DaisyFX v1.8.0 to v1.9.1 (protocol version 23). DaisyFX v1.9.1 is recommended: it has these chains built in, and its fixes are below.
+
+- Sandman is reworked: a new K3 Tight trims the bass before the distortion, which is put back after it, for tighter palm mutes, and the noise gate comes last. Sounds saved with the old Sandman do not work with the new one and need setting up again.
+- Waterfall has more Swirl by default (75, not 55).
+- The Metronome button's note on a sound that makes no click now says that a chain with a tempo makes one, which needs DaisyFX v1.9.1.
+- New in DaisyFX v1.9.1: the metronome and the tempo light work in a chain that has a tempo but no delay, such as How Soon; Mod Delay plays all four metronome sounds, not only Bass; and the Tremolo's Square wave no longer clicks.
+- To get the new Sandman and Waterfall on a pedal with its own stored configuration, press Restore defaults after the firmware update (this deletes the sounds and configuration stored on the pedal), or add the chains from the library.
+
 ## v1.19.0
 
 Works with DaisyFX v1.8.0, v1.8.1 and v1.9.0 (protocol version 23). One new chain, Ducked Ambience, needs DaisyFX v1.9.0.
