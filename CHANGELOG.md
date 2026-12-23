@@ -2,6 +2,18 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.19.0
+
+Works with DaisyFX v1.8.0, v1.8.1 and v1.9.0 (protocol version 23). One new chain, Ducked Ambience, needs DaisyFX v1.9.0.
+
+- New: a Chains tab. The chain editor has a tab of its own, with a list to go straight from one chain to another, New chain, and the ways to add a chain made elsewhere. It works on the same open configuration as the Configuration tab, with one Undo and one upload.
+- With no pedal connected, a chain from the library or a file can now be opened, edited and saved. Uploading a configuration started that way replaces all of a pedal's chains.
+- The configuration editor's Add buttons are above its list as well as below it. New chain has moved to the Chains tab, and a single effect is offered, as Put back, only when it is missing from the list.
+- New in Add chain from library: Waterfall, for The Stone Roses' song; How Soon, for The Smiths' How Soon Is Now?, with two tremolos set by tap tempo; and Ducked Ambience, an echo and a reverb that drop while you play and swell up in the gaps.
+- DaisyFX v1.9.0 has all three built in, each with a sound. A pedal with a stored configuration or sounds keeps its own after the update: press Restore defaults to get them (this deletes the sounds and configuration stored on the pedal), or add the chains from the library.
+- The chain editor's table of values no longer makes the page too wide on a phone.
+- The three chains were tuned in simulation and have not yet been tried on a pedal. The Chains tab has been checked with the demo pedal only.
+
 ## v1.18.1
 
 Works with DaisyFX v1.8.0 and v1.8.1 (protocol version 23), as v1.18.0 does.
