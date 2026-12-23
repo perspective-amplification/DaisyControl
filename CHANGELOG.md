@@ -2,6 +2,14 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.21.0
+
+Works with DaisyFX v1.8.0 to v1.11.0 (protocol version 23), as v1.20.0 does; the pedal needs no update.
+
+- Cab impulse responses have a tab of their own, Cab IRs, shown only while a pedal with the amp build is connected. They were on the Settings and firmware tab. The Cab setting, which chooses the one in use, is still in the settings list as well.
+- The stereo build, which has no cab simulator, no longer lists them. It still keeps them, so they are there after a change back to the amp build.
+- Checked with the demo pedal, not yet on a real one.
+
 ## v1.20.0
 
 Works with DaisyFX v1.8.0 to v1.11.0 (protocol version 23). DaisyFX v1.11.0 is recommended: it has both new chains built in. Slide Harmony needs at least v1.10.1.
