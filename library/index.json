@@ -118,7 +118,7 @@
       ],
       "format": 2,
       "requires": "1.5.0",
-      "sha256": "1a5114dcd7780353d4ef50677d8ad20acadf13512f249c2683d4766601df9454"
+      "sha256": "8f526dbc9a87c4ee1f8ac1dd227f6f57d1e128c83766af44ac05a38fcf1c8d83"
     },
     {
       "file": "chains/slide_harmony.json",
