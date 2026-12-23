@@ -121,6 +121,23 @@
       "sha256": "1a5114dcd7780353d4ef50677d8ad20acadf13512f249c2683d4766601df9454"
     },
     {
+      "file": "chains/slide_harmony.json",
+      "key": "slide_harmony",
+      "name": "Slide Harmony",
+      "note": "For slide lines like the one in the Smiths' How Soon Is Now?: a gentle compressor, then a harmoniser with a voice a minor third above the guitar, into quick repeats that run together and hold the note, and a reverb. A second voice, below the guitar, is there if wanted: turn up Voice 2 Level. K2 and K3 choose the intervals, which stay fixed whatever the key. Play single notes: two at once sound rougher. The echo follows tap tempo.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "compressor",
+        "delay",
+        "harmoniser",
+        "reverb"
+      ],
+      "format": 2,
+      "requires": "1.10.1",
+      "sha256": "9e479e36a80ea08d9f676d60987a2787bab48b6840d6437b2313b337b5409e8c"
+    },
+    {
       "file": "chains/streets.json",
       "key": "streets",
       "name": "Streets",
@@ -135,6 +152,26 @@
       "format": 2,
       "requires": "1.4.0",
       "sha256": "b34e47010ea037e7be74aeecbbab60a35fb17eaa90f263b5c6226fd0b009d990"
+    },
+    {
+      "file": "chains/synth_lead.json",
+      "key": "synth_lead",
+      "name": "Synth Lead",
+      "note": "A guitar made to sound like a synthesiser's lead, for a solo like the one in Queen's I Want to Break Free. No pitch tracking: a compressor and a low-pass filter round the note off, the drive clips it almost square, as an oscillator's wave is, and a second, resonant low-pass filter shapes it, as a synthesiser's does. Detune stands in for a second oscillator, and a gate that listens to the clean guitar ends the note when it stops. Single notes only. The neck pickup with its tone turned down is smoothest. The echo follows tap tempo.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "compressor",
+        "delay",
+        "detune",
+        "drive",
+        "filter",
+        "noise_gate",
+        "reverb"
+      ],
+      "format": 2,
+      "requires": "1.5.0",
+      "sha256": "cc6302a5af73a155d20bb67f5d9cbce423763f7b0dd05c0347bf7dddf1fa0b05"
     },
     {
       "file": "chains/waterfall.json",
