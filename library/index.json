@@ -4,6 +4,22 @@
   "description": "The base set of chains for DaisyFX, from Perspective Amplification.",
   "chains": [
     {
+      "file": "chains/ducked.json",
+      "key": "ducked",
+      "name": "Ducked Ambience",
+      "note": "Echo and reverb that get out of the way: they drop while you play and swell up in the gaps. The guitar passes through untouched; beside it an echo and a reverb, side by side, go through a compressor that listens to the clean guitar instead of to them. K3 Duck is how far they drop: at 0 they never do, and a hot pickup needs less. K6 Swell is how quickly they come back. The echo follows tap tempo. Turn K1 and K2 up further than you would without the ducking.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "compressor",
+        "delay",
+        "reverb"
+      ],
+      "format": 2,
+      "requires": "1.9.0",
+      "sha256": "cad33ed1b0e7eced97be93d782889a26c9aac9878ad54adf73a14d53726c810d"
+    },
+    {
       "file": "chains/exciter.json",
       "key": "exciter",
       "name": "Exciter",

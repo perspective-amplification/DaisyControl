@@ -20,6 +20,7 @@ export const APP_FILES = Object.freeze([
   'icons/icon-maskable-512.png',
   'icons/mark-on-dark.svg',
   'library/index.json',
+  'library/chains/ducked.json',
   'library/chains/exciter.json',
   'library/chains/fly.json',
   'library/chains/how_soon.json',
