@@ -146,6 +146,10 @@
       <section class="pa-card" aria-labelledby="chains-heading" id="chains-section">
         <h2 id="chains-heading" tabindex="-1">Chains</h2>
         <p id="chains-source" class="hint"></p>
+        <div id="chains-outdated" class="message" role="alert" hidden>
+          <p id="chains-outdated-text"></p>
+          <button type="button" id="chains-outdated-open">Open the pedal’s configuration</button>
+        </div>
         <p id="chains-pick" hidden><label for="chains-chain">Chain to edit</label> <select id="chains-chain"></select></p>
         <div class="buttons" id="chains-openers">
           <button type="button" id="chains-open-running">Edit the pedal’s chains</button>
@@ -218,6 +222,10 @@
       <section class="pa-card" aria-labelledby="editor-heading" id="editor-section" hidden>
         <h2 id="editor-heading" tabindex="-1">Configuration editor</h2>
         <p id="editor-source" class="hint"></p>
+        <div id="editor-outdated" class="message" role="alert" hidden>
+          <p id="editor-outdated-text"></p>
+          <button type="button" id="editor-outdated-open">Open the pedal’s configuration</button>
+        </div>
         <p class="hint">Changes stay here until you save them to a file or upload them. Nothing is sent to the pedal except, after you confirm, an upload.</p>
         <div class="buttons">
           <button type="button" id="editor-undo">Undo</button>

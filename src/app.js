@@ -200,6 +200,7 @@ function main() {
   new ConfigEditor({
     section: el('editor-section'),
     source: el('editor-source'),
+    outdated: { box: el('editor-outdated'), text: el('editor-outdated-text'), open: /** @type {HTMLButtonElement} */ (el('editor-outdated-open')) },
     status: el('editor-status'),
     chainView: el('editor-chain'),
     name: /** @type {HTMLInputElement} */ (el('editor-name')),
@@ -224,6 +225,7 @@ function main() {
     chainsTab: {
       section: el('chains-section'),
       source: el('chains-source'),
+      outdated: { box: el('chains-outdated'), text: el('chains-outdated-text'), open: /** @type {HTMLButtonElement} */ (el('chains-outdated-open')) },
       openers: el('chains-openers'),
       openRunning: /** @type {HTMLButtonElement} */ (el('chains-open-running')),
       tools: el('chains-tools'),

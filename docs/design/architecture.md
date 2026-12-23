@@ -207,6 +207,8 @@ In the chain editor the drawing is also where a chain is built, by dragging. The
 
 One draft configuration is edited on two tabs: its list on the Configuration tab, and one chain at a time on the Chains tab. They share the undo history, the status line's text and the upload, as the pedal takes only whole configurations. Nothing is sent to the pedal while editing except effect type descriptions (`DESCRIBE_TYPE`), until the user uploads and confirms.
 
+The draft stays open while the pedal restarts or another is connected, so it can stop being what the pedal runs. `PedalChainsWatch` in `src/model/configuration.js` compares the pedal's chains (keys, names, schema versions, and whether they are built into the firmware, and which) each time it connects with those when the draft was read or uploaded. If they differ, both tabs show a warning with a button to open the pedal's configuration, and the upload confirmation says so too. A draft from a file, or a new one, is not compared until it is uploaded. A stored configuration that differs only in its chains' values is not noticed.
+
 ### The draft and the configuration view
 
 Phase 7c. `src/model/config-draft.js` holds a draft configuration: its name, its entries in effect list order (a single effect, a chain in its JSON form, or a chain kept as its record when the JSON form cannot hold it) and its sounds.

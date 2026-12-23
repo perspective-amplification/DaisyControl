@@ -7,7 +7,7 @@ import { Connection } from '../src/model/connection.js';
 import { PedalSession } from '../src/model/session.js';
 import {
   ConfigurationStore, bytesText, largerCost, chainCostRows, checkConfigurationFile, configurationFileName, cpuLevel,
-  explainUploadError, limitsLines, perMille, soundsChangedText, sourceText, typeCostRows,
+  PedalChainsWatch, explainUploadError, limitsLines, pedalChainsMark, perMille, soundsChangedText, sourceText, typeCostRows,
 } from '../src/model/configuration.js';
 import { PedalError } from '../src/link/client.js';
 import { ConfigSource, ErrorCode, Mode, MsgType } from '../src/link/protocol.js';
@@ -270,6 +270,62 @@ test('version 16: what the editor’s confirmation says about the pedal’s soun
   assert.equal(soundsChangedText(7, 7), null, 'unchanged');
   assert.match(soundsChangedText(6, 7) ?? '', /changed since the editor read them.*is lost/);
   assert.match(soundsChangedText('lost', 7) ?? '', /disconnected or restarted since the editor read its sounds/);
+});
+
+test('an open configuration is known to be out of date once the pedal’s chains change', async () => {
+  const { session, store, conn } = await setup();
+  const watch = new PedalChainsWatch();
+  const mark = () => pedalChainsMark(store.running, session.effects, conn.info?.firmwareVersion ?? '');
+  store.on('change', () => watch.look(store.running, mark()));
+  /** Waits for the pedal to be back after a restart. @param {() => Promise<unknown>} act */
+  const restarted = async (act) => {
+    const before = store.running;
+    assert.equal(await act(), true);
+    return () => until(() => store.running !== null && store.running !== before && store.canRead && store.types !== null);
+  };
+  const upload = async () => store.upload(cfgBytes(), 'Test', await store.listVersion());
+
+  assert.equal(watch.changed, false, 'nothing open');
+  await store.read();
+  watch.opened(store.running, mark());
+  await store.refreshCosts();
+  assert.equal(watch.changed, false, 'just read');
+
+  // The open one uploaded: the pedal's chains change, to these
+  let running = store.running;
+  let back = await restarted(upload);
+  watch.sent(running);
+  assert.equal(watch.changed, false, 'while it restarts');
+  await back();
+  assert.equal(watch.changed, false, 'the pedal runs what was sent');
+
+  // The defaults restored, not from this editor
+  back = await restarted(() => store.restoreDefaults());
+  await back();
+  assert.equal(watch.changed, true);
+
+  // Read again, it is up to date; one from a file is never the pedal's
+  await store.read();
+  watch.opened(store.running, mark());
+  assert.equal(watch.changed, false);
+  watch.forget();
+  back = await restarted(upload);
+  await back();
+  assert.equal(watch.changed, false);
+  await conn.disconnect();
+});
+
+test('what identifies a pedal’s chains', () => {
+  const effects = [{ key: 'a', name: 'A', schemaVersion: 1 }];
+  const built = { source: ConfigSource.BUILT_IN };
+  const stored = { source: ConfigSource.STORED };
+  assert.equal(pedalChainsMark(null, effects, 'v1'), null);
+  assert.equal(pedalChainsMark(built, null, 'v1'), null);
+  assert.equal(pedalChainsMark(built, effects, 'v1'), pedalChainsMark({ ...built }, [{ ...effects[0] }], 'v1'));
+  assert.notEqual(pedalChainsMark(built, effects, 'v1'), pedalChainsMark(stored, effects, 'v1'));
+  assert.notEqual(pedalChainsMark(built, effects, 'v1'), pedalChainsMark(built, effects, 'v2'), 'built in to another firmware');
+  assert.equal(pedalChainsMark(stored, effects, 'v1'), pedalChainsMark(stored, effects, 'v2'), 'a stored one is kept');
+  assert.notEqual(pedalChainsMark(stored, effects, 'v1'), pedalChainsMark(stored, [{ ...effects[0], schemaVersion: 2 }], 'v1'));
 });
 
 test('no upload in the tuner', async () => {

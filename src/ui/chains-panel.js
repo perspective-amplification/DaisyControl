@@ -11,6 +11,7 @@ import { button, make } from './dom.js';
  * @typedef {object} ChainsPanelElements
  * @property {HTMLElement} section
  * @property {HTMLElement} source
+ * @property { box: HTMLElement, text: HTMLElement, open: HTMLButtonElement } outdated Shown when the pedal's chains have changed since
  * @property {HTMLElement} openers The way in while no configuration is open
  * @property {HTMLButtonElement} openRunning
  * @property {HTMLElement} tools The draft's buttons, while one is open

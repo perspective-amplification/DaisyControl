@@ -7,7 +7,9 @@ import {
   draftProblems, soundFitWarnings, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
   renameEntry, setName,
 } from '../model/config-draft.js';
-import { bytesText, checkConfigurationFile, configurationFileName, perMille, soundsChangedText } from '../model/configuration.js';
+import {
+  OUTDATED_TEXT, PedalChainsWatch, bytesText, checkConfigurationFile, configurationFileName, pedalChainsMark, perMille, soundsChangedText,
+} from '../model/configuration.js';
 import { isValidKey } from '../link/records.js';
 import { MAX_KEY_LENGTH, MAX_NAME_LENGTH } from '../link/protocol.js';
 import { uploadConfirmLines } from './configuration-panel.js';
@@ -30,6 +32,7 @@ import { button, make, saveBlob } from './dom.js';
  * @typedef {object} ConfigEditorElements
  * @property {HTMLElement} section
  * @property {HTMLElement} source
+ * @property { box: HTMLElement, text: HTMLElement, open: HTMLButtonElement } outdated Shown when the pedal's chains have changed since
  * @property {HTMLElement} status
  * @property {HTMLElement} chainView Where the chain editor goes, on the Chains tab
  * @property {HTMLInputElement} name
@@ -104,6 +107,8 @@ export class ConfigEditor {
     this.focusAfter = null;
     /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
     this.asked = new Set();
+    /** Whether the pedal still runs the chains the draft came from. */
+    this.pedalChains = new PedalChainsWatch();
     this.chainEditor = new ChainEditor(els.chainView, this);
     this.chainsPanel = new ChainsPanel(els.chainsTab, this);
     this.addRows = els.addRows.map((row) => new AddRow(row, this));
@@ -120,6 +125,10 @@ export class ConfigEditor {
     });
 
     els.openRunning.addEventListener('click', () => void this.openRunning());
+    for (const o of [els.outdated, els.chainsTab.outdated]) {
+      o.text.textContent = OUTDATED_TEXT;
+      o.open.addEventListener('click', () => void this.openRunning());
+    }
     els.openNew.addEventListener('click', () => void this.open(newDraft(), 'A new configuration.'));
     els.openFile.addEventListener('click', () => els.file.click());
     els.file.addEventListener('change', () => void this.openChosenFile());
@@ -133,7 +142,11 @@ export class ConfigEditor {
     els.chainFile.addEventListener('change', () => void this.addChosenChain());
     this.tabs.onOpen((id) => { if (id === 'chains') this.showChains(); });
     els.section.addEventListener('keydown', (e) => this.onKey(e));
-    this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
+    this.store.on('change', () => {
+      this.pedalChains.look(this.store.running, this.pedalMark());
+      this.renderOpeners();
+      if (this.history) this.render();
+    });
     // The Configuration section is hidden while the editor is open, so the
     // store's messages (a refused upload, say) are shown here too.
     this.store.on('message', (m) => { if ((this.history || this.onChains) && m) this.say(m.text); });
@@ -175,8 +188,16 @@ export class ConfigEditor {
     return name ? `${name} (${key})` : key;
   }
 
+  pedalMark() {
+    return pedalChainsMark(this.store.running, this.session.effects, this.conn.info?.firmwareVersion ?? '');
+  }
+
   renderOpeners() {
     this.els.openRunning.disabled = !this.store.canRead;
+    for (const o of [this.els.outdated, this.els.chainsTab.outdated]) {
+      o.box.hidden = !this.history || !this.pedalChains.changed;
+      o.open.disabled = !this.store.canRead;
+    }
     this.chainsPanel.render();
   }
 
@@ -201,6 +222,9 @@ export class ConfigEditor {
     this.history = new DraftHistory(draft);
     this.origin = origin;
     this.soundsReadAt = soundsReadAt;
+    if (soundsReadAt === null) this.pedalChains.forget();
+    else this.pedalChains.opened(this.store.running, this.pedalMark());
+    this.renderOpeners();
     this.asked.clear();
     document.body.classList.add('editing');
     this.els.section.hidden = false;
@@ -738,6 +762,7 @@ export class ConfigEditor {
     if (listVersion === null) return;
     const lines = uploadConfirmLines(check.configuration, 'the editor', this.session.effects?.length ?? null, this.session.state?.soundCount ?? null);
     const changed = check.configuration.sounds.length ? soundsChangedText(this.soundsReadAt, listVersion) : null;
+    if (this.pedalChains.changed) lines.push(OUTDATED_TEXT);
     if (changed) lines.push(changed);
     if (d.removedSounds) {
       lines.push(`Your edits removed ${d.removedSounds} sound${d.removedSounds === 1 ? '' : 's'}, with the chains you deleted.`);
@@ -754,8 +779,11 @@ export class ConfigEditor {
       confirmLabel: 'Replace and restart',
     });
     if (!answer) return;
+    const before = this.store.running;
     if (await this.store.upload(bytes, d.name, listVersion)) {
       this.history?.markSaved();
+      this.pedalChains.sent(before);
+      this.renderOpeners();
       this.say('Sent. The pedal is restarting to build it; the Configuration section reports what it built.');
       this.render();
     }

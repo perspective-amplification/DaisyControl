@@ -257,6 +257,74 @@ export function soundsChangedText(readAt, now) {
   return `${why} Replacing the configuration replaces them with the editor’s sounds, and a change made on the pedal is lost. To keep one, cancel and back up the pedal’s sounds first (Sounds, Back up to file).`;
 }
 
+/**
+ * What identifies the chains a pedal is running, to tell later whether they
+ * have changed: their keys, names and schema versions, and whether they are
+ * the ones built into its firmware (then which version, as each may differ).
+ * A chain whose values alone changed is not noticed.
+ * @param {{ source: number } | null} running
+ * @param {readonly { key: string, name: string, schemaVersion?: number }[] | null} effects
+ * @param {string} firmware Its version
+ * @returns {string | null} Null while it is not known
+ */
+export function pedalChainsMark(running, effects, firmware) {
+  if (!running || !effects) return null;
+  const builtIn = running.source === ConfigSource.BUILT_IN || running.source === ConfigSource.BUILT_IN_FALLBACK;
+  return JSON.stringify([builtIn ? firmware : null, effects.map((e) => [e.key, e.name, e.schemaVersion ?? null])]);
+}
+
+/**
+ * Whether the pedal still runs the chains the open configuration came from.
+ * They change without the editor's doing: the defaults restored from another
+ * page, another pedal connected, or its firmware updated. The pedal is looked
+ * at once each time its configuration is read, by the identity of `running`.
+ */
+export class PedalChainsWatch {
+  /** The pedal's chains when the configuration was read or sent; null if it was neither. @type {string | null} */
+  #mark = null;
+  /** @type {string | null} */
+  #now = null;
+  /** The last `running` looked at. @type {object | null} */
+  #seen = null;
+  /** Sent, and the pedal not back yet. */
+  #sent = false;
+
+  /** The open configuration is not the pedal's: a new one, or from a file. */
+  forget() {
+    this.#mark = null;
+    this.#sent = false;
+  }
+
+  /** The open configuration was just read from the pedal. @param {object | null} running @param {string | null} mark */
+  opened(running, mark) {
+    this.#mark = this.#now = mark;
+    this.#seen = running;
+    this.#sent = false;
+  }
+
+  /** The pedal took the open configuration, and restarts. @param {object | null} running */
+  sent(running) {
+    this.#seen = running;
+    this.#sent = true;
+  }
+
+  /** @param {object | null} running @param {string | null} mark */
+  look(running, mark) {
+    if (!running || mark === null || running === this.#seen) return;
+    this.#seen = running;
+    this.#now = mark;
+    if (this.#sent) this.#mark = mark;
+    this.#sent = false;
+  }
+
+  get changed() {
+    return !this.#sent && this.#mark !== null && this.#now !== this.#mark;
+  }
+}
+
+/** Said while the open configuration is no longer the pedal's. */
+export const OUTDATED_TEXT = 'This is not what the pedal is running now. Its chains have changed since this configuration was read from it or uploaded: its defaults were restored, it was given another configuration or firmware, or this is another pedal. Uploading this one replaces the chains it has now.';
+
 /** A file name for a configuration read from the pedal. @param {string} name @param {Date} [now] */
 export function configurationFileName(name, now = new Date()) {
   const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
