@@ -172,7 +172,9 @@ export function cannotControl(chain, node, p) {
 /**
  * A new control that copies an effect's parameter (its name, kind, range,
  * default, step, reversal and options), maps to it one to one, sits on the
- * given knob (or none) and takes the next display row. Throws if the
+ * given knob (or none) and takes the next display row. A control has fewer
+ * options than a parameter may have (the harmoniser's intervals): it then gets
+ * those around the default, and its mapping an offset. Throws if the
  * parameter cannot be controlled (`cannotControl`) or the chain has no free
  * control ID.
  * @param {ChainJson} chain
@@ -193,13 +195,17 @@ export function controlFromParam(chain, node, p, knob) {
 
   /** @type {Record<string, any>} */
   const c = { id, name: fit(p.name, MAX_NAME_LENGTH, `Control ${id + 1}`) };
+  let first = 0; // The parameter's option that is the control's first
   if (p.kind === ParamKind.ENUM) {
     c.kind = 'enum';
-    c.options = (p.options ?? []).slice(0, ChainJsonLimits.options)
-      .map((o, i) => fit(o, ChainJsonLimits.optionLength, `Option ${i + 1}`));
+    const all = p.options ?? [];
+    const dflt = Math.round(p.defaultValue);
+    first = Math.max(0, Math.min(all.length - ChainJsonLimits.options, dflt - ChainJsonLimits.options / 2));
+    c.options = all.slice(first, first + ChainJsonLimits.options)
+      .map((o, i) => fit(o, ChainJsonLimits.optionLength, `Option ${first + i + 1}`));
     if (c.options.length < 2) throw new RangeError(`${p.name} has fewer than two options`);
-    c.default = Math.min(c.options.length - 1, Math.max(0, Math.round(p.defaultValue)));
-    if (p.enumWraps) c.wrap = true;
+    c.default = Math.min(c.options.length - 1, Math.max(0, dflt - first));
+    c.wrap = !!p.enumWraps; // A control's own default is to wrap
   } else {
     if (p.kind === ParamKind.TIME) c.kind = 'time';
     if (p.kind === ParamKind.INTEGER) c.kind = 'integer';
@@ -210,7 +216,7 @@ export function controlFromParam(chain, node, p, knob) {
   }
   if (p.reversed) c.reversed = true;
   if (knob !== null) c.knob = { index: knob };
-  c.map = [{ to: node, id: p.id }];
+  c.map = [first ? { to: node, id: p.id, offset: first } : { to: node, id: p.id }];
 
   const out = structuredClone(chain);
   (out.controls ?? (out.controls = [])).push(c);

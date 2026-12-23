@@ -108,6 +108,23 @@ test('a control made from a parameter copies it and maps to it one to one', () =
   assert.deepEqual([t.kind, t.min, t.max, t.default], ['time', 20, 1500, 400]);
 });
 
+test('a parameter with more options than a control can have gives those around its default', () => {
+  const options = Array.from({ length: 25 }, (_, i) => `${i - 12}`);
+  const from = (/** @type {number} */ defaultValue) => {
+    const made = controlFromParam(chain(), 'trem', param({ id: 3, kind: ParamKind.ENUM, max: 24, defaultValue, options }), 0).chain;
+    valid(made);
+    return made.controls.at(-1);
+  };
+  const up = from(16);
+  assert.equal(up.options.length, 16);
+  assert.equal(up.options[up.default], '4');
+  assert.equal(up.wrap, false);
+  assert.deepEqual(up.map, [{ to: 'trem', id: 3, offset: 8 }]);
+  assert.equal(options[up.default + 8], '4', 'the mapping gives the effect the option shown');
+  assert.deepEqual([from(0).default, from(0).map[0].offset], [0, undefined]);
+  assert.deepEqual([from(24).default, from(24).options.at(-1), from(24).map[0].offset], [15, '12', 9]);
+});
+
 test('a parameter the chain already sets, or cannot set, gets no control', () => {
   const c = chain();
   assert.match(cannotControl(c, 'right', param({ id: 2 })), /fixes/);
