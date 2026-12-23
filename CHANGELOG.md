@@ -2,6 +2,12 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.19.2
+
+Works with DaisyFX v1.8.0 to v1.9.1 (protocol version 23), as v1.19.1 does; the pedal needs no update.
+
+- New: a warning when the configuration open in the editor is no longer what the pedal is running, for example after its defaults were restored from another page, or with another pedal connected. It is on the Configuration and Chains tabs, with a button to open the pedal's own configuration, and in the question asked before an upload, which would put the old chains back.
+
 ## v1.19.1
 
 Works with DaisyFX v1.8.0 to v1.9.1 (protocol version 23). DaisyFX v1.9.1 is recommended: it has these chains built in, and its fixes are below.
