@@ -2,6 +2,17 @@
 
 DaisyControl's releases, newest first. Each section is the release's notes on GitHub: the release workflow refuses a tag without one (`tools/release.js`). Write the section before tagging.
 
+## v1.20.0
+
+Works with DaisyFX v1.8.0 to v1.11.0 (protocol version 23). DaisyFX v1.11.0 is recommended: it has both new chains built in. Slide Harmony needs at least v1.10.1.
+
+- New in Add chain from library: Slide Harmony, for the slide part of The Smiths' How Soon Is Now?, which adds a voice a minor third above the guitar and quick repeats that hold the note. A second voice and other intervals are there to choose.
+- New in Add chain from library: Synth Lead, a fuzz made to sound like a synthesiser, for a solo like the one in Queen's I Want to Break Free. Play single notes.
+- In the chain editor, a new control for a setting with a long list of options, such as the harmoniser's intervals, now offers those around its default, not the first 16.
+- New since DaisyFX v1.9.1: a Harmoniser effect, with two voices at intervals you choose; and, in v1.11.0, an order for the built-in sounds that puts chains for any song before those made for one, and no click when you go back to a chain with a filter ahead of a drive.
+- To get the new chains and order on a pedal with its own stored configuration, press Restore defaults after the firmware update (this deletes the sounds and configuration stored on the pedal), or add the chains from the library.
+- Both chains were tried by the owner on a pedal, and their defaults are the owner's settings.
+
 ## v1.19.2
 
 Works with DaisyFX v1.8.0 to v1.9.1 (protocol version 23), as v1.19.1 does; the pedal needs no update.
