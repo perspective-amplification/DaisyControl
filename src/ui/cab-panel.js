@@ -14,7 +14,6 @@ import { button, focusedKey, make, refocus } from './dom.js';
 /**
  * @typedef {object} CabPanelElements
  * @property {HTMLElement} section
- * @property {HTMLElement} build What this build does with them
  * @property {HTMLElement} playing
  * @property {HTMLButtonElement} filters
  * @property {HTMLElement} note
@@ -42,7 +41,7 @@ export function lengthText(slot) {
 }
 
 /**
- * The Cab impulse responses section: what each slot holds, loading a .wav file
+ * The Cab impulse responses section, on the Cab IRs tab: what each slot holds, loading a .wav file
  * into one, deleting one, and choosing which the cab plays. Loading and
  * deleting ask first.
  */
@@ -67,14 +66,11 @@ export class CabPanel {
   render() {
     const { els, store } = this;
     const { slots, chosen } = store;
-    els.section.hidden = !slots;
+    els.section.hidden = !store.available;
     if (!slots) {
       els.rows.replaceChildren();
       return;
     }
-    els.build.textContent = store.hasCab
-      ? 'With an impulse response, Cab level still works; Cab rolloff and Cab presence belong to the filters and do nothing.'
-      : 'This is the stereo build, which has no cab simulator: it keeps impulse responses for the amp build but does not play them.';
     els.playing.textContent = playingText(chosen, slots);
     els.playing.hidden = chosen === null;
     els.filters.hidden = chosen === null;

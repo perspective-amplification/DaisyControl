@@ -41,7 +41,8 @@ export function explainCabError(err, action) {
  * - Read on each connection, once the session has read the effect list, and
  *   again after each change. Only an app changes them.
  * - Which one plays is the pedal's Cab setting, which SettingsStore follows
- *   and sets. The stereo build keeps them but has no such setting.
+ *   and sets. The stereo build keeps them but has no such setting, and the
+ *   page does not offer them for it (`available`).
  * - store() and remove() change the pedal: the page calls them only after the
  *   user confirms.
  *
@@ -74,6 +75,8 @@ export class CabIrStore {
         else this.emit('change', null);
       }
     });
+    // The session does not report a loss that follows a silence
+    conn.on('state', () => this.emit('change', null));
     settings.on('change', () => this.emit('change', null));
     settings.on('values', (/** @type {string[]} */ keys) => {
       if (keys.includes(`setting:${CAB_SETTING}`)) this.emit('change', null);
@@ -107,6 +110,15 @@ export class CabIrStore {
   /** Whether the pedal has a cab to play them through: the amp build. */
   get hasCab() {
     return this.conn.info?.platform === Platform.AMP;
+  }
+
+  /**
+   * Whether to offer them: an amp-build pedal is connected and its slots are
+   * read. A pedal that is slow to answer still counts, as it can be while it
+   * writes one to its memory.
+   */
+  get available() {
+    return this.conn.isConnected && this.hasCab && this.slots !== null;
   }
 
   /** What the Cab setting chooses: 0 the filters, else a slot from 1; null without the setting. */

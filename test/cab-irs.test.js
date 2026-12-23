@@ -135,11 +135,27 @@ test('connecting sends nothing that changes the pedal', async () => {
 
 test('the stereo build keeps them, without a cab or its setting', async () => {
   const { conn, store, fake } = await setup({ platform: Platform.STEREO });
-  assert.deepEqual([store.hasCab, store.chosen], [false, null]);
+  assert.deepEqual([store.hasCab, store.available, store.chosen], [false, false, null]);
   assert.equal(await store.store(7, long()), true);
   fake.setPlatform(Platform.AMP);
   assert.equal(fake.cabIrs[7].name, 'Long', 'switching builds keeps them');
   await conn.disconnect();
+});
+
+test('they are offered only while an amp-build pedal is connected', async () => {
+  const { conn, store } = await setup();
+  assert.equal(store.available, true);
+  /** What a listener sees at each change: the page shows and hides the tab by it. */
+  let seen = true;
+  store.on('change', () => { seen = store.available; });
+  conn.setState('unresponsive');
+  assert.equal(seen, true, 'a pedal slow to answer is still connected');
+  conn.setState('lost');
+  assert.equal(seen, false, 'lost after a silence, which the session does not report');
+  await conn.reconnect();
+  await until(() => seen);
+  await conn.disconnect();
+  assert.equal(seen, false);
 });
 
 test('what the panel says is playing', () => {

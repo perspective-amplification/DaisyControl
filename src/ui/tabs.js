@@ -8,12 +8,13 @@
  * and what a hidden panel holds (a sounds draft, the editor) stays as it is.
  * The open tab is kept in the address (#sounds and so on), replaced rather
  * than added to the history, so a reload opens it and Back does not step
- * through tabs. Keyboard: the ARIA tabs pattern (arrow keys, Home and End
+ * through tabs. A tab can be left out of the bar while it does not apply (Cab
+ * IRs, without an amp-build pedal). Keyboard: the ARIA tabs pattern (arrow keys, Home and End
  * move between tabs and open them; Tab goes on into the panel).
  */
 
 /** The tabs, in order; the first is the one with no name in the address. */
-export const TAB_IDS = /** @type {const} */ (['pedal', 'sounds', 'chains', 'configuration', 'settings', 'log']);
+export const TAB_IDS = /** @type {const} */ (['pedal', 'sounds', 'chains', 'configuration', 'cab', 'settings', 'log']);
 
 /** @typedef {typeof TAB_IDS[number]} TabId */
 
@@ -39,16 +40,17 @@ export function hashFor(id) {
  * The tab a key moves to from the current one, or null for other keys.
  * @param {TabId} current
  * @param {string} key KeyboardEvent.key
+ * @param {readonly TabId[]} [ids] The tabs in the bar now, in order; default all
  * @returns {TabId | null}
  */
-export function tabForKey(current, key) {
-  const i = TAB_IDS.indexOf(current);
-  const n = TAB_IDS.length;
+export function tabForKey(current, key, ids = TAB_IDS) {
+  const i = ids.indexOf(current);
+  const n = ids.length;
   switch (key) {
-    case 'ArrowRight': return TAB_IDS[(i + 1) % n];
-    case 'ArrowLeft': return TAB_IDS[(i + n - 1) % n];
-    case 'Home': return TAB_IDS[0];
-    case 'End': return TAB_IDS[n - 1];
+    case 'ArrowRight': return ids[(i + 1) % n];
+    case 'ArrowLeft': return ids[(i + n - 1) % n];
+    case 'Home': return ids[0];
+    case 'End': return ids[n - 1];
     default: return null;
   }
 }
@@ -108,6 +110,22 @@ export class Tabs {
   }
 
   /**
+   * Puts a tab in the bar or leaves it out. If it is left out while open, the
+   * first tab opens. The first tab is always in the bar.
+   * @param {TabId} id @param {boolean} shown
+   */
+  setShown(id, shown) {
+    const entry = this.tabs.get(id);
+    if (!entry || id === TAB_IDS[0] || entry.tab.hidden === !shown) return;
+    // Hiding what has the keyboard's focus would lose its place in the page.
+    const active = this.els.window.document.activeElement;
+    const focus = active !== null && (entry.tab.contains(active) || entry.panel.contains(active));
+    entry.tab.hidden = !shown;
+    if (!shown && this.current === id) this.open(TAB_IDS[0], { focus });
+  }
+
+  /**
+   * Opens a tab, or the first if that one is not in the bar.
    * @param {TabId} id
    * @param {{ focus?: boolean, scroll?: boolean, write?: boolean }} [options]
    */
@@ -115,6 +133,10 @@ export class Tabs {
     const { focus = false, scroll = true, write = true } = options;
     const target = this.tabs.get(id);
     if (!target) return;
+    if (target.tab.hidden) {
+      this.open(TAB_IDS[0], { ...options, write: true });
+      return;
+    }
     const changed = id !== this.current;
     this.current = id;
     for (const [tid, { tab, panel }] of this.tabs) {
@@ -145,7 +167,7 @@ export class Tabs {
   /** @param {KeyboardEvent} e @param {TabId} id */
   onKey(e, id) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const next = tabForKey(id, e.key);
+    const next = tabForKey(id, e.key, TAB_IDS.filter((t) => this.tabs.get(t)?.tab.hidden === false));
     if (!next) return;
     e.preventDefault();
     this.open(next, { focus: true });

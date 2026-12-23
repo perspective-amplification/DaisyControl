@@ -167,16 +167,17 @@ function main() {
     list: el('settings-list'),
   }, settings);
 
+  const cabIrs = new CabIrStore(conn, session, settings);
   new CabPanel({
     section: el('cab-section'),
-    build: el('cab-build'),
     playing: el('cab-playing'),
     filters: /** @type {HTMLButtonElement} */ (el('cab-filters')),
     note: el('cab-note'),
     message: el('cab-message'),
     rows: /** @type {HTMLTableSectionElement} */ (el('cab-rows')),
     file: /** @type {HTMLInputElement} */ (el('cab-file')),
-  }, new CabIrStore(conn, session, settings));
+  }, cabIrs);
+  cabIrs.on('change', () => tabs.setShown('cab', cabIrs.available));
   const configurationStore = new ConfigurationStore(conn, session, { simulated: (c) => c.kind === 'demo' });
   new ConfigurationPanel({
     section: el('configuration-section'),

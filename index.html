@@ -48,6 +48,7 @@
         <button type="button" role="tab" id="tab-sounds" data-tab="sounds" aria-controls="panel-sounds" aria-selected="false" tabindex="-1">Sounds</button>
         <button type="button" role="tab" id="tab-chains" data-tab="chains" aria-controls="panel-chains" aria-selected="false" tabindex="-1">Chains</button>
         <button type="button" role="tab" id="tab-configuration" data-tab="configuration" aria-controls="panel-configuration" aria-selected="false" tabindex="-1">Configuration</button>
+        <button type="button" role="tab" id="tab-cab" data-tab="cab" aria-controls="panel-cab" aria-selected="false" tabindex="-1" hidden>Cab IRs</button>
         <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings and firmware</button>
         <button type="button" role="tab" id="tab-log" data-tab="log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log <span id="log-unseen" class="tab-count" hidden></span></button>
       </div>
@@ -282,19 +283,11 @@
       </section>
     </div>
 
-    <div id="panel-settings" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
-        <h2 id="settings-heading">Settings</h2>
-        <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once, also in the pedal’s settings menu if it is open. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
-        <p id="settings-note" class="message" hidden></p>
-        <p id="settings-message" class="message problem" role="alert" hidden></p>
-        <div id="settings-list" class="params"></div>
-      </section>
-
+    <div id="panel-cab" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-cab" hidden>
       <section class="pa-card" aria-labelledby="cab-heading" id="cab-section" hidden>
         <h2 id="cab-heading">Cab impulse responses</h2>
-        <p class="hint">A recording of a guitar cabinet, for the amp build’s right output in place of the cab simulator’s filters. The app comes with none: load a .wav file of your own. The pedal keeps them until you delete them, through firmware updates and Restore defaults.</p>
-        <p class="hint" id="cab-build"></p>
+        <p class="hint">A recording of a guitar cabinet, for the right output in place of the cab simulator’s filters. The app comes with none: load a .wav file of your own. The pedal keeps them until you delete them, through firmware updates, a change of build and Restore defaults.</p>
+        <p class="hint">With an impulse response, Cab level still works; Cab rolloff and Cab presence belong to the filters and do nothing.</p>
         <p id="cab-note" class="message" hidden></p>
         <p id="cab-message" class="message" role="alert" hidden></p>
         <p id="cab-playing" role="status"></p>
@@ -311,6 +304,16 @@
             <tbody id="cab-rows"></tbody>
           </table>
         </div>
+      </section>
+    </div>
+
+    <div id="panel-settings" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="pa-card" aria-labelledby="settings-heading" id="settings-section" hidden>
+        <h2 id="settings-heading">Settings</h2>
+        <p class="hint">The pedal’s own settings, as in its settings menu. A change applies at once, also in the pedal’s settings menu if it is open. The pedal stores it about two seconds after the last change, once it has been quiet for a second, so the moment it writes to its memory (when audio passes through dry) is not heard.</p>
+        <p id="settings-note" class="message" hidden></p>
+        <p id="settings-message" class="message problem" role="alert" hidden></p>
+        <div id="settings-list" class="params"></div>
       </section>
 
       <section class="pa-card" aria-labelledby="firmware-heading">
