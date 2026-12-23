@@ -37,7 +37,7 @@ export function functionView(state, fn) {
   if (fn === PedalFunction.METRONOME) {
     const on = !!state.metronome;
     const note = valid && on && !can(FunctionBit.CLICK)
-      ? 'The metronome is on, but this sound makes no click: it needs a Delay or Mod Delay with its tempo mode on.'
+      ? 'The metronome is on, but this sound makes no click: it needs a Delay or Mod Delay with its tempo mode on, or a chain with a tempo.'
       : null;
     return { on, allowed: valid, note };
   }

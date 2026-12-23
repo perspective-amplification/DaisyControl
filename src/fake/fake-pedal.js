@@ -823,11 +823,19 @@ export class FakePedal {
     };
   }
 
-  /** Whether the current sound clicks: it has a time whose tempo mode is on, as a delay's. */
+  /**
+   * Whether the current sound clicks: it has a time whose tempo mode is on, as
+   * a delay's, or it is a chain with a tempo control and no such effect.
+   */
   makesClick() {
     const inst = this.current();
-    return !!inst && inst.nodes.some((node, i) => node.params.some((p) => p.kind === ParamKind.TIME
-      && (p.modeToggle ?? NONE_U8) !== NONE_U8 && inst.get(i, /** @type {number} */ (p.modeToggle)) === 1));
+    if (!inst) return false;
+    const hasToggle = (/** @type {{ kind: number, modeToggle?: number }} */ p) => p.kind === ParamKind.TIME
+      && (p.modeToggle ?? NONE_U8) !== NONE_U8;
+    if (inst.chain && inst.chain.tempoControl !== NONE_U8
+      && !inst.nodes.slice(1).some((node) => node.params.some(hasToggle))) return true;
+    return inst.nodes.some((node, i) => node.params.some((p) => hasToggle(p)
+      && inst.get(i, /** @type {number} */ (p.modeToggle)) === 1));
   }
 
   usesExpressionPedal() {

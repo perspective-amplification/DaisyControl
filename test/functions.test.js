@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { FunctionBit, Mode, PedalFunction } from '../src/link/protocol.js';
 import { functionNotes, functionView, tunerView } from '../src/model/functions.js';
 import { pedalView } from '../src/model/pedal-view.js';
-import { DEMO_PANEL } from '../src/fake/fake-effects.js';
+import { DEMO_CHAIN, DEMO_PANEL, DEMO_TYPES } from '../src/fake/fake-effects.js';
+import { EffectInstance, FakePedal } from '../src/fake/fake-pedal.js';
 
 const { TUNER, METRONOME, VOLUME } = PedalFunction;
 const playing = { mode: Mode.PLAYING, functions: FunctionBit.CLICK | FunctionBit.PEDAL_IN };
@@ -25,6 +26,20 @@ test('what each function can do now, and why not', () => {
   assert.match(functionView({ ...playing, functions: 0b111 }, VOLUME).note, /uses the expression pedal itself/);
   // Unplugged while on: it can still be turned off
   assert.deepEqual(functionView({ ...playing, functions: 0, expressionVolume: true }, VOLUME), { on: true, allowed: true, note: null });
+});
+
+test('the demo pedal: a chain with a tempo and no delay makes the click', () => {
+  const clicks = (/** @type {object} */ changes) => {
+    const chain = { ...DEMO_CHAIN, ...changes };
+    const inst = new EffectInstance(DEMO_TYPES, { kind: 'chain', chain });
+    return FakePedal.prototype.makesClick.call({ current: () => inst });
+  };
+  const noDelay = { nodes: DEMO_CHAIN.nodes.slice(0, 2), fixed: [], mappings: [], starts: [] };
+  assert.equal(clicks(noDelay), false);
+  assert.equal(clicks({ ...noDelay, tempoControl: 1 }), true);
+  // With a delay, it is the delay's to make, in its tempo mode
+  const delayed = clicks({});
+  assert.equal(clicks({ tempoControl: 1 }), delayed);
 });
 
 test('the tuner’s display, from untrusted numbers', () => {
