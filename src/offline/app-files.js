@@ -22,6 +22,7 @@ export const APP_FILES = Object.freeze([
   'library/index.json',
   'library/chains/exciter.json',
   'library/chains/fly.json',
+  'library/chains/how_soon.json',
   'library/chains/mysterious.json',
   'library/chains/parallel_delay.json',
   'library/chains/sandman.json',

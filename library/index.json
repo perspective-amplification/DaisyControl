@@ -36,6 +36,23 @@
       "sha256": "fe25ab6747810bda7dc8701048b326180bfee1846aa9e5cd08191293953e33b3"
     },
     {
+      "file": "chains/how_soon.json",
+      "key": "how_soon",
+      "name": "How Soon",
+      "note": "The throbbing rhythm guitar of the Smiths' How Soon Is Now?: two tremolos one after the other, the first at sixteenth notes and the second at a third of its speed, after a compressor, a chorus for the Jazz Chorus and a reverb, so its tail throbs too. Tap tempo, or the Tempo row, sets both speeds. It does not set where the pulse starts, so it can sit off the drums. K6 Chop picks the fast tremolo's shape: sine and triangle are smooth, square is choppy. Hold one chord and strum it steadily.",
+      "author": "Perspective Amplification",
+      "licence": "CC-BY-4.0",
+      "effects": [
+        "chorus",
+        "compressor",
+        "reverb",
+        "tremolo"
+      ],
+      "format": 2,
+      "requires": "1.4.0",
+      "sha256": "1aaa29cb9258da1f83c3d0c3abf2da8df353587eaebaab5fc1fa9b1421bc1631"
+    },
+    {
       "file": "chains/mysterious.json",
       "key": "mysterious",
       "name": "Mysterious",

@@ -114,7 +114,7 @@ test('the shelf reads the app’s copy without fetching, and fetches only on ref
   assert.deepEqual(shelf.sources().map((s) => s.id), [BUILT_IN_ID]);
   const own = await shelf.load(BUILT_IN_ID);
   assert.equal(own.address, null);
-  assert.equal(own.library.chains.length, 8);
+  assert.equal(own.library.chains.length, 9);
   const fly = own.library.chains.find((c) => c.key === 'fly');
   assert.deepEqual(await shelf.chainBytes(BUILT_IN_ID, fly), builtIn('chains/fly.json'));
   assert.equal(site.calls.length, 0, 'nothing fetched for the app’s copy');
