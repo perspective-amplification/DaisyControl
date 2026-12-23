@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { TAB_IDS, hashFor, tabForKey, tabFromHash, unseenText } from '../src/ui/tabs.js';
 
 test('the tabs, in order', () => {
-  assert.deepEqual([...TAB_IDS], ['pedal', 'sounds', 'configuration', 'settings', 'log']);
+  assert.deepEqual([...TAB_IDS], ['pedal', 'sounds', 'chains', 'configuration', 'settings', 'log']);
 });
 
 test('the address names the open tab, and the first has no name', () => {

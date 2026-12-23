@@ -82,7 +82,9 @@ export class ValuesPart {
       const tbody = make('tbody');
       for (const v of list) tbody.append(this.row(field, v, byName.get(v.node)?.type?.params.get(v.id) ?? null));
       table.append(thead, tbody);
-      parts.push(table);
+      const box = make('div', undefined, 'table-scroll');
+      box.append(table);
+      parts.push(box);
     }
     parts.push(this.adder(effects, selected?.name ?? null));
     this.body.replaceChildren(...parts);

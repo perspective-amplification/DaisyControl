@@ -95,6 +95,7 @@ export const APP_FILES = Object.freeze([
   'src/ui/chain-editor.js',
   'src/ui/chain-panel-part.js',
   'src/ui/chain-values.js',
+  'src/ui/chains-panel.js',
   'src/ui/config-editor.js',
   'src/ui/configuration-panel.js',
   'src/ui/connect-panel.js',

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DraftHistory, addChain, addChainFile, addEffect, capacity, chainFile, chainsByKey, draftBytes, draftFromConfiguration, draftJson,
-  draftProblems, duplicateEntry, editChain, soundFitWarnings, entryKey, freeKey, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
+  draftProblems, duplicateEntry, editChain, soundFitWarnings, entryKey, followEntry, freeKey, missingEffects, moveEntry, newDraft, openFile, removeEntry, renameEntry, setName,
 } from '../src/model/config-draft.js';
 import { compileChain } from '../src/model/chain-json.js';
 import { removeControl, removeNode, renameNode, replaceControl, setValue, wrapNode } from '../src/model/chain-model.js';
@@ -312,4 +312,31 @@ test('DaisyFX’s example configurations open and save as JSON and .bin unchange
     assert.equal(hex(draftBytes(openFile('again.json', utf8(JSON.stringify(json))).draft).bytes), hex(bytes), `${f} as JSON`);
     assert.equal(hex(encodeConfiguration(decodeConfiguration(bytes))), hex(bytes));
   }
+});
+
+test('the effects missing from the list are those with no entry of their own', () => {
+  const types = ['demo_tremolo', 'demo_delay', 'demo_drive'];
+  assert.deepEqual(missingEffects(open(), types), ['demo_tremolo', 'demo_drive'], 'an effect inside a chain does not count');
+  assert.deepEqual(missingEffects(newDraft(), types), types);
+  assert.deepEqual(missingEffects(types.reduce((d, k) => addEffect(d, k), newDraft()), types), []);
+});
+
+test('an open chain is followed through an edit, and its undo', () => {
+  const d = open(); // demo_delay, pair
+  const moved = moveEntry(d, 1, 0);
+  assert.equal(followEntry(d, moved, 1), 0);
+  assert.equal(followEntry(moved, d, 0), 1);
+  const gone = removeEntry(d, 0).draft;
+  assert.equal(followEntry(d, gone, 1), 0, 'the entry above it deleted');
+  assert.equal(followEntry(gone, d, 0), 1);
+  assert.equal(followEntry(d, removeEntry(d, 1).draft, 1), -1, 'itself deleted');
+  const added = addEffect(d, 'demo_tremolo', 0);
+  assert.equal(followEntry(d, added, 1), 2);
+  const renamed = renameEntry(d, 1, { key: 'two' });
+  assert.equal(followEntry(d, renamed, 1), 1, 'its key changed');
+  assert.equal(followEntry(renamed, d, 1), 1);
+  const copied = duplicateEntry(d, 1);
+  assert.equal(followEntry(d, copied, 1), 1);
+  assert.equal(followEntry(copied, d, 2), -1, 'the copy undone');
+  assert.equal(followEntry(d, d, 7), -1);
 });

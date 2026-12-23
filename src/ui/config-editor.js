@@ -3,7 +3,7 @@
 // @ts-check
 
 import {
-  DraftHistory, addChain, addChainFile, addEffect, chainFile, capacity, draftBytes, draftFromConfiguration, draftJson,
+  DraftHistory, addChain, addChainFile, addEffect, chainFile, capacity, draftBytes, draftFromConfiguration, draftJson, followEntry, missingEffects,
   draftProblems, soundFitWarnings, duplicateEntry, entryKey, entryName, entrySummary, moveEntry, newDraft, openFile, removeEntry,
   renameEntry, setName,
 } from '../model/config-draft.js';
@@ -16,6 +16,7 @@ import { chooseLibraryChain } from './library-dialog.js';
 import { BUILT_IN_LIBRARY, offerChain } from '../model/chain-library.js';
 import { LibraryFetchError, LibraryShelf, chainAddress, fetchChainFile } from '../model/library-fetch.js';
 import { ChainEditor } from './chain-editor.js';
+import { AddRow, ChainsPanel } from './chains-panel.js';
 import { button, make, saveBlob } from './dom.js';
 
 /** @typedef {import('../model/config-draft.js').Draft} Draft */
@@ -30,16 +31,10 @@ import { button, make, saveBlob } from './dom.js';
  * @property {HTMLElement} section
  * @property {HTMLElement} source
  * @property {HTMLElement} status
- * @property {HTMLElement} configView The configuration's own parts, hidden while a chain is edited
- * @property {HTMLElement} chainView Where the chain editor goes
+ * @property {HTMLElement} chainView Where the chain editor goes, on the Chains tab
  * @property {HTMLInputElement} name
  * @property {HTMLElement} entries
- * @property {HTMLSelectElement} type
- * @property {HTMLButtonElement} addEffect
- * @property {HTMLButtonElement} addChain
- * @property {HTMLButtonElement} addChainFile
- * @property {HTMLButtonElement} addLibraryChain
- * @property {HTMLButtonElement} addAddressChain
+ * @property {HTMLElement[]} addRows Where the ways to add to the list go: above it and below it
  * @property {HTMLInputElement} chainFile
  * @property {HTMLButtonElement} undo
  * @property {HTMLButtonElement} redo
@@ -56,6 +51,7 @@ import { button, make, saveBlob } from './dom.js';
  * @property {HTMLButtonElement} openNew
  * @property {HTMLButtonElement} openFile
  * @property {HTMLInputElement} file
+ * @property {import('./chains-panel.js').ChainsPanelElements} chainsTab
  */
 
 /** @param {string[]} cells @param {boolean} [problem] */
@@ -77,11 +73,14 @@ function row(cells, problem) {
  * effect type descriptions (DESCRIBE_TYPE, read-only) and, after the user
  * confirms, the upload through the Configuration section's store. Text from
  * the pedal or a file is set with textContent.
+ *
+ * Its chains are edited on the Chains tab (chains-panel.js, chain-editor.js),
+ * which works on the same draft.
  */
 export class ConfigEditor {
   /**
    * @param {ConfigEditorElements} els
-   * @param {{ store: ConfigurationStore, session: PedalSession, conn: Connection, catalogue: TypeCatalogue, storage?: Storage | null }} deps
+   * @param {{ store: ConfigurationStore, session: PedalSession, conn: Connection, catalogue: TypeCatalogue, storage?: Storage | null, tabs: import('./tabs.js').Tabs }} deps
    */
   constructor(els, deps) {
     this.els = els;
@@ -89,6 +88,7 @@ export class ConfigEditor {
     this.session = deps.session;
     this.conn = deps.conn;
     this.catalogue = deps.catalogue;
+    this.tabs = deps.tabs;
     /** @type {DraftHistory | null} */
     this.history = null;
     /** Where the draft came from, for the status line. */
@@ -105,6 +105,8 @@ export class ConfigEditor {
     /** Type keys asked for, so each is asked once per render cycle. @type {Set<string>} */
     this.asked = new Set();
     this.chainEditor = new ChainEditor(els.chainView, this);
+    this.chainsPanel = new ChainsPanel(els.chainsTab, this);
+    this.addRows = els.addRows.map((row) => new AddRow(row, this));
     /** Fetches from other sites, only when the user acts (AGENTS.md). @type {import('../model/library-fetch.js').FetchFn} */
     this.fetch = (input, init) => fetch(input, init);
     this.shelf = new LibraryShelf({
@@ -128,17 +130,13 @@ export class ConfigEditor {
     els.upload.addEventListener('click', () => void this.upload());
     els.close.addEventListener('click', () => void this.close());
     els.name.addEventListener('change', () => this.rename());
-    els.addEffect.addEventListener('click', () => this.add('effect'));
-    els.addChain.addEventListener('click', () => this.add('chain'));
-    els.addChainFile.addEventListener('click', () => els.chainFile.click());
     els.chainFile.addEventListener('change', () => void this.addChosenChain());
-    els.addLibraryChain.addEventListener('click', () => void this.addFromLibrary());
-    els.addAddressChain.addEventListener('click', () => void this.addFromAddress());
+    this.tabs.onOpen((id) => { if (id === 'chains') this.showChains(); });
     els.section.addEventListener('keydown', (e) => this.onKey(e));
     this.store.on('change', () => { this.renderOpeners(); if (this.history) this.render(); });
     // The Configuration section is hidden while the editor is open, so the
     // store's messages (a refused upload, say) are shown here too.
-    this.store.on('message', (m) => { if (this.history && m) this.say(m.text); });
+    this.store.on('message', (m) => { if ((this.history || this.onChains) && m) this.say(m.text); });
     this.session.on('change', () => this.renderOpeners());
     this.conn.on('state', ({ state }) => {
       if (typeof this.soundsReadAt === 'number' && (state === 'disconnected' || state === 'lost' || state === 'connecting')) {
@@ -153,6 +151,9 @@ export class ConfigEditor {
     this.renderOpeners();
   }
 
+  /** Whether the Chains tab is the open one. */
+  get onChains() { return this.tabs.current === 'chains'; }
+
   get draft() {
     return /** @type {DraftHistory} */ (this.history).current;
   }
@@ -160,10 +161,34 @@ export class ConfigEditor {
   /** @param {string | null} text */
   say(text) {
     this.els.status.textContent = text ?? '';
+    this.els.chainsTab.status.textContent = text ?? '';
+  }
+
+  /** Where the draft came from, and whether it has changed. */
+  sourceText() {
+    return `${this.origin}${this.history?.dirty ? ' Changed since opened or saved.' : ''}`;
+  }
+
+  /** An effect type as the lists of them name it. @param {string} key */
+  typeLabel(key) {
+    const name = this.catalogue.types.get(key)?.name;
+    return name ? `${name} (${key})` : key;
   }
 
   renderOpeners() {
     this.els.openRunning.disabled = !this.store.canRead;
+    this.chainsPanel.render();
+  }
+
+  /** The Chains tab was opened: with a draft open, shows a chain of it. */
+  showChains() {
+    if (this.history && !this.chainEditor.isOpen) this.openFirstChain();
+    this.chainsPanel.render();
+  }
+
+  openFirstChain() {
+    const first = this.draft.entries.findIndex((e) => e.kind === 'chain');
+    if (first >= 0) this.chainEditor.open(first, { focus: false });
   }
 
   /**
@@ -172,18 +197,37 @@ export class ConfigEditor {
    */
   async open(draft, origin, soundsReadAt = null) {
     if (this.history?.dirty && !(await this.confirmDiscard())) return;
+    this.chainEditor.shut();
     this.history = new DraftHistory(draft);
     this.origin = origin;
     this.soundsReadAt = soundsReadAt;
-    this.chainEditor.index = -1;
-    this.els.chainView.hidden = true;
-    this.els.configView.hidden = false;
     this.asked.clear();
     document.body.classList.add('editing');
     this.els.section.hidden = false;
     this.say(null);
     this.render();
-    this.els.section.querySelector('h2')?.focus();
+    if (this.onChains) this.chainsPanel.focus();
+    else this.els.section.querySelector('h2')?.focus();
+  }
+
+  /**
+   * A configuration to add a chain to: the open one, else the pedal's, else
+   * an empty one with no pedal connected. Never an empty one beside a pedal,
+   * as uploading it would replace all the pedal's chains.
+   * @returns {Promise<boolean>} Whether there is one now
+   */
+  async ensureDraft() {
+    if (this.history) return true;
+    if (this.store.canRead) {
+      await this.openRunning();
+      return !!this.history;
+    }
+    if (this.conn.state !== 'disconnected' && this.conn.state !== 'lost') {
+      this.say('The pedal’s configuration cannot be read just now, so nothing was added. Try again in a moment.');
+      return false;
+    }
+    await this.open(newDraft(), 'A new configuration, started with no pedal connected. Uploading it would replace all of a pedal’s chains.');
+    return true;
   }
 
   async openRunning() {
@@ -223,32 +267,49 @@ export class ConfigEditor {
   async close() {
     if (this.history?.dirty && !(await this.confirmDiscard())) return;
     this.history = null;
-    this.chainEditor.index = -1;
-    this.els.chainView.hidden = true;
-    this.els.configView.hidden = false;
+    this.chainEditor.shut();
     document.body.classList.remove('editing');
     this.els.section.hidden = true;
-    this.els.openRunning.focus();
+    this.say(null);
+    this.chainsPanel.render();
+    if (this.onChains) this.chainsPanel.focus();
+    else this.els.openRunning.focus();
   }
 
   /** @param {Draft} next @param {string} [said] */
   apply(next, said) {
     const h = /** @type {DraftHistory} */ (this.history);
-    h.push(next);
+    this.changeDraft(() => h.push(next));
     this.say(said ?? null);
     this.render();
   }
 
+  /**
+   * Changes the draft, keeping the open chain open wherever it went in the
+   * list, and closing it if it is gone.
+   * @param {() => void} change
+   */
+  changeDraft(change) {
+    const before = this.draft;
+    change();
+    if (!this.chainEditor.isOpen) return;
+    const index = followEntry(before, this.draft, this.chainEditor.index);
+    if (index < 0) this.chainEditor.shut();
+    else this.chainEditor.index = index;
+  }
+
   undo() {
-    if (!this.history?.canUndo) return;
-    this.history.undo();
+    const h = this.history;
+    if (!h?.canUndo) return;
+    this.changeDraft(() => h.undo());
     this.say('Undone.');
     this.render();
   }
 
   redo() {
-    if (!this.history?.canRedo) return;
-    this.history.redo();
+    const h = this.history;
+    if (!h?.canRedo) return;
+    this.changeDraft(() => h.redo());
     this.say('Redone.');
     this.render();
   }
@@ -273,17 +334,29 @@ export class ConfigEditor {
     this.apply(setName(this.draft, name), `Named “${name}”.`);
   }
 
-  /** @param {'effect' | 'chain'} what */
-  add(what) {
-    const key = this.els.type.value;
+  /**
+   * Starts a chain holding one effect, at the end of the list, and opens it.
+   * @param {string} key The effect's type
+   */
+  async newChain(key) {
+    if (!key || !(await this.ensureDraft())) return;
+    // Its name, if the pedal has not described it yet
+    if (!this.catalogue.types.has(key) && this.conn.isConnected) await this.catalogue.getAll([key]);
+    if (!this.history) return;
+    const next = addChain(this.draft, key, `New ${this.catalogue.types.get(key)?.name ?? key}`, this.typeKeys());
+    const index = next.entries.length - 1;
+    this.apply(next, `Added the chain “${entryName(next.entries[index])}”, holding ${key}, at the end of the configuration.`);
+    this.chainEditor.open(index);
+    this.chainsPanel.render();
+  }
+
+  /** Puts a missing effect back in the list as itself. @param {string} key */
+  putBack(key) {
     if (!key) return;
     try {
-      if (what === 'effect') this.apply(addEffect(this.draft, key), `Added ${key} as a single effect, at the end.`);
-      else {
-        const typeName = this.catalogue.types.get(key)?.name ?? key;
-        const next = addChain(this.draft, key, `New ${typeName}`, this.typeKeys());
-        this.apply(next, `Added the chain “${entryName(next.entries[next.entries.length - 1])}”, holding ${key}, at the end.`);
-      }
+      const next = addEffect(this.draft, key);
+      this.focusAfter = { index: next.entries.length - 1, role: 'delete' };
+      this.apply(next, `Put back ${this.typeLabel(key)}, at the end.`);
     } catch (err) {
       this.say(`Not added: ${/** @type {Error} */ (err).message}.`);
     }
@@ -293,7 +366,7 @@ export class ConfigEditor {
   async addChosenChain() {
     const file = this.els.chainFile.files?.[0];
     this.els.chainFile.value = '';
-    if (!file || !this.history) return;
+    if (!file) return;
     let bytes;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
@@ -309,7 +382,7 @@ export class ConfigEditor {
    * and Add chain from library do. @param {Uint8Array} bytes @param {string} from
    */
   async addChainBytes(bytes, from) {
-    if (!this.history) return;
+    if (!(await this.ensureDraft())) return;
     const r = addChainFile(this.draft, bytes, this.typeKeys());
     if (!r.draft) {
       await askConfirm({ title: 'This chain cannot be added', lines: [`${from} is not added:`], list: r.problems, confirmLabel: 'Close', noConfirm: true });
@@ -319,8 +392,13 @@ export class ConfigEditor {
     const json = added.kind === 'chain' ? added.json : null;
     const credit = json?.author ? ` It is by ${json.author}${json.licence ? `, shared under ${json.licence}` : ''}.` : '';
     const renamed = r.renamedFrom ? ` Its key ${r.renamedFrom} was taken, so it is ${entryKey(added)}.` : '';
-    this.focusAfter = { index: r.draft.entries.length - 1, role: 'edit' };
+    const index = r.draft.entries.length - 1;
+    if (!this.onChains) this.focusAfter = { index, role: 'edit' };
     this.apply(r.draft, `Added the chain “${entryName(added)}” from ${from}, at the end.${credit}${renamed} It has no sound yet: add one on the Sounds tab after uploading.`);
+    if (this.onChains) {
+      this.chainEditor.open(index);
+      this.chainsPanel.render();
+    }
   }
 
   /**
@@ -330,10 +408,9 @@ export class ConfigEditor {
    * only when the user picks it or presses Refresh in the dialog.
    */
   async addFromLibrary() {
-    if (!this.history) return;
     const pedal = this.pedalForLibrary();
     const chosen = await chooseLibraryChain({ shelf: this.shelf, offer: (c) => offerChain(c, pedal) });
-    if (!chosen || !this.history) return;
+    if (!chosen) return;
     let bytes;
     try {
       bytes = await this.shelf.chainBytes(chosen.id, chosen.chain);
@@ -352,7 +429,6 @@ export class ConfigEditor {
 
   /** Add chain from address: a single chain file on a site, fetched once the user confirms. */
   async addFromAddress() {
-    if (!this.history) return;
     const r = await askConfirm({
       title: 'Add chain from address',
       lines: [
@@ -362,7 +438,7 @@ export class ConfigEditor {
       input: { label: 'Address', value: '', problem: (t) => chainAddress(t).problem },
       confirmLabel: 'Fetch and add',
     });
-    if (!r || !this.history) return;
+    if (!r) return;
     const { url } = chainAddress(r.value);
     if (!url) return;
     this.say(`Fetching the chain from ${url.host}…`);
@@ -373,7 +449,6 @@ export class ConfigEditor {
       this.say(err instanceof LibraryFetchError ? err.message : `The chain could not be fetched: ${/** @type {Error} */ (err).message}.`);
       return;
     }
-    if (!this.history) return;
     await this.addChainBytes(bytes, url.host);
   }
 
@@ -394,17 +469,17 @@ export class ConfigEditor {
     this.apply(moveEntry(this.draft, index, to), `Moved “${name}” to place ${to + 1} of ${this.draft.entries.length}.`);
   }
 
-  /** Opens a chain in the chain editor. @param {number} index */
+  /** Opens a chain in the chain editor, on the Chains tab. @param {number} index */
   editChain(index) {
-    this.els.configView.hidden = true;
     this.say(null);
-    this.chainEditor.open(index);
+    this.chainEditor.open(index, { focus: false });
+    this.tabs.open('chains');
+    this.chainEditor.heading.focus();
   }
 
   /** Back from the chain editor. @param {number} index The chain that was open */
   showConfiguration(index) {
-    this.els.configView.hidden = false;
-    this.render();
+    this.tabs.open('configuration');
     /** @type {HTMLElement | null} */ (this.els.entries.children[index]?.querySelector('[data-role="edit"]'))?.focus();
   }
 
@@ -493,23 +568,14 @@ export class ConfigEditor {
     const { els } = this;
     const h = /** @type {DraftHistory} */ (this.history);
     const d = h.current;
-    els.source.textContent = `${this.origin}${h.dirty ? ' Changed since opened or saved.' : ''}`;
+    els.source.textContent = this.sourceText();
     if (document.activeElement !== els.name) els.name.value = d.name;
     els.undo.disabled = !h.canUndo;
     els.redo.disabled = !h.canRedo;
     els.upload.disabled = !this.store.canUpload || !this.store.types;
 
-    const types = (this.store.types ?? []).map((t) => t.key);
-    const chosen = els.type.value;
-    els.type.replaceChildren(...types.map((k) => {
-      const o = /** @type {HTMLOptionElement} */ (make('option', this.catalogue.types.get(k)?.name ? `${this.catalogue.types.get(k)?.name} (${k})` : k));
-      o.value = k;
-      return o;
-    }));
-    if (types.includes(chosen)) els.type.value = chosen;
-    els.type.disabled = !types.length;
-    els.addEffect.disabled = !types.length;
-    els.addChain.disabled = !types.length;
+    const missing = missingEffects(d, this.typeKeys());
+    for (const row of this.addRows) row.render(missing);
 
     this.renderEntries(d);
     const pedal = this.pedalFacts();
@@ -522,7 +588,9 @@ export class ConfigEditor {
     els.saveJson.disabled = !draftJson(d).json;
     this.renderEstimate(d, pedal, bytes);
     this.renderSounds(d);
-    this.chainEditor.render();
+    if (this.onChains && !this.chainEditor.isOpen) this.openFirstChain();
+    else this.chainEditor.render();
+    this.chainsPanel.render();
     this.describeTypes();
   }
 
@@ -588,7 +656,7 @@ export class ConfigEditor {
       li.append(actions);
       return li;
     });
-    els.entries.replaceChildren(...(items.length ? items : [make('li', 'No chains yet. Add one below.', 'hint')]));
+    els.entries.replaceChildren(...(items.length ? items : [make('li', 'No chains yet. Add one with the buttons above, or start a new one on the Chains tab.', 'hint')]));
     const f = this.focusAfter ?? kept;
     this.focusAfter = null;
     if (f) {

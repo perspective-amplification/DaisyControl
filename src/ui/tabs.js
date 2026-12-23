@@ -13,7 +13,7 @@
  */
 
 /** The tabs, in order; the first is the one with no name in the address. */
-export const TAB_IDS = /** @type {const} */ (['pedal', 'sounds', 'configuration', 'settings', 'log']);
+export const TAB_IDS = /** @type {const} */ (['pedal', 'sounds', 'chains', 'configuration', 'settings', 'log']);
 
 /** @typedef {typeof TAB_IDS[number]} TabId */
 

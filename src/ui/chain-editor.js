@@ -118,7 +118,7 @@ export class ChainEditor {
     const c = this.container;
     this.heading = make('h3', '', undefined);
     this.heading.tabIndex = -1;
-    this.back = button('Back to the configuration', () => this.close());
+    this.back = button('Show in the configuration', () => this.close());
     const top = make('div', undefined, 'buttons');
     top.append(this.back);
     const help = make('details', undefined, 'help');
@@ -128,7 +128,7 @@ export class ChainEditor {
       'In the drawing, Left and Right follow the signal, Up and Down go between lanes, and Home and End go to its ends. With Alt they move the selected block: Alt+Left and Alt+Right along its lane or out of it, Alt+Up and Alt+Down to the next lane, or into parallel with the block before it. Delete deletes it, and F2 renames it.',
       'Under each effect are the knobs that work it and what it costs the processor, and in it the first parameter on its display, with its value when the chain starts. Double wires carry stereo; single ones, inside a split and on the amp build, carry one channel.',
       'Drag a knob from the strip under the drawing onto a block, or select the block and click the knob, to choose what it works there. A parameter the chain fixes gets a control that starts at the fixed value.',
-      'Save the drawing makes a picture of the chain as it stands, for a document, a web page or printing. It cannot be opened here again: Save as JSON, beside the chain in the configuration, saves the chain itself.',
+      'Save the drawing makes a picture of the chain as it stands, for a document, a web page or printing. It cannot be opened here again: Save this chain, at the top, saves the chain itself.',
       'Without dragging: select a block, choose above the drawing where the next effect goes, and click the effect.',
       'The Σ bar of a parallel block and the L and R bars of a split stand for the whole block: drag one to move the block, or click it to see its settings.',
       'A parallel block made by dropping one effect beside another starts with its dry level at 0, so only the two effects are heard. A parallel block left with one branch goes, unless its dry signal or a setting of its own can be heard.',
@@ -279,21 +279,26 @@ export class ChainEditor {
     return sel;
   }
 
-  /** @param {number} index */
-  open(index) {
+  /** @param {number} index @param {{ focus?: boolean }} [options] */
+  open(index, { focus = true } = {}) {
     this.index = index;
     this.selected = 'root';
     Object.assign(this.controls, { openId: null, pending: null, problems: [] });
     this.container.hidden = false;
     this.render();
-    this.heading.focus();
+    if (focus) this.heading.focus();
   }
 
-  close() {
-    const index = this.index;
+  /** Shows no chain: the draft was closed or replaced, or the chain has gone. */
+  shut() {
+    this.endDrag(null);
     this.index = -1;
     this.container.hidden = true;
-    this.host.showConfiguration(index);
+  }
+
+  /** Goes to the chain's place in the configuration; it stays open here. */
+  close() {
+    this.host.showConfiguration(this.index);
   }
 
   /**
@@ -889,7 +894,7 @@ export class ChainEditor {
   render() {
     if (!this.isOpen) return;
     const chain = this.chain;
-    if (!chain) { this.close(); return; }
+    if (!chain) { this.shut(); return; }
     const e = this.host.draft.entries[this.index];
     const types = this.host.catalogue.types;
     this.heading.textContent = `Chain: ${entryName(e)} (${entryKey(e)})`;

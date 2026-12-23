@@ -46,6 +46,7 @@
       <div class="pa-tabs" role="tablist" id="tabs">
         <button type="button" role="tab" id="tab-pedal" data-tab="pedal" aria-controls="panel-pedal" aria-selected="true">Pedal</button>
         <button type="button" role="tab" id="tab-sounds" data-tab="sounds" aria-controls="panel-sounds" aria-selected="false" tabindex="-1">Sounds</button>
+        <button type="button" role="tab" id="tab-chains" data-tab="chains" aria-controls="panel-chains" aria-selected="false" tabindex="-1">Chains</button>
         <button type="button" role="tab" id="tab-configuration" data-tab="configuration" aria-controls="panel-configuration" aria-selected="false" tabindex="-1">Configuration</button>
         <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings and firmware</button>
         <button type="button" role="tab" id="tab-log" data-tab="log" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log <span id="log-unseen" class="tab-count" hidden></span></button>
@@ -141,6 +142,35 @@
       </section>
     </div>
 
+    <div id="panel-chains" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-chains" hidden>
+      <section class="pa-card" aria-labelledby="chains-heading" id="chains-section">
+        <h2 id="chains-heading" tabindex="-1">Chains</h2>
+        <p id="chains-source" class="hint"></p>
+        <p id="chains-pick" hidden><label for="chains-chain">Chain to edit</label> <select id="chains-chain"></select></p>
+        <div class="buttons" id="chains-openers">
+          <button type="button" id="chains-open-running">Edit the pedal’s chains</button>
+        </div>
+        <div class="buttons" id="chains-tools" hidden>
+          <button type="button" id="chains-undo">Undo</button>
+          <button type="button" id="chains-redo">Redo</button>
+          <button type="button" id="chains-save-chain">Save this chain</button>
+          <button type="button" id="chains-save-json">Save configuration</button>
+          <button type="button" id="chains-upload">Upload to pedal…</button>
+          <button type="button" id="chains-close">Close editor</button>
+        </div>
+        <div class="buttons">
+          <label for="chains-type">First effect</label>
+          <select id="chains-type"></select>
+          <button type="button" id="chains-new">New chain</button>
+        </div>
+        <div class="buttons" id="chains-add" role="group" aria-label="Add a chain made elsewhere"></div>
+        <p id="chains-new-hint" class="hint">New chain needs a pedal connected, or the demo, to know which effects there are.</p>
+        <p id="chains-status" role="status"></p>
+        <p id="chains-empty" class="hint" hidden>This configuration has no chains to edit yet: start one, or add one, with the buttons above.</p>
+        <div id="editor-chain" hidden></div>
+      </section>
+    </div>
+
     <div id="panel-configuration" class="pa-stack tab-panel" role="tabpanel" aria-labelledby="tab-configuration" hidden>
       <p class="hint tab-empty" data-tab-empty>No configuration to show: connect a pedal, or try the demo, on the Pedal tab.</p>
       <section class="pa-card" aria-labelledby="configuration-heading" id="configuration-section" hidden>
@@ -197,9 +227,9 @@
           <button type="button" id="editor-upload">Upload to pedal…</button>
           <button type="button" id="editor-close">Close editor</button>
         </div>
+        <div class="buttons" id="editor-add-top" role="group" aria-label="Add to the configuration" aria-describedby="editor-add-hint"></div>
+        <input type="file" id="editor-chain-file" accept=".json,application/json" hidden aria-label="Chain file">
         <p id="editor-status" role="status"></p>
-        <div id="editor-chain" hidden></div>
-        <div id="editor-config">
         <details class="help">
           <summary>How the editor works</summary>
           <ul>
@@ -207,26 +237,15 @@
             <li>Undo and Redo cover every change, also with Ctrl+Z and Ctrl+Y outside text fields. Close editor asks before discarding changes that are not saved or uploaded.</li>
             <li>Save as JSON writes DaisyFX’s readable form, with every chain written out; Save as .bin writes the record the pedal stores. Either can be opened here again, or uploaded from the Configuration section.</li>
             <li>A chain’s sounds go with it: deleting a chain deletes its sounds, and the upload confirmation counts them.</li>
-            <li>Edit chain opens a chain’s blocks, effects, controls and mappings. A single effect has none of its own to edit.</li>
+            <li>Edit chain opens a chain’s blocks, effects, controls and mappings on the Chains tab, where new chains are started too. Both tabs work on this configuration, with one Undo and one upload. A single effect has nothing of its own to edit, and can be in the list once: one that is missing can be put back.</li>
             <li>A chain’s own Save as JSON writes that chain alone to a file, which Add chain from file puts into any configuration. Add chain from library offers DaisyFX’s standard chains, such as Fly and Mysterious, and others, such as Wet/Dry/Wet and Exciter, each credited to its author, and any library you add by its address. Nothing is fetched from another site until you pick a library, press Refresh or add a chain from its address.</li>
           </ul>
         </details>
         <p><label for="editor-name">Configuration name</label> <input type="text" id="editor-name" maxlength="23" spellcheck="false"></p>
         <h3>Chains, in the pedal’s effect list order</h3>
         <ol id="editor-entries" class="entries"></ol>
-        <div class="buttons">
-          <label for="editor-type">Effect type</label>
-          <select id="editor-type"></select>
-          <button type="button" id="editor-add-effect">Add as a single effect</button>
-          <button type="button" id="editor-add-chain">Add a new chain with it</button>
-        </div>
-        <div class="buttons">
-          <button type="button" id="editor-add-library-chain" aria-describedby="editor-add-chain-file-hint">Add chain from library…</button>
-          <button type="button" id="editor-add-chain-file" aria-describedby="editor-add-chain-file-hint">Add chain from file…</button>
-          <button type="button" id="editor-add-address-chain" aria-describedby="editor-add-chain-file-hint">Add chain from address…</button>
-          <input type="file" id="editor-chain-file" accept=".json,application/json" hidden aria-label="Chain file">
-        </div>
-        <p id="editor-add-chain-file-hint" class="hint">The library holds DaisyFX’s standard chains, such as Fly and Mysterious, from <a href="https://perspective-amplification.github.io/DaisyChains/">DaisyChains</a>, and is kept with the app, so it works offline; its Refresh fetches the latest, and other libraries can be added by their address. A file can be a chain saved on its own with its Save as JSON button, or one from a chain library; Add chain from address fetches a chain file from a site. Any of them goes in at the end, renamed if its key is taken.</p>
+        <div class="buttons" id="editor-add-bottom" role="group" aria-label="Add to the configuration, below the list" aria-describedby="editor-add-hint"></div>
+        <p id="editor-add-hint" class="hint">The library holds DaisyFX’s standard chains, such as Fly and Mysterious, from <a href="https://perspective-amplification.github.io/DaisyChains/">DaisyChains</a>, and is kept with the app, so it works offline; its Refresh fetches the latest, and other libraries can be added by their address. A file can be a chain saved on its own with Save as JSON in the list, or Save this chain on the Chains tab, or one from a chain library; Add chain from address fetches a chain file from a site. Any of them goes in at the end, renamed if its key is taken.</p>
         <h3>Checks</h3>
         <ul id="editor-problems"></ul>
         <h3>Estimate</h3>
@@ -251,7 +270,6 @@
             <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Chain</th><th scope="col">Values</th><th scope="col">Note</th></tr></thead>
             <tbody id="editor-sounds"></tbody>
           </table>
-        </div>
         </div>
       </section>
     </div>

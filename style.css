@@ -855,6 +855,25 @@ body.editing #configuration-section {
   display: none;
 }
 
+/* Buttons that wait for a draft, on the Chains tab, and for an effect to
+   be missing, in the editor's list */
+.buttons[hidden],
+.put-back[hidden] {
+  display: none;
+}
+
+.buttons + .buttons,
+.buttons + [role="status"] {
+  margin-top: 0.5rem;
+}
+
+.put-back {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-1);
+}
+
 .entries {
   padding-left: 1.5rem;
 }

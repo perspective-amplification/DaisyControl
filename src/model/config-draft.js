@@ -313,6 +313,33 @@ export function addEffect(d, key, index) {
 }
 
 /**
+ * The effect types a configuration does not list as single effects, in the
+ * order given. An entry's key is unique, so each can be there once.
+ * @param {Draft} d @param {readonly string[]} types The pedal's type keys
+ */
+export function missingEffects(d, types) {
+  const have = new Set(d.entries.map((e) => entryKey(e)));
+  return types.filter((k) => !have.has(k));
+}
+
+/**
+ * Where an entry went after one edit, undo or redo: it is found by its key,
+ * or at the same place if the edit changed only its key.
+ * @param {Draft} before @param {Draft} after @param {number} index
+ * @returns {number} Its index, or -1 if it is gone
+ */
+export function followEntry(before, after, index) {
+  const was = before.entries[index];
+  if (!was) return -1;
+  const at = after.entries.findIndex((e) => entryKey(e) === entryKey(was));
+  if (at >= 0) return at;
+  const now = after.entries[index];
+  const renamed = after.entries.length === before.entries.length && !!now && now.kind === was.kind
+    && !before.entries.some((e) => entryKey(e) === entryKey(now));
+  return renamed ? index : -1;
+}
+
+/**
  * Adds a new chain: a series block holding one effect. Its key is never the
  * effect's own, nor one of `reserved`.
  * @param {Draft} d @param {string} effectKey @param {string} [name] @param {Iterable<string>} [reserved]
