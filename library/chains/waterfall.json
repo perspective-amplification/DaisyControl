@@ -37,7 +37,7 @@
     {"id": 0, "name": "K1 Level", "min": -18, "max": 6, "default": 0, "row": 0,
      "knob": {"index": 0},
      "map": [{"to": "tone", "id": 4, "note": "Level, dB"}]},
-    {"id": 1, "name": "K2 Swirl", "min": 0, "max": 1, "default": 0.55, "row": 1, "scale": 100,
+    {"id": 1, "name": "K2 Swirl", "min": 0, "max": 1, "default": 0.75, "row": 1, "scale": 100,
      "knob": {"index": 1}, "macro": "depth",
      "note": "The chorus's amount and depth together; 0 is none",
      "map": [{"to": "chorus", "id": 0, "scale": 0.42, "note": "Mix"},

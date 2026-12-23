@@ -107,17 +107,18 @@
       "file": "chains/sandman.json",
       "key": "sandman",
       "name": "Sandman",
-      "note": "Cascaded asymmetric drive, tone stack, then a gate keyed from the pedal input. A high-gain rhythm voice: the children are held at tuned values and a few macros are exposed. The gate is last: ahead of the cascade the drive would re-amplify whatever it attenuates. No cab stage: the pedal feeds a real amp and cab.",
+      "note": "A scooped high-gain rhythm sound for Metallica's Enter Sandman, in the order of the Mesa/Boogie on that album: the bass is trimmed before the distortion, to keep low chugs tight, and put back after it, where the mids are cut too. K3 Tight is how much bass is trimmed: turn it up for tighter palm mutes, down for more weight. The gate comes last and listens to the clean guitar, so the distortion cannot hold it open: turn K6 Gate up if noise gets through when you stop, down if soft or held notes are cut short. No cab stage: play it into a real amp and cab, or the amp build's cab simulator.",
       "author": "Perspective Amplification",
       "licence": "CC-BY-4.0",
       "effects": [
         "drive",
+        "filter",
         "noise_gate",
         "tone_stack"
       ],
-      "format": 1,
-      "requires": "1.0.0",
-      "sha256": "1d859f5d4e3320ba3ee751b2c4693bfb03f002aa73cd7034c51cbfaa8ece2380"
+      "format": 2,
+      "requires": "1.5.0",
+      "sha256": "1a5114dcd7780353d4ef50677d8ad20acadf13512f249c2683d4766601df9454"
     },
     {
       "file": "chains/streets.json",
@@ -152,7 +153,7 @@
       ],
       "format": 2,
       "requires": "1.5.0",
-      "sha256": "946782c598b7e17a6e66c33c96bd3ae991270f51e87aa1419802f18b5deee9ba"
+      "sha256": "5e83a81193cf62d9743c353937ecb945780a6d73459e45703130a9aa28654036"
     },
     {
       "file": "chains/wet_dry_wet.json",
